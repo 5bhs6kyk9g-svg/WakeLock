@@ -371,6 +371,16 @@ final class AlarmEngine: ObservableObject {
                 let id = UUID()
                 do {
                     _ = try await manager.schedule(id: id, configuration: configuration(id: id, index: index, count: occ.count, fire: date))
+                    // I'M UP or Emergency disarm may have run while we were awaiting: never
+                    // resurrect a morning that was just ended or disarmed.
+                    if paused || ledger.dismissed[occ.key] != nil {
+                        cancelQuietly(id)
+                        for other in armed.alarms.keys { cancelQuietly(other) }
+                        ledger.occurrences[occ.key] = nil
+                        saveLedger()
+                        log.log("Arming of \(Self.dayTime(occ.start, calendar: calendar)) aborted: ended or disarmed meanwhile")
+                        break outer
+                    }
                     armed.alarms[id] = date
                     scheduled += 1
                     progress?.done += 1

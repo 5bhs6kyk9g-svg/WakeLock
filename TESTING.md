@@ -1,84 +1,100 @@
-# Hardware testing checklist
+# Test matrix
 
-Run the tests **in order**. Each one tells you whether the next is worth doing. Record results in the table at the bottom, and export the log afterwards (Diagnostics → Share).
+Legend:
+- ✅ = done
+- — = not applicable
+- ⏳ = needs your iPhone and Watch
 
-**Safety:** for T1–T3, make sure your partner is out or asleep in another room. If a "silent" sound doesn't work, AlarmKit may play its **loud** default sound, which ignores Silent mode and Focus. Keep the iPhone in your hand for those tests so you can stop it.
+"Compiled" means the v1.0 build compiles for both the simulator and the device with no warnings. "Unit" means it's covered by `swift test` (30 tests, all passing). "Device" means you've physically verified it.
 
-### Setup (once)
-- [ ] iPhone: Settings → Sounds & Haptics → **Haptics: Always Play** (otherwise the iPhone may not vibrate in Silent mode).
-- [ ] iPhone in Silent mode.
-- [ ] Watch: **Silent Mode** on. Settings → Sounds & Haptics → **Prominent Haptic** on.
-- [ ] Watch app on iPhone → Clock → **Push Alerts from iPhone** on (may affect AlarmKit mirroring; note it if changing it makes a difference).
-- [ ] App launched once, Alarms permission = `authorized`.
+## Status of v1.0 (1 Dec 2026)
 
-## Phase A: Is it silent? Does it vibrate? (decides the whole concept)
-**T1. Silent sound, iPhone in hand, watch not worn.** Sound = *Silent (CAF, digital zero)* → **Quick test**.
-- [ ] Alarm #1 appears at +15 s (Quick test: 12 alarms, 5 s apart)
-- [ ] **No audible sound** (ear right next to the speaker)
-- [ ] **iPhone vibrates**
-- [ ] Repeat with the other sounds: *dither*, *−60 dBFS noise*, *30 Hz*, *WAV*. Note any that are audible or fall back to the default tone.
+| Area | Implemented | Compiled | Unit | Device | Test |
+|---|---|---|---|---|---|
+| Silent 5 s × 30 min sequence, separate AlarmKit alarms | ✅ | ✅ | ✅ planner | ✅ prototype only | D1 |
+| Stop on the Watch or lock screen doesn't end it | ✅ unchanged | ✅ | — | ✅ prototype only | D1 |
+| I'M UP ends only this morning, verifies, re-arms the next | ✅ | ✅ | ✅ dismissed never re-armed | ⏳ | D1, D2 |
+| I'M UP up to 1 h early ("already awake") | ✅ | ✅ | — | ⏳ | D2 |
+| Daily / custom days / weekdays + weekends / once | ✅ | ✅ | ✅ | ⏳ | D2 |
+| Auto-arming the next N mornings (default 3) | ✅ | ✅ | ✅ budget/horizon | ⏳ | D3 |
+| iOS alarm limit learned, graceful degradation | ✅ | ✅ | ✅ budget logic | ⏳ | D3 |
+| Verified count and Armed only when complete | ✅ | ✅ | ✅ health | ⏳ | D2 |
+| No duplicates, orphan cleanup | ✅ | ✅ | ✅ | ⏳ | D2 |
+| Daylight saving | ✅ | ✅ | ✅ Sydney spring/fall | ⏳ (next DST change 5 Apr 2027) | — |
+| Time-zone change | ✅ | ✅ | ✅ | ⏳ | D11 |
+| Silent reminder if a morning isn't armed | ✅ | ✅ | — | ⏳ | D10 |
+| Emergency disarm + pause/resume | ✅ | ✅ | — | ⏳ | D7 |
+| Refuses to arm without the silent file; no loud option | ✅ | ✅ | — | — (by code) | — |
+| Light / dark mode UI | ✅ | ✅ | — | ✅ simulator only | D2 |
+| Sleep Focus, DND, Silent mode, Watch Silent, wrist down | — (AlarmKit) | — | — | ⏳ | D5 |
+| Low Power Mode, overnight charging | — (AlarmKit) | — | — | ⏳ | D6 |
+| Force-quit, restart | — (AlarmKit) | — | — | ⏳ | D7 |
+| No internet | — | — | — | ⏳ | D8 |
+| Clock alarm / Sleep Schedule at the same time | — | — | — | ⏳ | D9 |
+| 1-year signing, no 7-day expiry | ✅ | ✅ | — | ✅ installed 1 Dec 2026 | — |
 
-If **none** of the silent options vibrate the iPhone, or all of them play the default tone, stop here: silent vibration isn't possible with AlarmKit. Note which sound came closest.
+### Automated checks run in this environment
+- `swift test`: 30 tests, 0 failures. Covered: planner, daylight saving (spring-forward, fall-back, skipped and repeated times), time zones, merging, one-offs, and reconciler idempotence, orphans, budget, dismissal and JSON round-trips.
+- `xcodebuild` builds for the simulator and the device, with 0 errors and 0 warnings.
+- The simulator showed the empty state, the AlarmKit permission prompt and the main screen, in light and dark mode. AlarmKit arming couldn't be exercised there, because tapping Allow needs your approval of the simulator tool.
+- An independent code review of the engine; findings are fixed in the commits that follow it.
 
-**T2. Watch mirroring.** Watch on your wrist and unlocked. iPhone locked, on a table 3+ m away. Use the best sound from T1 → Quick test.
-- [ ] **Watch vibrates** for alarm #1
-- [ ] Watch shows the WakeLock alarm with a Stop control
-- [ ] iPhone makes **no sound** (vibration is fine)
-- [ ] Note: does the watch keep vibrating until you act, or tap once? How long?
+## Device tests, in priority order
 
-**T3. Distance.** Same as T2, but the iPhone is in **another room** (as it will be for real).
-- [ ] Watch still gets alarm #1. If not, try with Bluetooth on and both devices on the same Wi-Fi.
+**Before you start:**
+- Delete the old **WakeLock** prototype app, the one signed by the Personal Team. The new app is a separate install.
+- iPhone: **Haptics: Always Play**, and Silent mode on.
+- Watch: Silent Mode on, and Prominent Haptic on.
+- For any test that could ring, keep the iPhone with you.
 
-## Phase B: Can the sequence be ended from the watch? (the core requirement)
-**T4. Stopping one alarm on the watch doesn't end the sequence.** Quick test. When #1 fires, press **Stop on the watch**.
-- [ ] #2 fires one gap later
-- [ ] Stop #2 on the watch → #3 still fires
-- [ ] Open the app and look at the Diagnostics log: it should show `#1 ... gone (stopped/dismissed while alerting)` and #2, #3 still `scheduled` at that point. Also note whether `stopIntent ran` lines appear.
+**D1. The core still works (5 min).** Settings → Advanced → **Run Quick Test** (12 alarms, 5 s apart, starting at +15 s).
+- [ ] Silent, Watch vibrates, alarms stack
+- [ ] Stop on the Watch a few times: it keeps coming
+- [ ] **I'M UP** ends it, and nothing more fires
 
-**T4b. Short gaps (the "Stop is pointless" strategy).** Gap = 15 s, Alarms = 20, wake time = next minute, Arm. iPhone locked 3+ m away, Watch on.
-- [ ] Press Stop on the Watch every time it buzzes for ~2 min: it keeps coming back within seconds
-- [ ] Note: does one Stop clear several alarms? Does the Watch skip, merge or queue alerts?
-- [ ] Diagnostics: how many alarms went `alerting`, and any overlaps (two `alerting` at once)
-- [ ] Repeat with Gap = 10 s, then Quick test (5 s). Pick the shortest gap that behaves cleanly
-- [ ] I'M UP on the iPhone ends it
+**D2. A real alarm and the UI (10 min).** Add a **Once** alarm 3 minutes from now.
+- [ ] The home screen shows **Armed**, the time, a countdown, and "360 silent alarms verified"
+- [ ] It rings on time. Stop on the Watch doesn't end it, and I'M UP does
+- [ ] Afterwards the alarm switches itself off, and the log shows "I'M UP verified"
+- [ ] Add a **Weekdays** and a **Weekends** alarm. Settings → Upcoming lists the next mornings, each with ✓
+- [ ] Add a second alarm at the same time: the count stays 360 (merged, no duplicates)
+- [ ] Look at it in dark mode as well
 
-**T5. Every other watch-side escape.** Quick test each time. When #1 fires, try:
-- [ ] Watch side button / Digital Crown press
-- [ ] Covering the watch face with your palm
-- [ ] Swiping the alert away
-- [ ] Control Center on the watch → a Focus such as Do Not Disturb, or Sleep
-- [ ] Airplane mode on the watch
-- [ ] Look on the watch for any "turn off / mute WakeLock" option (Settings → Notifications etc.)
-- For each, record: did #2 still fire? Did it still reach the watch?
+**D3. How many alarms will iOS hold? (2 min).** With 3 mornings armed ahead, Settings → Advanced → Diagnostics.
+- [ ] "Alarms in iOS" = 1,080 and "iOS alarm limit: not reached". If a limit was hit, note the number. WakeLock adapts and shows an orange warning.
+- [ ] Try **7 mornings** (2,520) and note the result, then set it back.
 
-**Requirement is met if, for every watch-side action, later alarms keep coming.** Expected exception, which you accepted: taking the watch off or turning it off moves the alerts to the iPhone in the other room.
+**D4. Battery.** Note the Watch and iPhone battery before and after D10.
 
-**T6. Ending it on the iPhone.** Quick test. Stop #1 on the watch, walk to the iPhone, tap **I'M UP. End sequence**.
-- [ ] Nothing else fires. The Alarms list is empty.
-- [ ] Repeat, but tap I'M UP **while #2 is ringing**: ringing stops and #3 never fires.
+**D5. Focus and silence (one morning).** Sleep Focus on, both devices locked, Watch on your wrist with the wrist down, iPhone in another room.
+- [ ] The Watch vibrates for the whole sequence, and the iPhone makes no sound
+- [ ] Repeat once with **Do Not Disturb** instead of Sleep Focus
 
-**T7. Emergency disarm.** Arm a full sequence for 5 min ahead → Emergency disarm → confirm.
-- [ ] Alarms list empty, nothing fires
-- [ ] Also try Settings → WakeLock → Alarms off with a sequence armed: nothing fires
+**D6. Low Power Mode + charging.** Arm a Once alarm 5 min ahead, with Low Power Mode on and the iPhone charging.
+- [ ] It rings normally
 
-## Phase C: Real conditions
-**T8. Locked and Sleep Focus.** Set 3 alarms for +3 min (wake time = now + 3, Alarms = 3). Lock both devices, turn **Sleep Focus** on, watch on your wrist, lower your wrist.
-- [ ] Watch vibrates for each alarm with the screen off
+**D7. Persistence + emergency disarm.**
+- [ ] Arm a Once alarm 5 min ahead, then force-quit WakeLock: it still rings. End it with I'M UP.
+- [ ] Arm a Once alarm 10 min ahead, then restart the iPhone (unlock it once after): it still rings.
+- [ ] Settings → **Emergency Disarm**: Diagnostics shows 0 alarms in iOS, and the status shows **Paused**. Then tap **Resume Arming**.
 
-**T9. Full sequence and limits.** Arm 360 alarms at 5 s in the daytime (≈ 30 min; end it with I'M UP).
-- [ ] Log shows `ARMED 360/360` (if lower, note the "System alarm limit reached" number)
-- [ ] Stop each alarm on the watch for 5 minutes: each new one still arrives
+**D8. No internet.** Turn on Airplane mode on the iPhone, with Bluetooth back on, and run the Quick Test.
+- [ ] The Watch still gets it
 
-**T10. Overnight.** Real wake time, alarms and gap from T4b/T9 (e.g. 360 × 5 s ≈ 30 min), iPhone in another room.
-- [ ] First alarm fires on time
-- [ ] Your partner heard nothing
+**D9. Native alarms.**
+- [ ] Set a Clock alarm 1 min after a WakeLock Once alarm starts. Note whether WakeLock keeps firing after you stop the Clock alarm. The Clock alarm is audible.
+- [ ] If you use Sleep Schedule, note whether its wake-up alarm interferes with WakeLock's.
+
+**D10. Overnight (the real test).** Use your normal schedule.
+- [ ] It fires on time, and your partner hears nothing
 - [ ] You had to walk to the iPhone to end it
-- [ ] Battery: watch ___% → ___%, iPhone ___% → ___% (AlarmKit runs no app code overnight, so expect normal standby drain)
+- [ ] After I'M UP, Settings → Upcoming shows the next mornings re-armed
 
-**T11. Persistence.** Arm, then force-quit the app, and separately restart the iPhone.
-- [ ] Alarms still fire (Apple says they persist through both)
+**D11. Reminder and time zone (optional).**
+- [ ] Set "Keep armed ahead" to 1 morning and don't open the app the next day: a silent reminder should arrive the evening before the un-armed morning
+- [ ] Change the time zone in Settings → General → Date & Time, then reopen WakeLock: the next alarm still shows your local time, verified
 
-## Results
+## Prototype results (v0.1, tag `v0.1-prototype`)
 
 | Test | Result | Notes |
 |---|---|---|
