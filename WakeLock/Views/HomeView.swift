@@ -1,3 +1,5 @@
+// Home (Figma 04 · Prototype A: Home 01–06, Morning 01–05).
+// One screen whose hero, comb and bottom control follow the engine's state.
 import SwiftUI
 
 struct HomeView: View {
@@ -5,308 +7,569 @@ struct HomeView: View {
     @State private var editing: WakeSchedule?
     @State private var creating = false
     @State private var showSettings = false
+    @State private var showReadiness = false
+    @State private var showAlarmsDenied = false
     @State private var confirmEarly = false
+    @State private var earlyStart: Date?
+    @State private var ending = false
+    @State private var success: WakeResult?
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(spacing: 20) {
-                    TimelineView(.periodic(from: .now, by: 1)) { context in
-                        VStack(spacing: 20) {
-                            HeroCard(now: context.date, onAdd: { creating = true }, onSettings: { showSettings = true })
-                            ForEach(engine.warnings(now: context.date)) { WarningCard(warning: $0) }
-                            imUpButton(now: context.date)
-                        }
-                    }
-                    alarmsSection
-                }
-                .padding(.horizontal, 20)
-                .padding(.bottom, 40)
-                .frame(maxWidth: 560)
-                .frame(maxWidth: .infinity)
+            TimelineView(.periodic(from: .now, by: 1)) { context in
+                screen(HomeModel(engine: engine, now: context.date))
             }
-            .background(Color(.systemGroupedBackground).ignoresSafeArea())
-            .navigationTitle("WakeLock")
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button { showSettings = true } label: { Image(systemName: "gearshape") }
-                        .accessibilityLabel("Settings")
-                }
-            }
+            .wlScreen()
+            .navigationTitle("Home")
+            .toolbar(.hidden, for: .navigationBar)
+            .navigationDestination(isPresented: $showSettings) { SettingsView() }
             .sheet(item: $editing) { ScheduleEditorView(schedule: $0, isNew: false) }
             .sheet(isPresented: $creating) { ScheduleEditorView(schedule: .newDefault(), isNew: true) }
-            .sheet(isPresented: $showSettings) { SettingsView() }
-            .overlay(alignment: .bottom) { BannerView() }
+            .sheet(isPresented: $showReadiness) { ReadinessView() }
+            .sheet(isPresented: $showAlarmsDenied) {
+                NavigationStack { AlarmsDeniedView() }.wlSheet()
+            }
+            .fullScreenCover(item: $success) { WakeUpSuccessView(result: $0) }
+            .alert("End this morning early?", isPresented: $confirmEarly) {
+                Button("Cancel", role: .cancel) {}
+                Button("End early") { endMorning() }
+            } message: {
+                Text(earlyMessage)
+            }
+            .overlay(alignment: .top) { BannerView() }
         }
+        .preferredColorScheme(.dark)
     }
 
-    // MARK: I'M UP
+    private var earlyMessage: String {
+        guard let earlyStart else { return "This morning's pulses won't start today." }
+        return "The \(ClockFormat.digits(earlyStart)) pulses won't start today. Later mornings stay armed."
+    }
+
+    // MARK: Layout
 
     @ViewBuilder
-    private func imUpButton(now: Date) -> some View {
-        let active = engine.activeOccurrence(now: now)
-        let enabled = engine.canEnd(now: now)
-        let early = !engine.isRinging && (active.map { now < $0.start } ?? false)
-        Button {
-            if early { confirmEarly = true } else { Task { await engine.imUp() } }
-        } label: {
-            VStack(spacing: 4) {
-                Text("I'M UP")
-                    .font(.system(size: 34, weight: .heavy, design: .rounded))
-                    .tracking(1)
-                Text(engine.isRinging && active == nil ? "End the ringing alarms" : imUpCaption(active: active, early: early))
-                    .font(.footnote.weight(.medium))
-                    .opacity(0.85)
-            }
-            .frame(maxWidth: .infinity, minHeight: 108)
-            .foregroundStyle(enabled ? Color.white : Color.secondary)
-            .background(
-                RoundedRectangle(cornerRadius: 28, style: .continuous)
-                    .fill(enabled ? AnyShapeStyle(Color.green.gradient) : AnyShapeStyle(Color(.tertiarySystemFill)))
-            )
-        }
-        .buttonStyle(PressableStyle())
-        .disabled(!enabled)
-        .sensoryFeedback(.success, trigger: engine.banner)
-        .accessibilityHint("Ends this morning's alarm sequence")
-        .confirmationDialog("End the \(active.map { $0.start.formatted(date: .omitted, time: .shortened) } ?? "") alarm before it starts?",
-                            isPresented: $confirmEarly, titleVisibility: .visible) {
-            Button("End it, I'm already up") { Task { await engine.imUp() } }
-        }
-    }
-
-    private func imUpCaption(active: ArmedOccurrence?, early: Bool) -> String {
-        guard let active else { return "Available from an hour before your alarm" }
-        if active.isTest { return "End the quick test" }
-        return early ? "Already awake? End it before it starts" : "End this morning's alarm"
-    }
-
-    // MARK: Alarms
-
-    private var alarmsSection: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Text("Alarms").font(.title3.weight(.semibold))
-                Spacer()
-                Button { creating = true } label: {
-                    Image(systemName: "plus").font(.body.weight(.semibold))
-                        .frame(width: 34, height: 34)
-                        .background(Circle().fill(Color(.secondarySystemGroupedBackground)))
+    private func screen(_ m: HomeModel) -> some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                nav(m)
+                hero(m).padding(.top, 56)
+                sequence(m).padding(.top, 40)
+                if let notice = m.notice {
+                    noticeView(notice).padding(.top, 28)
                 }
-                .accessibilityLabel("Add alarm")
-            }
-            .padding(.top, 8)
-
-            if engine.schedules.isEmpty {
-                Text("No alarms yet. Add one for each wake time, for example weekdays and weekends.")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .padding(.vertical, 8)
-            }
-            ForEach(engine.schedules) { s in
-                ScheduleRow(schedule: s) { editing = s }
-            }
-        }
-    }
-}
-
-// MARK: - Hero
-
-private struct HeroCard: View {
-    @EnvironmentObject private var engine: AlarmEngine
-    let now: Date
-    let onAdd: () -> Void
-    let onSettings: () -> Void
-
-    var body: some View {
-        let status = engine.status(now: now)
-        let next = engine.nextOccurrence(now: now)
-        VStack(spacing: 14) {
-            StatusPill(status: status)
-
-            switch status {
-            case .noAlarms:
-                VStack(spacing: 10) {
-                    Image(systemName: "alarm")
-                        .font(.system(size: 44, weight: .light))
-                        .foregroundStyle(.secondary)
-                    Text("No alarm set").font(.title2.weight(.semibold))
-                    Button("Add Alarm", action: onAdd).buttonStyle(.borderedProminent).tint(.orange)
-                }
-                .padding(.vertical, 12)
-            case .ringing:
-                Text("Wake up").font(.system(size: 56, weight: .bold, design: .rounded))
-                Text("Press I'M UP below to end it.").foregroundStyle(.secondary)
-            default:
-                if let next {
-                    nextAlarm(next)
-                } else {
-                    Text("Nothing upcoming").font(.title2.weight(.semibold))
+                if m.showChips {
+                    chips.padding(.top, 36)
                 }
             }
-
-            if case .needsPermission = status {
-                Button(engine.authorization == .notDetermined ? "Allow Alarms" : "Open Settings") {
-                    if engine.authorization == .notDetermined {
-                        Task { await engine.reconcile(reason: "permission button") }
-                    } else if let url = URL(string: UIApplication.openSettingsURLString) {
-                        UIApplication.shared.open(url)
-                    }
-                }
-                .buttonStyle(.borderedProminent).tint(.orange)
-            }
-            if case .paused = status {
-                Button("Resume Arming") { Task { await engine.resumeArming() } }
-                    .buttonStyle(.borderedProminent).tint(.orange)
-            }
+            .padding(.horizontal, WL.margin)
+            .padding(.bottom, 24)
         }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 28)
-        .padding(.horizontal, 20)
-        .background(RoundedRectangle(cornerRadius: 32, style: .continuous).fill(Color(.secondarySystemGroupedBackground)))
+        .scrollBounceBehavior(.basedOnSize)
+        .safeAreaInset(edge: .bottom, spacing: 0) { bottom(m) }
     }
 
-    @ViewBuilder
-    private func nextAlarm(_ next: Occurrence) -> some View {
-        let h = engine.health(next, now: now)
-        VStack(spacing: 6) {
-            ClockText(date: next.start, size: 84, weight: .thin)
-            Text(dayLine(next.start))
-                .font(.headline)
-                .foregroundStyle(.secondary)
-            Text(countdown(to: next.start))
-                .font(.subheadline.monospacedDigit())
-                .foregroundStyle(.secondary)
-                .contentTransition(.numericText())
+    private func nav(_ m: HomeModel) -> some View {
+        HStack {
+            HeaderStatus(state: m.header)
+            Spacer()
+            if m.showGear {
+                Button { showSettings = true } label: {
+                    Image(systemName: "gearshape")
+                        .font(.title3)
+                        .foregroundStyle(Color.textSecondary)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Settings")
+            }
         }
-        HStack(spacing: 8) {
-            Label("\(engine.settings.intervalSeconds) s · \(engine.settings.durationMinutes) min", systemImage: "waveform.path")
-            Text("·").foregroundStyle(.tertiary)
-            if case .arming(let p) = engine.status(now: now) {
-                Text("Arming \(p.done)/\(p.total)")
-            } else if h.isComplete {
-                Label("\(h.present) silent alarms verified", systemImage: "checkmark.seal.fill").foregroundStyle(.green)
+        .frame(minHeight: 44)
+        .padding(.top, 4)
+    }
+
+    private func hero(_ m: HomeModel) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Eyebrow(text: m.eyebrow)
+            if let date = m.heroDate {
+                HeroClock(date: date, dimmed: m.heroDimmed)
             } else {
-                Label("\(h.present)/\(h.expected) armed", systemImage: "exclamationmark.triangle.fill").foregroundStyle(.red)
+                HeroText(text: "--:--", dimmed: true)
+                    .accessibilityLabel("No time set")
             }
+            Text(m.subline)
+                .font(.subheadline)
+                .foregroundStyle(m.sublineColor)
+                .contentTransition(.numericText())
+                .fixedSize(horizontal: false, vertical: true)
         }
-        .font(.caption.weight(.medium))
-        .foregroundStyle(.secondary)
-        .labelStyle(CompactLabelStyle())
-        if case .arming(let p) = engine.status(now: now) {
-            ProgressView(value: Double(p.done), total: Double(max(p.total, 1))).tint(.orange)
-        }
-    }
-
-    private func dayLine(_ d: Date) -> String {
-        let cal = Calendar.autoupdatingCurrent
-        let day = d.formatted(.dateTime.weekday(.wide).day().month(.wide))
-        if cal.isDateInToday(d) { return "Today · \(day)" }
-        if cal.isDateInTomorrow(d) { return "Tomorrow · \(day)" }
-        return day
-    }
-
-    private func countdown(to d: Date) -> String {
-        let s = max(0, Int(d.timeIntervalSince(now)))
-        let days = s / 86_400, h = (s % 86_400) / 3600, m = (s % 3600) / 60, sec = s % 60
-        if days > 0 { return "in \(days) d \(h) h" }
-        if h > 0 { return "in \(h) h \(m) min" }
-        return String(format: "in %d min %02d s", m, sec)
-    }
-}
-
-private struct StatusPill: View {
-    let status: HomeStatus
-
-    var body: some View {
-        let (text, icon, color) = info
-        Label(text, systemImage: icon)
-            .font(.subheadline.weight(.semibold))
-            .foregroundStyle(color)
-            .padding(.horizontal, 14).padding(.vertical, 7)
-            .background(Capsule().fill(color.opacity(0.14)))
-            .accessibilityLabel("Status: \(text)")
-    }
-
-    private var info: (String, String, Color) {
-        switch status {
-        case .noAlarms: return ("Disarmed", "moon.zzz.fill", .secondary)
-        case .needsPermission: return ("Alarms not allowed", "exclamationmark.octagon.fill", .red)
-        case .paused: return ("Paused", "pause.circle.fill", .secondary)
-        case .arming: return ("Arming…", "hourglass", .orange)
-        case .ringing: return ("Ringing", "alarm.waves.left.and.right.fill", .orange)
-        case .armed: return ("Armed", "lock.fill", .green)
-        case .incomplete: return ("Incomplete", "exclamationmark.triangle.fill", .red)
-        case .notArmed: return ("Not armed", "exclamationmark.octagon.fill", .red)
-        }
-    }
-}
-
-private struct WarningCard: View {
-    let warning: EngineWarning
-
-    var body: some View {
-        let color: Color = warning.severity == .critical ? .red : .orange
-        HStack(alignment: .top, spacing: 12) {
-            Image(systemName: warning.severity == .critical ? "exclamationmark.octagon.fill" : "exclamationmark.triangle.fill")
-                .foregroundStyle(color)
-                .font(.title3)
-            VStack(alignment: .leading, spacing: 3) {
-                Text(warning.title).font(.subheadline.weight(.semibold))
-                Text(warning.detail).font(.footnote).foregroundStyle(.secondary)
-            }
-            Spacer(minLength: 0)
-        }
-        .padding(16)
-        .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(color.opacity(0.12)))
-    }
-}
-
-private struct ScheduleRow: View {
-    @EnvironmentObject private var engine: AlarmEngine
-    let schedule: WakeSchedule
-    let onEdit: () -> Void
-
-    var body: some View {
-        HStack(spacing: 12) {
-            Button(action: onEdit) {
-                VStack(alignment: .leading, spacing: 2) {
-                    ClockText(date: schedule.timeDate, size: 44, weight: .light)
-                    Text(subtitle)
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            Toggle("Enabled", isOn: Binding(get: { schedule.isEnabled },
-                                            set: { engine.setEnabled(schedule.id, $0) }))
-                .labelsHidden()
-                .tint(.green)
-        }
-        .padding(.horizontal, 18).padding(.vertical, 12)
-        .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(Color(.secondarySystemGroupedBackground)))
-        .opacity(schedule.isEnabled ? 1 : 0.55)
         .accessibilityElement(children: .combine)
     }
 
-    private var subtitle: String {
-        var parts = [schedule.isOneOff ? oneOffText : schedule.repeatDescription]
-        if !schedule.label.isEmpty { parts.insert(schedule.label, at: 0) }
-        return parts.joined(separator: " · ")
+    private func sequence(_ m: HomeModel) -> some View {
+        VStack(spacing: 10) {
+            CombView(style: m.comb)
+            if let labels = m.labels {
+                CombLabels(start: labels.start, caption: labels.caption, end: labels.end, captionColor: labels.color)
+            }
+        }
     }
 
-    private var oneOffText: String {
-        guard let d = schedule.oneOffDay,
-              let date = Calendar.autoupdatingCurrent.date(from: DateComponents(year: d.year, month: d.month, day: d.day))
-        else { return "Once" }
-        let cal = Calendar.autoupdatingCurrent
-        if cal.isDateInToday(date) { return "Once, today" }
-        if cal.isDateInTomorrow(date) { return "Once, tomorrow" }
-        return "Once, \(date.formatted(.dateTime.weekday(.abbreviated).day().month()))"
+    private func noticeView(_ notice: HomeModel.Notice) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
+            if let icon = notice.icon {
+                Image(systemName: icon)
+                    .font(.footnote)
+                    .foregroundStyle(notice.tint)
+            }
+            Text(notice.text)
+                .font(.subheadline)
+                .foregroundStyle(notice.icon == nil ? Color.textTertiary : Color.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private var chips: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(engine.schedules) { s in
+                    Button { editing = s } label: {
+                        AlarmChip(time: ClockFormat.digits(s.timeDate),
+                                  detail: s.label.isEmpty ? WakeText.repeatText(s) : s.label,
+                                  isOn: s.isEnabled)
+                    }
+                    .buttonStyle(.plain)
+                    .contextMenu {
+                        Button(s.isEnabled ? "Turn Off" : "Turn On") { engine.setEnabled(s.id, !s.isEnabled) }
+                        Button("Edit") { editing = s }
+                        Button("Delete", role: .destructive) { engine.delete(s.id) }
+                    }
+                    .accessibilityLabel("\(ClockFormat.short(s.timeDate)), \(WakeText.repeatText(s))\(s.label.isEmpty ? "" : ", \(s.label)")")
+                    .accessibilityValue(s.isEnabled ? "On" : "Off")
+                    .accessibilityHint("Opens the alarm. Touch and hold for more options.")
+                    .accessibilityAction(named: Text(s.isEnabled ? "Turn off" : "Turn on")) {
+                        engine.setEnabled(s.id, !s.isEnabled)
+                    }
+                }
+                Button { creating = true } label: { AddChip() }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Add alarm")
+            }
+            .padding(.vertical, 1)
+        }
+        .scrollClipDisabled()
+    }
+
+    @ViewBuilder
+    private func bottom(_ m: HomeModel) -> some View {
+        VStack(spacing: 16) {
+            if let pill = m.pill {
+                Button { showReadiness = true } label: {
+                    StatusPill(icon: pill.icon, text: pill.text, tint: pill.tint)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Readiness: \(pill.text)")
+                .accessibilityHint("Shows what iOS is holding for your next alarm")
+            }
+            if let action = m.primary {
+                Button(action.title) { perform(action) }
+                    .buttonStyle(WLButtonStyle(kind: action.isSecondary ? .secondary : .primary))
+            }
+            if let mode = m.slide {
+                VStack(spacing: 12) {
+                    SlideToWake(mode: mode) { slideCompleted() }
+                        .disabled(ending)
+                    if m.showImUp {
+                        ImUpTextButton(enabled: !ending) { slideCompleted() }
+                        Text("Or double-tap the track")
+                            .font(.caption)
+                            .foregroundStyle(Color.textTertiary)
+                            .accessibilityHidden(true)
+                    }
+                }
+            }
+        }
+        .padding(.horizontal, WL.buttonMargin)
+        .padding(.top, 12)
+        .padding(.bottom, 8)
+        .frame(maxWidth: .infinity)
+        .background(Color.bgBase)
+    }
+
+    // MARK: Actions
+
+    private func perform(_ action: HomeModel.Action) {
+        switch action {
+        case .addAlarm:
+            creating = true
+        case .turnOn(let id, _):
+            engine.setEnabled(id, true)
+        case .allowAlarms:
+            Task { await engine.requestAlarmsPermission() }
+        case .openDenied:
+            showAlarmsDenied = true
+        case .resume:
+            Task { await engine.resumeArming() }
+        case .rearm:
+            Task { await engine.verifyNow() }
+        }
+    }
+
+    private func slideCompleted() {
+        let now = Date()
+        if engine.isWakeWindowOpen(now: now) {
+            earlyStart = engine.activeOccurrence(now: now)?.start
+            confirmEarly = true
+        } else {
+            endMorning()
+        }
+    }
+
+    private func endMorning() {
+        guard !ending else { return }
+        ending = true
+        let now = Date()
+        let active = engine.activeOccurrence(now: now)
+        let pulses = active.map { engine.pulseInfo(for: $0, now: now).index } ?? 0
+        let early = active.map { now < $0.start } ?? false
+        let isTest = active?.isTest ?? false
+        let start = active?.start
+        let end = active?.end
+        Task {
+            let ok = await engine.imUp()
+            ending = false
+            if ok && !isTest {
+                success = WakeResult(endedAt: now, start: start, end: end, pulses: pulses, early: early)
+            }
+        }
     }
 }
+
+// MARK: - Home state
+
+/// Everything the Home screen shows for one engine state at one instant.
+struct HomeModel {
+    struct Labels {
+        var start: String
+        var caption: String
+        var end: String
+        var color: Color = .textTertiary
+    }
+
+    struct Notice {
+        var icon: String?
+        var tint: Color
+        var text: String
+    }
+
+    struct Pill {
+        var icon: String
+        var text: String
+        var tint: Color
+    }
+
+    enum Action {
+        case addAlarm
+        case turnOn(UUID, String)
+        case allowAlarms
+        case openDenied
+        case resume
+        case rearm
+
+        var title: String {
+            switch self {
+            case .addAlarm: return "Add alarm"
+            case .turnOn(_, let time): return "Turn on \(time)"
+            case .allowAlarms: return "Allow Alarms"
+            case .openDenied: return "Turn on Alarms"
+            case .resume: return "Resume arming"
+            case .rearm: return "Re-arm"
+            }
+        }
+
+        var isSecondary: Bool {
+            if case .rearm = self { return true }
+            return false
+        }
+    }
+
+    var header: HeaderState = .off
+    var showGear = true
+    var eyebrow = ""
+    var heroDate: Date?
+    var heroDimmed = false
+    var subline = ""
+    var sublineColor: Color = .textSecondary
+    var comb: CombView.Style = .off
+    var labels: Labels?
+    var notice: Notice?
+    var showChips = true
+    var pill: Pill?
+    var primary: Action?
+    var slide: SlideToWake.Mode?
+    var showImUp = false
+
+    @MainActor
+    init(engine: AlarmEngine, now: Date) {
+        let running = engine.isMorningRunning(now: now)
+        let active = engine.activeOccurrence(now: now)
+
+        if running {
+            header = .waking
+            showGear = false
+            showChips = false
+            heroDate = now
+            if let a = active {
+                let p = engine.pulseInfo(for: a, now: now)
+                let weekday = a.start.formatted(.dateTime.weekday(.abbreviated))
+                eyebrow = a.isTest ? "Quick test · \(ClockFormat.digits(a.start))" : "\(weekday) · Alarm \(ClockFormat.digits(a.start))"
+                subline = p.index > 0 ? "Pulse \(p.index) of \(p.total) · every \(p.interval) s" : "First pulse in \(p.nextIn) s"
+                comb = .ringing(p.fraction)
+                labels = Labels(start: ClockFormat.digits(a.start), caption: "Next pulse in \(p.nextIn) s",
+                                end: ClockFormat.digits(a.end))
+            } else {
+                eyebrow = "Alarm"
+                subline = "Pulses are ringing"
+                comb = .ringing(0.5)
+            }
+            notice = Notice(icon: nil, tint: .textTertiary,
+                            text: "Stopping a pulse on your Watch won't end the morning. Slide here when you're up.")
+            slide = .ringing("Slide to end the alarm")
+            showImUp = true
+            return
+        }
+
+        let status = engine.status(now: now)
+        let next = engine.nextOccurrence(now: now)
+        let windowOpen = engine.isWakeWindowOpen(now: now)
+
+        let duration = engine.settings.durationMinutes
+
+        switch status {
+        case .armed, .ringing:
+            header = .locked
+            comb = .armed
+            if let next {
+                showNext(next, now: now, windowOpen: windowOpen)
+                let h = engine.health(next, now: now)
+                pill = Pill(icon: "checkmark.shield.fill", text: "Ready · \(h.present)/\(h.expected)", tint: .statusArmed)
+            }
+
+        case .arming(let p):
+            header = .arming
+            let fraction = Double(p.done) / Double(max(p.total, 1))
+            comb = .arming(fraction)
+            if let next {
+                showNext(next, now: now, windowOpen: windowOpen)
+            } else {
+                eyebrow = "Arming"
+            }
+            let caption = "Scheduling pulses · \(p.done) of \(p.total)"
+            if var l = labels { l.caption = caption; labels = l }
+            pill = Pill(icon: "lock.rotation", text: "Arming · \(p.done)/\(p.total)", tint: .statusWarning)
+
+        case .incomplete:
+            header = .attention
+            if let next {
+                showNext(next, now: now, windowOpen: windowOpen)
+                let h = engine.health(next, now: now)
+                comb = .partial(Double(h.present) / Double(max(h.expected, 1)))
+                if var l = labels { l.caption = "\(h.present) of \(h.expected) scheduled"; l.color = .statusWarning; labels = l }
+                pill = Pill(icon: "exclamationmark.triangle.fill", text: "Partial · \(h.present)/\(h.expected)", tint: .statusWarning)
+            }
+            notice = Notice(icon: "exclamationmark.triangle.fill", tint: .statusWarning,
+                            text: "iOS accepted only part of the sequence. Pulses may stop early unless you re-arm.")
+            primary = .rearm
+
+        case .notArmed:
+            header = .attention
+            comb = .off
+            if let next {
+                showNext(next, now: now, windowOpen: windowOpen)
+                let h = engine.health(next, now: now)
+                if var l = labels { l.caption = "0 of \(h.expected) scheduled"; l.color = .statusCritical; labels = l }
+            }
+            pill = Pill(icon: "xmark.octagon.fill", text: "Not armed", tint: .statusCritical)
+            notice = Notice(icon: "exclamationmark.octagon.fill", tint: .statusCritical,
+                            text: "iOS isn't holding the pulses for this morning. Re-arm to try again.")
+            primary = .rearm
+
+        case .needsPermission:
+            header = .attention
+            comb = .off
+            if let next {
+                showNext(next, now: now, windowOpen: windowOpen)
+                if var l = labels { l.caption = "Nothing scheduled"; labels = l }
+            } else if let s = engine.enabledSchedules.first {
+                showSchedule(s, eyebrow: "Next alarm", durationMinutes: duration)
+            }
+            let notAsked = engine.authorization == .notDetermined
+            subline = notAsked ? "Won't pulse until you allow Alarms" : "Won't pulse: Alarms are off for WakeLock"
+            sublineColor = .statusWarning
+            notice = Notice(icon: "exclamationmark.triangle.fill", tint: .statusWarning,
+                            text: "iOS only delivers the morning sequence if WakeLock is allowed to schedule alarms.")
+            primary = notAsked ? .allowAlarms : .openDenied
+
+        case .paused:
+            header = .paused
+            comb = .off
+            if let next {
+                showNext(next, now: now, windowOpen: windowOpen)
+                if var l = labels { l.caption = "Sequence paused"; labels = l }
+            } else if let s = engine.enabledSchedules.first {
+                showSchedule(s, eyebrow: "Next alarm", durationMinutes: duration)
+            }
+            heroDimmed = true
+            subline = "Arming is paused · nothing will pulse"
+            primary = .resume
+
+        case .noAlarms:
+            header = .off
+            comb = .off
+            if engine.schedules.isEmpty {
+                eyebrow = "No alarms"
+                subline = "Set a time. Your wrist does the rest."
+                showChips = false
+                primary = .addAlarm
+            } else if let first = engine.schedules.first, engine.enabledSchedules.isEmpty {
+                showSchedule(first, eyebrow: "All alarms off", durationMinutes: duration)
+                heroDimmed = true
+                subline = "Nothing will pulse tomorrow"
+                sublineColor = .textTertiary
+                if var l = labels { l.caption = "Sequence off"; labels = l }
+                primary = .turnOn(first.id, ClockFormat.short(first.timeDate))
+            } else {
+                eyebrow = "Nothing upcoming"
+                subline = "No alarm is due in the next few days."
+            }
+        }
+
+        // The slide sits under every armed-ish state: available in the hour before the alarm,
+        // otherwise idle with the time it opens.
+        if engine.canEnd(now: now) {
+            slide = .available("Slide to wake early")
+            showImUp = true
+        } else if let next {
+            switch status {
+            case .armed, .arming, .incomplete, .notArmed, .ringing:
+                let opens = next.start.addingTimeInterval(-AlarmEngine.earlyDismissWindow)
+                slide = .locked("Slide to wake · opens \(ClockFormat.short(opens))")
+            case .noAlarms, .needsPermission, .paused:
+                break
+            }
+        }
+    }
+
+    private mutating func showNext(_ occ: Occurrence, now: Date, windowOpen: Bool) {
+        eyebrow = WakeText.dayEyebrow(occ.start)
+        heroDate = occ.start
+        let countdown = WakeText.countdown(to: occ.start, now: now)
+        subline = windowOpen ? "\(countdown) · you can get up early" : countdown
+        labels = Labels(start: ClockFormat.digits(occ.start), caption: "Silent pulses until you're up",
+                        end: ClockFormat.digits(occ.end))
+    }
+
+    /// Hero for a schedule when there is no planned occurrence to show.
+    private mutating func showSchedule(_ s: WakeSchedule, eyebrow e: String, durationMinutes: Int) {
+        eyebrow = e
+        heroDate = s.timeDate
+        let end = s.timeDate.addingTimeInterval(TimeInterval(durationMinutes * 60))
+        labels = Labels(start: ClockFormat.digits(s.timeDate), caption: "Nothing scheduled", end: ClockFormat.digits(end))
+    }
+}
+
+/// What the "You're up" screen reports about the morning that just ended.
+struct WakeResult: Identifiable {
+    let id = UUID()
+    let endedAt: Date
+    let start: Date?
+    let end: Date?
+    let pulses: Int
+    let early: Bool
+}
+
+// MARK: - You're up (Morning 05)
+
+struct WakeUpSuccessView: View {
+    @EnvironmentObject private var engine: AlarmEngine
+    @Environment(\.dismiss) private var dismiss
+    let result: WakeResult
+
+    init(result: WakeResult) {
+        self.result = result
+    }
+
+    var body: some View {
+        let now = Date()
+        let next = engine.nextOccurrence(now: now)
+        let verified = engine.verifiedMornings(now: now)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                HeaderStatus(state: .up)
+                    .frame(minHeight: 44, alignment: .leading)
+                    .padding(.top, 4)
+
+                VStack(alignment: .leading, spacing: 4) {
+                    Eyebrow(text: "\(result.endedAt.formatted(.dateTime.weekday(.abbreviated))) · \(ClockFormat.digits(result.endedAt))")
+                    HeroText(text: "You're up.", size: 52)
+                        .accessibilityAddTraits(.isHeader)
+                    Text(summary)
+                        .font(.subheadline)
+                        .foregroundStyle(Color.textSecondary)
+                }
+                .padding(.top, 56)
+
+                if let start = result.start, let end = result.end {
+                    VStack(spacing: 10) {
+                        CombView(style: .off)
+                        CombLabels(start: ClockFormat.digits(start), caption: "Sequence ended", end: ClockFormat.digits(end))
+                    }
+                    .padding(.top, 40)
+                }
+
+                VStack(spacing: 0) {
+                    if let next {
+                        let h = engine.health(next, now: now)
+                        CheckRow(status: h.isComplete ? .ok : .warn,
+                                 title: "Next alarm",
+                                 subtitle: engine.schedule(for: next).map { WakeText.repeatText($0) },
+                                 value: WakeText.dayTime(next.start))
+                    } else {
+                        CheckRow(status: .pending, title: "Next alarm", subtitle: "None set", value: nil)
+                    }
+                    if verified.isEmpty {
+                        CheckRow(status: next == nil ? .pending : .warn, title: "Locked in ahead",
+                                 subtitle: next == nil ? "Nothing to arm" : "Not verified yet. Check Readiness on Home.",
+                                 value: nil)
+                    } else {
+                        CheckRow(status: .ok, title: "Locked in ahead",
+                                 subtitle: "\(WakeText.weekdays(verified.map(\.start))) verified",
+                                 value: WakeText.mornings(verified.count))
+                    }
+                }
+                .padding(.top, 32)
+            }
+            .padding(.horizontal, WL.margin)
+        }
+        .safeAreaInset(edge: .bottom) {
+            Button("Done") { dismiss() }
+                .buttonStyle(WLButtonStyle(kind: .secondary))
+                .padding(.horizontal, WL.buttonMargin)
+                .padding(.bottom, 8)
+        }
+        .wlScreen()
+    }
+
+    private var summary: String {
+        let time = ClockFormat.short(result.endedAt)
+        if result.early || result.pulses == 0 { return "Ended early at \(time), before the first pulse" }
+        return "Up at \(time) after \(result.pulses) \(result.pulses == 1 ? "pulse" : "pulses")"
+    }
+}
+
+// MARK: - Banner
 
 struct BannerView: View {
     @EnvironmentObject private var engine: AlarmEngine
@@ -315,33 +578,24 @@ struct BannerView: View {
         if let text = engine.banner {
             Text(text)
                 .font(.subheadline.weight(.medium))
+                .foregroundStyle(Color.textPrimary)
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, 18).padding(.vertical, 12)
-                .background(.regularMaterial, in: Capsule())
+                .background(Capsule().fill(Color.bgElevated))
+                .overlay(Capsule().strokeBorder(Color.lineStrong, lineWidth: 1))
                 .padding(.bottom, 12).padding(.horizontal, 20)
-                .transition(.move(edge: .bottom).combined(with: .opacity))
+                .transition(.opacity)
                 .task(id: text) {
                     try? await Task.sleep(for: .seconds(5))
                     withAnimation { engine.banner = nil }
                 }
                 .onTapGesture { withAnimation { engine.banner = nil } }
+                .accessibilityAddTraits(.isStaticText)
         }
     }
 }
 
-struct PressableStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .scaleEffect(configuration.isPressed ? 0.97 : 1)
-            .animation(.spring(response: 0.25, dampingFraction: 0.7), value: configuration.isPressed)
-    }
-}
-
-private struct CompactLabelStyle: LabelStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        HStack(spacing: 4) { configuration.icon; configuration.title }
-    }
-}
+// MARK: - Schedule helpers
 
 extension WakeSchedule {
     static func newDefault() -> WakeSchedule {
@@ -354,44 +608,5 @@ extension WakeSchedule {
     /// (using "today" could shift a time that doesn't exist today, e.g. 02:30 on spring-forward day).
     static func referenceDate(hour: Int, minute: Int) -> Date {
         Calendar.autoupdatingCurrent.date(from: DateComponents(year: 2001, month: 1, day: 15, hour: hour, minute: minute)) ?? Date()
-    }
-}
-
-/// Clock-app style time: large digits, smaller AM/PM (only in 12-hour locales).
-struct ClockText: View {
-    let date: Date
-    let size: CGFloat
-    let weight: Font.Weight
-
-    var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: size * 0.06) {
-            Text(digits)
-                .font(.system(size: size, weight: weight, design: .rounded))
-                .monospacedDigit()
-            if Self.uses12Hour {
-                Text(Calendar.autoupdatingCurrent.component(.hour, from: date) < 12
-                     ? Self.formatter.amSymbol : Self.formatter.pmSymbol)
-                    .font(.system(size: size * 0.36, weight: .medium, design: .rounded))
-                    .foregroundStyle(.secondary)
-            }
-        }
-        .lineLimit(1)
-        .minimumScaleFactor(0.6)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(date.formatted(date: .omitted, time: .shortened))
-    }
-
-    /// The locale's short time without its AM/PM marker, e.g. "6:30" or "18:30".
-    private var digits: String {
-        var t = date.formatted(date: .omitted, time: .shortened)
-        for symbol in [Self.formatter.amSymbol, Self.formatter.pmSymbol] where !(symbol ?? "").isEmpty {
-            t = t.replacingOccurrences(of: symbol!, with: "")
-        }
-        return t.trimmingCharacters(in: .whitespacesAndNewlines.union(CharacterSet(charactersIn: "\u{202F}\u{00A0}")))
-    }
-
-    private static let formatter = DateFormatter()
-    private static var uses12Hour: Bool {
-        (DateFormatter.dateFormat(fromTemplate: "j", options: 0, locale: .current) ?? "").contains("a")
     }
 }
