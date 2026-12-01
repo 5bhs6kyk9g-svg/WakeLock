@@ -9,8 +9,8 @@ A personal iPhone alarm that wakes you with **silent vibration on your Apple Wat
 ## Using it
 1. Open WakeLock and allow **Alarms**. Allow **Notifications** too: they're silent reminders if a morning isn't armed.
 2. Tap **+** to add an alarm, then choose **Once**, **Daily**, **Weekdays**, **Weekends** or **Custom** days. To get different weekday and weekend times, add two alarms.
-3. The home screen shows the next alarm, a countdown and its status. **Armed** with "360 silent alarms verified" means iOS really holds every alarm for that morning.
-4. In the morning, open WakeLock and press **I'M UP**. This ends that morning only and arms the next ones. It works from an hour before the alarm, in case you're already awake.
+3. Home shows the next alarm, a countdown and its status. **Locked in** with "Ready · 360/360" means iOS really holds every alarm for that morning; tap it for the Readiness details.
+4. In the morning, open WakeLock and **slide to wake** (or tap **I'M UP** under the track). This ends that morning only and arms the next ones. It works from an hour before the alarm, in case you're already awake.
 
 **Settings** (gear icon):
 - Vibration interval (default 5 s) and duration (default 30 min)
@@ -21,6 +21,11 @@ A personal iPhone alarm that wakes you with **silent vibration on your Apple Wat
 - Silent sound choice, quick test, a "verify now" check, and diagnostics
 
 **If WakeLock ever won't open:** go to Settings → WakeLock and turn off **Alarms**, or delete the app. Either removes every WakeLock alarm.
+
+## Design
+The UI is **Signature v1** (Figma "D · Signature", Prototype A): true-black screens, the ember "comb" of silent pulses, slide to wake with an I'M UP button underneath, and a Wake W app icon. Screen-to-frame mapping, tokens and known gaps: [docs/DESIGN.md](docs/DESIGN.md).
+
+Signature v1 was written on Linux and is **not compiled yet**: build it on the Mac in Xcode before testing on the device. The alarm engine (`AlarmEngine.swift`, `Shared/Core`) is unchanged.
 
 ## Install
 Requires a Mac with Xcode 26+, an iPhone on iOS 26.1+ and a paired Apple Watch.
@@ -51,4 +56,5 @@ WakeLockWidget/      Live Activity that AlarmKit uses for the lock screen / Dyna
 Tests/               WakeLockCore unit tests (swift test)
 Config/              signing
 scripts/             project generator, silent-sound generator, syntax checker
+docs/                design notes (DESIGN.md), audits, compliance
 ```
