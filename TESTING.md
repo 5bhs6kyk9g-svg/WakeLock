@@ -75,10 +75,10 @@ If **none** of the silent options vibrate the iPhone, or all of them play the de
 
 | Test | Result | Notes |
 |---|---|---|
-| T1 silent + iPhone vibrates (which sound?) | | |
-| T2 watch vibrates, iPhone silent | | |
+| T1 silent + iPhone vibrates (which sound?) | PASS (1 Dec 2026) | iPhone alarmed silently, haptics only. Sound not recorded; 29 s cut-off not checked. Other sounds not tried. |
+| T2 watch vibrates, iPhone silent | Partial pass (1 Dec 2026) | Alarm reached both iPhone and Watch. Not yet checked: iPhone locked 3 m+ away, Watch vibration pattern. |
 | T3 iPhone in another room | | |
-| T4 watch Stop doesn't end sequence | | |
+| T4 watch Stop doesn't end sequence | Partial pass (1 Dec 2026) | Stop on Watch for #1, then #2 still fired ~1 min later. Still to check: stop #2 → #3 fires; Diagnostics log entries. |
 | T5 other watch escapes | | |
 | T6 I'M UP ends it | | |
 | T7 emergency disarm | | |
