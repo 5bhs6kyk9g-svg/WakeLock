@@ -499,7 +499,7 @@ struct SlideToWake: View {
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(enabled ? caption : "Slide to wake. \(caption)")
-        .accessibilityHint(enabled ? "Double-tap to end this morning's alarm." : "")
+        .accessibilityHint(Text(enabled ? String("Double-tap to end this morning's alarm.") : String()))
         .accessibilityAddTraits(.isButton)
         .accessibilityAction {
             guard enabled, !done else { return }
