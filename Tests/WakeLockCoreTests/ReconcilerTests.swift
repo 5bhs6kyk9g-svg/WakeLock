@@ -124,6 +124,65 @@ final class ReconcilerTests: XCTestCase {
         XCTAssertEqual(Reconciler.plan(desired: [later], ledger: ledger, system: [], now: now, budget: 1000).toSchedule.count, 1)
     }
 
+    /// Builds a ledger + AlarmKit state holding `o`'s alarms that are still in the future.
+    func armedLedger(_ o: Occurrence) -> (Ledger, [SystemAlarm]) {
+        var ledger = Ledger()
+        var armed = ArmedOccurrence(key: o.key, start: o.start, end: o.end)
+        var system: [SystemAlarm] = []
+        for d in o.fireDates where d > now {
+            let id = UUID(); armed.alarms[id] = d; system.append(.init(id: id, fireDate: d, isAlerting: false))
+        }
+        ledger.occurrences[o.key] = armed
+        return (ledger, system)
+    }
+
+    func testKeyChangeMidSequenceDoesNotDuplicateRunningAlarms() {
+        let original = occ(-12, count: 10)   // running: fire dates -12 ... +33
+        let (ledger, system) = armedLedger(original)
+        // Duration changed mid-sequence: same morning, new key.
+        let longer = occ(-12, count: 20)     // -12 ... +83
+        XCTAssertNotEqual(original.key, longer.key)
+        let p = Reconciler.plan(desired: [longer], ledger: ledger, system: system, now: now, budget: 1000)
+        XCTAssertTrue(p.cancel.isEmpty, "the running sequence is kept")
+        let missing = p.toSchedule.first?.missing ?? []
+        XCTAssertEqual(missing.count, 10, "only the extra fire dates, never a second copy of the running ones")
+        XCTAssertTrue(missing.allSatisfy { $0 > original.end })
+        let (_, s2) = apply(p, ledger: ledger, system: system)
+        XCTAssertEqual(Set(s2.compactMap(\.fireDate)).count, s2.count, "no two alarms share a fire date")
+    }
+
+    func testImUpAfterKeyChangeMidSequenceLeavesNothingArmed() {
+        let original = occ(-12, count: 10)
+        let (l0, s0) = armedLedger(original)
+        let longer = occ(-12, count: 20)
+        let r = apply(Reconciler.plan(desired: [longer], ledger: l0, system: s0, now: now, budget: 1000), ledger: l0, system: s0)
+        var ledger = r.0
+        var system = r.1
+
+        // I'M UP ends the original sequence (the one ringing), as the engine does.
+        ledger.dismiss(key: original.key, start: original.start, end: original.end)
+        let ended = Set(ledger.occurrences[original.key]?.alarms.keys.map { $0 } ?? [])
+        ledger.occurrences[original.key] = nil
+        system.removeAll { ended.contains($0.id) }
+        XCTAssertFalse(system.isEmpty, "the extended copy of the morning is still in AlarmKit")
+
+        // The reconcile after I'M UP must remove the rest of that morning, even though it is running.
+        let q = Reconciler.plan(desired: [longer], ledger: ledger, system: system, now: now, budget: 1000)
+        XCTAssertTrue(q.toSchedule.isEmpty)
+        XCTAssertEqual(q.cancel, Set(system.map(\.id)))
+        XCTAssertEqual(q.dropKeys, [longer.key])
+    }
+
+    func testRunningOccurrenceOverlappingDismissedWindowIsCancelledEvenIfRinging() {
+        let o = occ(-12, count: 10)
+        var (ledger, system) = armedLedger(o)
+        system[0].isAlerting = true
+        ledger.dismissedWindows.append(DismissedWindow(start: o.start, end: o.end))
+        let p = Reconciler.plan(desired: [o], ledger: ledger, system: system, now: now, budget: 100)
+        XCTAssertEqual(p.cancel, Set(system.map(\.id)))
+        XCTAssertTrue(p.toSchedule.isEmpty)
+    }
+
     func testOldLedgerJSONWithoutWindowsDecodes() throws {
         let json = #"{"occurrences":{},"dismissed":{}}"#.data(using: .utf8)!
         XCTAssertEqual(try JSONDecoder().decode(Ledger.self, from: json), Ledger())

@@ -47,7 +47,12 @@ public struct Ledger: Codable, Equatable, Sendable {
     }
 
     public func isDismissed(_ occ: Occurrence) -> Bool {
-        dismissed[occ.key] != nil || dismissedWindows.contains { occ.start <= $0.end && occ.end >= $0.start }
+        isDismissed(key: occ.key, start: occ.start, end: occ.end)
+    }
+
+    /// True if `key` was ended with I'M UP, or `start...end` overlaps a window that was.
+    public func isDismissed(key: String, start: Date, end: Date) -> Bool {
+        dismissed[key] != nil || dismissedWindows.contains { start <= $0.end && end >= $0.start }
     }
 
     public var allIDs: Set<UUID> { Set(occurrences.values.flatMap { $0.alarms.keys }) }
@@ -163,12 +168,16 @@ public enum Reconciler {
         }
         let chosenKeys = Set(plan.chosen.map(\.key))
 
-        // 4. Ledger occurrences that are no longer wanted.
+        // 4. Ledger occurrences that are no longer wanted. One that is ringing or running is
+        //    left to finish, unless its window was ended with I'M UP: then its remaining alarms
+        //    go too (e.g. its key changed mid-sequence after a settings or time-zone change, so
+        //    I'M UP ended the other copy of the same morning).
         for (key, armed) in ledger.occurrences where !chosenKeys.contains(key) {
             let presentIDs = armed.alarms.keys.filter { systemByID[$0] != nil }
             let ringing = presentIDs.contains { systemByID[$0]?.isAlerting == true }
             let running = armed.start <= cutoff && armed.end >= now
-            if ringing || running { continue }          // finish what is already happening
+            let dismissed = ledger.isDismissed(key: key, start: armed.start, end: armed.end)
+            if (ringing || running) && !dismissed { continue }   // finish what is already happening
             presentIDs.forEach { plan.cancel.insert($0) }
             plan.dropKeys.insert(key)
         }
@@ -176,12 +185,22 @@ public enum Reconciler {
         // 5. Missing alarms for chosen occurrences. A running or imminent one is only topped up
         //    (never cancelled), and only with fire dates still comfortably in the future, so
         //    alarms that already rang and were stopped are not re-created.
+        //    Fire dates already held by another tracked occurrence that stays (e.g. a running
+        //    sequence kept after its key changed) are not scheduled a second time.
         let topUpFrom = now.addingTimeInterval(5)
+        var heldElsewhere = Set<Int>()
+        for (key, armed) in ledger.occurrences where !armed.isTest && !plan.dropKeys.contains(key) {
+            for (id, date) in armed.alarms where systemByID[id] != nil && !plan.cancel.contains(id) {
+                heldElsewhere.insert(secondKey(date))
+            }
+        }
         for occ in plan.chosen {
             let present: Set<Int> = Set((ledger.occurrences[occ.key]?.alarms ?? [:])
                 .filter { systemByID[$0.key] != nil }
                 .map { secondKey($0.value) })
-            let missing = occ.fireDates.filter { $0 > topUpFrom && !present.contains(secondKey($0)) }
+            let missing = occ.fireDates.filter {
+                $0 > topUpFrom && !present.contains(secondKey($0)) && !heldElsewhere.contains(secondKey($0))
+            }
             if !missing.isEmpty { plan.toSchedule.append(ScheduleRequest(occurrence: occ, missing: missing)) }
         }
         return plan
