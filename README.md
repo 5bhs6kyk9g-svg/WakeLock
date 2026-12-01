@@ -2,7 +2,7 @@
 
 A personal iPhone alarm that wakes you with **silent vibration on your Apple Watch** and keeps going until you get up. Every 5 seconds for 30 minutes, a separate silent AlarmKit alarm fires. They stack on the Watch into one continuous vibration, so stopping them on the Watch or the iPhone lock screen achieves nothing. The only way to end the morning is to open WakeLock on the iPhone and press **I'M UP**.
 
-- Status: **v1.0**. Compiles with no warnings and has 30 passing unit tests. The core mechanism was verified on a real iPhone and Watch with the v0.1 prototype. The v1.0 features still need checking on the device: see [TESTING.md](TESTING.md).
+- Status: **v1.0**. Compiles with no warnings and has 34 passing unit tests. The core mechanism was verified on a real iPhone and Watch with the v0.1 prototype. The v1.0 features still need checking on the device: see [TESTING.md](TESTING.md).
 - Why it is built this way, what Apple guarantees, and what is still unknown: [RELIABILITY.md](RELIABILITY.md).
 - The working prototype is tagged `v0.1-prototype`.
 

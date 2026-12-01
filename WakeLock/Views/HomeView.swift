@@ -45,7 +45,8 @@ struct HomeView: View {
     @ViewBuilder
     private func imUpButton(now: Date) -> some View {
         let active = engine.activeOccurrence(now: now)
-        let early = active.map { now < $0.start } ?? false
+        let enabled = engine.canEnd(now: now)
+        let early = !engine.isRinging && (active.map { now < $0.start } ?? false)
         Button {
             if early { confirmEarly = true } else { Task { await engine.imUp() } }
         } label: {
@@ -53,19 +54,19 @@ struct HomeView: View {
                 Text("I'M UP")
                     .font(.system(size: 34, weight: .heavy, design: .rounded))
                     .tracking(1)
-                Text(imUpCaption(active: active, early: early))
+                Text(engine.isRinging && active == nil ? "End the ringing alarms" : imUpCaption(active: active, early: early))
                     .font(.footnote.weight(.medium))
                     .opacity(0.85)
             }
             .frame(maxWidth: .infinity, minHeight: 108)
-            .foregroundStyle(active == nil ? Color.secondary : Color.white)
+            .foregroundStyle(enabled ? Color.white : Color.secondary)
             .background(
                 RoundedRectangle(cornerRadius: 28, style: .continuous)
-                    .fill(active == nil ? AnyShapeStyle(Color(.tertiarySystemFill)) : AnyShapeStyle(Color.green.gradient))
+                    .fill(enabled ? AnyShapeStyle(Color.green.gradient) : AnyShapeStyle(Color(.tertiarySystemFill)))
             )
         }
         .buttonStyle(PressableStyle())
-        .disabled(active == nil)
+        .disabled(!enabled)
         .sensoryFeedback(.success, trigger: engine.banner)
         .accessibilityHint("Ends this morning's alarm sequence")
         .confirmationDialog("End the \(active.map { $0.start.formatted(date: .omitted, time: .shortened) } ?? "") alarm before it starts?",
@@ -347,8 +348,12 @@ extension WakeSchedule {
         WakeSchedule(hour: 6, minute: 30, days: Weekday.weekdays)
     }
 
-    var timeDate: Date {
-        Calendar.autoupdatingCurrent.date(bySettingHour: hour, minute: minute, second: 0, of: Date()) ?? Date()
+    var timeDate: Date { Self.referenceDate(hour: hour, minute: minute) }
+
+    /// hour:minute on a fixed day with no daylight-saving transition, for display and pickers
+    /// (using "today" could shift a time that doesn't exist today, e.g. 02:30 on spring-forward day).
+    static func referenceDate(hour: Int, minute: Int) -> Date {
+        Calendar.autoupdatingCurrent.date(from: DateComponents(year: 2001, month: 1, day: 15, hour: hour, minute: minute)) ?? Date()
     }
 }
 

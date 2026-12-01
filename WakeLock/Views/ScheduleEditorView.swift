@@ -28,8 +28,7 @@ struct ScheduleEditorView: View {
     init(schedule: WakeSchedule, isNew: Bool) {
         self.isNew = isNew
         _draft = State(initialValue: schedule)
-        _time = State(initialValue: Calendar.autoupdatingCurrent.date(
-            bySettingHour: schedule.hour, minute: schedule.minute, second: 0, of: Date()) ?? Date())
+        _time = State(initialValue: WakeSchedule.referenceDate(hour: schedule.hour, minute: schedule.minute))
         _mode = State(initialValue: RepeatMode(schedule.days))
     }
 
@@ -130,7 +129,7 @@ struct ScheduleEditorView: View {
         draft.hour = c.hour ?? 0
         draft.minute = c.minute ?? 0
         draft.label = draft.label.trimmingCharacters(in: .whitespacesAndNewlines)
-        if isNew { draft.isEnabled = true }
+        draft.isEnabled = true          // saving an alarm means you want it to ring
         engine.upsert(draft)
         dismiss()
     }

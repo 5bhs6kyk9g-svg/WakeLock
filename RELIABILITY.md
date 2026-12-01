@@ -21,7 +21,11 @@ Every claim has a label:
   - A physical button dismisses all *currently alerting* alarms **[DOC Q8]**, and the stop control stops only the alarm that's ringing **[DOC Q7]**.
   - The next alarm fires 5 s later.
   - At 5 s the alerts stack on the Watch like one continuous alarm. Stop on the Watch or the lock screen never ended a sequence **[DEVICE ✓ 1 Dec 2026, T4, T4b, T9b]**.
-- **Only I'M UP ends it.** It stops what's ringing, cancels that morning's remaining alarms, verifies none are left (and retries once if needed), and then arms upcoming mornings **[DEVICE ✓ prototype T6; v1.0 UNVERIFIED]**.
+- **Only I'M UP ends it.**
+  - It ends **one** sequence: the one ringing, else the one running, else the next one starting within the hour.
+  - It stops anything ringing, cancels that sequence's remaining alarms, verifies none are left (and retries once if needed), and then arms upcoming mornings.
+  - Separate later alarms (e.g. a 07:00 backup) are untouched.
+  - **[DEVICE ✓ prototype T6; v1.0 UNVERIFIED]**
 
 ## Priority: is there anything stronger?
 
@@ -72,7 +76,11 @@ Every claim has a label:
   - every alarm is tracked in a ledger, and re-running the top-up schedules nothing new **[UNIT]**
   - alarms iOS holds that WakeLock didn't record (e.g. after a crash mid-arm) are cancelled and re-created, unless they're ringing or about to ring **[UNIT]**
 - **A sequence that is ringing or due within 60 s is never touched** by a top-up, even if you edit or delete its schedule **[UNIT]**.
-- **After I'M UP**, that morning is marked dismissed and is never re-armed. This also holds if an arming pass was running at the same moment.
+- **After I'M UP**, that morning's *time window* is marked dismissed. It's never re-armed, even if a settings or schedule change gives it a new identity, or if an arming pass was running at the same moment **[UNIT]**.
+- **A running or due-within-60-s sequence is still topped up** (e.g. after Resume, or a partial first morning). Only fire dates more than 5 s ahead are added, so alarms already stopped never come back **[UNIT]**.
+- **While anything is ringing, untracked alarms are never cleaned up** **[UNIT]**, and I'M UP is always available while anything rings.
+- **Arming is crash- and lock-safe.** It runs as a background task and saves the ledger every 20 alarms, so alarms are never left untracked if iOS suspends the app mid-arm.
+- **A learned iOS limit is re-checked after 24 h**, so the arm-ahead horizon can't shrink permanently.
 
 ## Reliability safeguards
 

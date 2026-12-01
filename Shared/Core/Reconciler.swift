@@ -16,13 +16,39 @@ public struct ArmedOccurrence: Codable, Hashable, Sendable {
     }
 }
 
+/// A time window ended with I'M UP. Any sequence overlapping it is never (re-)armed, even if
+/// a settings or schedule change gives that morning a different key.
+public struct DismissedWindow: Codable, Hashable, Sendable {
+    public var start: Date
+    public var end: Date
+    public init(start: Date, end: Date) { self.start = start; self.end = end }
+}
+
 /// Persistent record of every alarm WakeLock scheduled, grouped by occurrence.
 public struct Ledger: Codable, Equatable, Sendable {
     public var occurrences: [String: ArmedOccurrence] = [:]
     /// Occurrences ended with I'M UP (key → end date). Never re-armed.
     public var dismissed: [String: Date] = [:]
+    public var dismissedWindows: [DismissedWindow] = []
 
     public init() {}
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        occurrences = try c.decodeIfPresent([String: ArmedOccurrence].self, forKey: .occurrences) ?? [:]
+        dismissed = try c.decodeIfPresent([String: Date].self, forKey: .dismissed) ?? [:]
+        dismissedWindows = try c.decodeIfPresent([DismissedWindow].self, forKey: .dismissedWindows) ?? []
+    }
+
+    /// Records that the morning covering `start...end` was ended with I'M UP.
+    public mutating func dismiss(key: String, start: Date, end: Date) {
+        dismissed[key] = end
+        dismissedWindows.append(DismissedWindow(start: start, end: end))
+    }
+
+    public func isDismissed(_ occ: Occurrence) -> Bool {
+        dismissed[occ.key] != nil || dismissedWindows.contains { occ.start <= $0.end && occ.end >= $0.start }
+    }
 
     public var allIDs: Set<UUID> { Set(occurrences.values.flatMap { $0.alarms.keys }) }
 
@@ -33,6 +59,7 @@ public struct Ledger: Codable, Equatable, Sendable {
     /// Forget dismissals more than a day old.
     public mutating func pruneDismissed(now: Date) {
         dismissed = dismissed.filter { $0.value > now.addingTimeInterval(-86_400) }
+        dismissedWindows = dismissedWindows.filter { $0.end > now.addingTimeInterval(-86_400) }
     }
 }
 
@@ -101,8 +128,10 @@ public enum Reconciler {
 
         // 1. Orphans: AlarmKit alarms WakeLock has no record of (e.g. after a crash mid-arm).
         //    Future ones are cancelled and re-created under the ledger. Ringing or imminent ones
-        //    are left alone: never silence a wake-up because of bookkeeping.
-        for alarm in system where !known.contains(alarm.id) {
+        //    are left alone, and while anything is ringing no orphan is touched at all: never
+        //    silence a wake-up because of bookkeeping.
+        let anyRinging = system.contains { $0.isAlerting }
+        for alarm in system where !known.contains(alarm.id) && !anyRinging {
             if alarm.isAlerting { continue }
             if let fire = alarm.fireDate, fire <= cutoff { continue }
             plan.cancel.insert(alarm.id)
@@ -116,7 +145,7 @@ public enum Reconciler {
         var used = 0
         var haveFuture = false
         var overBudget = false
-        for occ in desired where occ.end >= now && ledger.dismissed[occ.key] == nil {
+        for occ in desired where occ.end >= now && !ledger.isDismissed(occ) {
             let running = occ.start <= cutoff
             if running {
                 plan.chosen.append(occ)
@@ -144,12 +173,15 @@ public enum Reconciler {
             plan.dropKeys.insert(key)
         }
 
-        // 5. Missing alarms for chosen future occurrences.
-        for occ in plan.chosen where occ.start > cutoff {
+        // 5. Missing alarms for chosen occurrences. A running or imminent one is only topped up
+        //    (never cancelled), and only with fire dates still comfortably in the future, so
+        //    alarms that already rang and were stopped are not re-created.
+        let topUpFrom = now.addingTimeInterval(5)
+        for occ in plan.chosen {
             let present: Set<Int> = Set((ledger.occurrences[occ.key]?.alarms ?? [:])
                 .filter { systemByID[$0.key] != nil }
                 .map { secondKey($0.value) })
-            let missing = occ.fireDates.filter { !present.contains(secondKey($0)) }
+            let missing = occ.fireDates.filter { $0 > topUpFrom && !present.contains(secondKey($0)) }
             if !missing.isEmpty { plan.toSchedule.append(ScheduleRequest(occurrence: occ, missing: missing)) }
         }
         return plan

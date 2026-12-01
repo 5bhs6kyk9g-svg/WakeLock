@@ -65,8 +65,10 @@ final class ReconcilerTests: XCTestCase {
         let future = SystemAlarm(id: UUID(), fireDate: now.addingTimeInterval(7200), isAlerting: false)
         let ringing = SystemAlarm(id: UUID(), fireDate: now.addingTimeInterval(-10), isAlerting: true)
         let imminent = SystemAlarm(id: UUID(), fireDate: now.addingTimeInterval(20), isAlerting: false)
-        let p = Reconciler.plan(desired: [], ledger: Ledger(), system: [future, ringing, imminent], now: now, budget: 100)
-        XCTAssertEqual(p.cancel, [future.id])
+        let p = Reconciler.plan(desired: [], ledger: Ledger(), system: [future, imminent], now: now, budget: 100)
+        XCTAssertEqual(p.cancel, [future.id], "future orphan cancelled, imminent one kept")
+        let q = Reconciler.plan(desired: [], ledger: Ledger(), system: [future, ringing, imminent], now: now, budget: 100)
+        XCTAssertTrue(q.cancel.isEmpty, "nothing is cleaned up while an alarm rings")
     }
 
     func testUnwantedFutureOccurrenceIsCancelled() {
@@ -89,6 +91,42 @@ final class ReconcilerTests: XCTestCase {
         let p = Reconciler.plan(desired: [], ledger: ledger, system: system, now: now, budget: 100)
         XCTAssertTrue(p.cancel.isEmpty)
         XCTAssertTrue(p.dropKeys.isEmpty)
+    }
+
+    func testRunningPartialOccurrenceIsToppedUpWithFutureDatesOnly() {
+        let o = occ(-12, count: 10)          // started 12 s ago: fire dates -12, -7, -2, +3, +8, ...
+        let p = Reconciler.plan(desired: [o], ledger: Ledger(), system: [], now: now, budget: 100)
+        XCTAssertTrue(p.cancel.isEmpty)
+        let missing = p.toSchedule.first?.missing ?? []
+        XCTAssertFalse(missing.isEmpty)
+        XCTAssertTrue(missing.allSatisfy { $0 > now.addingTimeInterval(5) }, "never re-create alarms that already rang")
+        XCTAssertEqual(missing.count, 6)    // +8 … +33
+    }
+
+    func testOrphansAreLeftAloneWhileAnythingRings() {
+        let ringing = SystemAlarm(id: UUID(), fireDate: now.addingTimeInterval(-5), isAlerting: true)
+        let laterOrphan = SystemAlarm(id: UUID(), fireDate: now.addingTimeInterval(600), isAlerting: false)
+        let p = Reconciler.plan(desired: [], ledger: Ledger(), system: [ringing, laterOrphan], now: now, budget: 100)
+        XCTAssertTrue(p.cancel.isEmpty)
+    }
+
+    func testDismissalSurvivesKeyChange() {
+        let original = occ(1800, count: 360)
+        var ledger = Ledger()
+        ledger.dismiss(key: original.key, start: original.start, end: original.end)
+        // Same morning, but the user shortened the duration: new key, same window.
+        let shorter = occ(1800, count: 240)
+        XCTAssertNotEqual(original.key, shorter.key)
+        let p = Reconciler.plan(desired: [shorter], ledger: ledger, system: [], now: now, budget: 1000)
+        XCTAssertTrue(p.toSchedule.isEmpty)
+        // A separate, later morning is unaffected.
+        let later = occ(1800 + 3600, count: 10)
+        XCTAssertEqual(Reconciler.plan(desired: [later], ledger: ledger, system: [], now: now, budget: 1000).toSchedule.count, 1)
+    }
+
+    func testOldLedgerJSONWithoutWindowsDecodes() throws {
+        let json = #"{"occurrences":{},"dismissed":{}}"#.data(using: .utf8)!
+        XCTAssertEqual(try JSONDecoder().decode(Ledger.self, from: json), Ledger())
     }
 
     func testDismissedOccurrenceIsNeverRearmed() {

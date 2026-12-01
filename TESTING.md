@@ -5,7 +5,7 @@ Legend:
 - — = not applicable
 - ⏳ = needs your iPhone and Watch
 
-"Compiled" means the v1.0 build compiles for both the simulator and the device with no warnings. "Unit" means it's covered by `swift test` (30 tests, all passing). "Device" means you've physically verified it.
+"Compiled" means the v1.0 build compiles for both the simulator and the device with no warnings. "Unit" means it's covered by `swift test` (34 tests, all passing). "Device" means you've physically verified it.
 
 ## Status of v1.0 (1 Dec 2026)
 
@@ -34,15 +34,25 @@ Legend:
 | 1-year signing, no 7-day expiry | ✅ | ✅ | — | ✅ installed 1 Dec 2026 | — |
 
 ### Automated checks run in this environment
-- `swift test`: 30 tests, 0 failures. Covered: planner, daylight saving (spring-forward, fall-back, skipped and repeated times), time zones, merging, one-offs, and reconciler idempotence, orphans, budget, dismissal and JSON round-trips.
+- `swift test`: 34 tests, 0 failures. Covered: planner, daylight saving (spring-forward, fall-back, skipped and repeated times), time zones, merging, one-offs, and reconciler idempotence, orphans, budget, dismissal and JSON round-trips.
 - `xcodebuild` builds for the simulator and the device, with 0 errors and 0 warnings.
 - The simulator showed the empty state, the AlarmKit permission prompt and the main screen, in light and dark mode. AlarmKit arming couldn't be exercised there, because tapping Allow needs your approval of the simulator tool.
-- An independent code review of the engine; findings are fixed in the commits that follow it.
+- An independent code review of the engine found 10 issues, all fixed with 4 new unit tests:
+  - I'M UP could also end a separate alarm within the hour
+  - ledger saved only per morning, so alarms could be left untracked mid-arm
+  - a running or partial sequence was never topped up
+  - a dismissal could be lost after a settings change
+  - re-saving a one-off could move it to tomorrow
+  - saving a disabled alarm kept it off
+  - I'M UP was unavailable while untracked alarms rang
+  - sound change, disarm and quick test could race with arming
+  - the learned limit could ratchet down permanently
+  - the daylight-saving shift in the time picker
 
 ## Device tests, in priority order
 
 **Before you start:**
-- Delete the old **WakeLock** prototype app, the one signed by the Personal Team. The new app is a separate install.
+- If the old **WakeLock** prototype is still on the phone, delete it. (It wasn't in the phone's app list on 1 Dec.)
 - iPhone: **Haptics: Always Play**, and Silent mode on.
 - Watch: Silent Mode on, and Prominent Haptic on.
 - For any test that could ring, keep the iPhone with you.
