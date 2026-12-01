@@ -3,7 +3,9 @@
 // Design rules (see LIMITATIONS.md for sources):
 //  - Every alarm is a separate AlarmKit alarm with its own UUID, scheduled up front.
 //    Stopping one (on iPhone or mirrored on Apple Watch) must only affect that one.
-//  - Alarms are spaced >= 60 s apart: Apple says same-time alarms fire non-deterministically.
+//  - Real sequences are spaced >= 60 s apart (the UI only offers 1-5 min): Apple says
+//    same-time alarms fire non-deterministically. Quick test uses 30 s, longer than the
+//    29 s sound files, so alarms don't overlap; never go below that.
 //  - Nothing depends on the stop intent or on the app running at wake time.
 //  - Ending the sequence is only possible from inside this app on the iPhone.
 import Foundation
@@ -81,6 +83,9 @@ final class SequenceController: ObservableObject {
 
     // MARK: - Arming
 
+    /// Hard floor. Quick test uses this; real sequences use whole minutes from the UI.
+    static let minimumSpacingSeconds = 30
+
     /// Schedules `count` alarms, the first at `start`, then every `spacingSeconds`.
     func arm(start: Date, count: Int, spacingSeconds: Int, sound: SoundOption) async {
         guard !busy else { return }
@@ -93,7 +98,7 @@ final class SequenceController: ObservableObject {
         }
 
         let count = min(max(count, 1), Self.maxCount)
-        let spacing = max(spacingSeconds, 60)
+        let spacing = max(spacingSeconds, Self.minimumSpacingSeconds)
 
         if !armed.isEmpty || !currentAlarms().isEmpty {
             log.log("Re-arm: cancelling existing sequence first")

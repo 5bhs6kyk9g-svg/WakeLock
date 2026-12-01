@@ -16,7 +16,7 @@ Labels: **[DOC]** Apple documentation or an Apple engineer · **[REPORTED]** thi
 ## Smaller limits
 - **Escapes you accepted:** taking the watch off or turning it off moves the alarms to the iPhone. Turning off the app's Alarms permission, deleting the app, or leaving the iPhone in the bedroom also defeats it.
 - **Number of alarms:** Apple sets no fixed limit, but the device can refuse more (`maximumLimitReached`) **[DOC: FAQ]**. The app stops scheduling at that point and logs how many it got.
-- **Spacing:** at least 60 s. Apple says which of several same-time alarms fires is unpredictable **[DOC: FAQ]**.
+- **Spacing:** real sequences at least 60 s; Quick test uses 30 s (just longer than the 29 s sounds, so alarms shouldn't overlap). If Watch behaviour differs between 30 s and 60 s, trust the 60 s result. Apple says which of several same-time alarms fires is unpredictable **[DOC: FAQ]**.
 - **The stop intent** (used only for logging) has been reported not to run in some dismissal paths **[REPORTED: thread 815064]**. The sequence doesn't depend on it.
 - **The "alarm gone" log entries** are only recorded while the app is running. The app re-checks every time it opens, so after T4 open it to see which alarms are still scheduled.
 - **Hidden or passcode-locked apps can't use AlarmKit** (their alarms fail silently) **[DOC: FAQ]**. Don't hide or lock WakeLock.

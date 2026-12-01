@@ -70,7 +70,7 @@ struct ContentView: View {
                         guardLoud(armReal)
                     }
                     .disabled(controller.busy)
-                    Button("Quick test: 3 alarms from +1 min") {
+                    Button("Quick test: 3 alarms, +15 s, 30 s apart") {
                         guardLoud(armQuickTest)
                     }
                     .disabled(controller.busy)
@@ -129,8 +129,8 @@ struct ContentView: View {
     private func armQuickTest() {
         let chosen = sound
         Task {
-            await controller.arm(start: Date().addingTimeInterval(60), count: 3,
-                                 spacingSeconds: 60, sound: chosen)
+            await controller.arm(start: Date().addingTimeInterval(15), count: 3,
+                                 spacingSeconds: SequenceController.minimumSpacingSeconds, sound: chosen)
         }
     }
 

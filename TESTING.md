@@ -13,7 +13,7 @@ Run the tests **in order**. Each one tells you whether the next is worth doing. 
 
 ## Phase A: Is it silent? Does it vibrate? (decides the whole concept)
 **T1. Silent sound, iPhone in hand, watch not worn.** Sound = *Silent (CAF, digital zero)* → **Quick test**.
-- [ ] Alarm #1 appears at +1 min
+- [ ] Alarm #1 appears at +15 s (Quick test: 3 alarms, 30 s apart)
 - [ ] **No audible sound** (ear right next to the speaker)
 - [ ] **iPhone vibrates**
 - [ ] Repeat with the other sounds: *dither*, *−60 dBFS noise*, *30 Hz*, *WAV*. Note any that are audible or fall back to the default tone.
@@ -31,7 +31,7 @@ If **none** of the silent options vibrate the iPhone, or all of them play the de
 
 ## Phase B: Can the sequence be ended from the watch? (the core requirement)
 **T4. Stopping one alarm on the watch doesn't end the sequence.** Quick test. When #1 fires, press **Stop on the watch**.
-- [ ] #2 fires about 1 min later
+- [ ] #2 fires about 30 s later
 - [ ] Stop #2 on the watch → #3 still fires
 - [ ] Open the app and look at the Diagnostics log: it should show `#1 ... gone (stopped/dismissed while alerting)` and #2, #3 still `scheduled` at that point. Also note whether `stopIntent ran` lines appear.
 
