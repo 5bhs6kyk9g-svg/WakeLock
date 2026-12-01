@@ -13,7 +13,7 @@ Run the tests **in order**. Each one tells you whether the next is worth doing. 
 
 ## Phase A: Is it silent? Does it vibrate? (decides the whole concept)
 **T1. Silent sound, iPhone in hand, watch not worn.** Sound = *Silent (CAF, digital zero)* → **Quick test**.
-- [ ] Alarm #1 appears at +15 s (Quick test: 3 alarms, 30 s apart)
+- [ ] Alarm #1 appears at +15 s (Quick test: 6 alarms, gap capped at 30 s)
 - [ ] **No audible sound** (ear right next to the speaker)
 - [ ] **iPhone vibrates**
 - [ ] Repeat with the other sounds: *dither*, *−60 dBFS noise*, *30 Hz*, *WAV*. Note any that are audible or fall back to the default tone.
@@ -31,9 +31,16 @@ If **none** of the silent options vibrate the iPhone, or all of them play the de
 
 ## Phase B: Can the sequence be ended from the watch? (the core requirement)
 **T4. Stopping one alarm on the watch doesn't end the sequence.** Quick test. When #1 fires, press **Stop on the watch**.
-- [ ] #2 fires about 30 s later
+- [ ] #2 fires one gap later
 - [ ] Stop #2 on the watch → #3 still fires
 - [ ] Open the app and look at the Diagnostics log: it should show `#1 ... gone (stopped/dismissed while alerting)` and #2, #3 still `scheduled` at that point. Also note whether `stopIntent ran` lines appear.
+
+**T4b. Short gaps (the "Stop is pointless" strategy).** Gap = 15 s, Alarms = 20, wake time = next minute, Arm. iPhone locked 3+ m away, Watch on.
+- [ ] Press Stop on the Watch every time it buzzes for ~2 min: it keeps coming back within seconds
+- [ ] Note: does one Stop clear several alarms? Does the Watch skip, merge or queue alerts?
+- [ ] Diagnostics: how many alarms went `alerting`, and any overlaps (two `alerting` at once)
+- [ ] Repeat with Gap = 10 s. Pick the shortest gap that behaves cleanly
+- [ ] I'M UP on the iPhone ends it
 
 **T5. Every other watch-side escape.** Quick test each time. When #1 fires, try:
 - [ ] Watch side button / Digital Crown press
@@ -58,11 +65,11 @@ If **none** of the silent options vibrate the iPhone, or all of them play the de
 **T8. Locked and Sleep Focus.** Set 3 alarms for +3 min (wake time = now + 3, Alarms = 3). Lock both devices, turn **Sleep Focus** on, watch on your wrist, lower your wrist.
 - [ ] Watch vibrates for each alarm with the screen off
 
-**T9. Full sequence and limits.** Arm 30 alarms in the daytime.
-- [ ] Log shows `ARMED 30/30` (if lower, note the "System alarm limit reached" number)
+**T9. Full sequence and limits.** Arm 120 alarms in the daytime.
+- [ ] Log shows `ARMED 120/120` (if lower, note the "System alarm limit reached" number)
 - [ ] Stop each alarm on the watch for 5 minutes: each new one still arrives
 
-**T10. Overnight.** Real wake time, 30 alarms, iPhone in another room.
+**T10. Overnight.** Real wake time, alarms and gap from T4b/T9 (e.g. 120 × 15 s ≈ 30 min), iPhone in another room.
 - [ ] First alarm fires on time
 - [ ] Your partner heard nothing
 - [ ] You had to walk to the iPhone to end it
@@ -79,10 +86,11 @@ If **none** of the silent options vibrate the iPhone, or all of them play the de
 | T2 watch vibrates, iPhone silent | Partial pass (1 Dec 2026) | Alarm reached both iPhone and Watch. Not yet checked: iPhone locked 3 m+ away, Watch vibration pattern. |
 | T3 iPhone in another room | | |
 | T4 watch Stop doesn't end sequence | Partial pass (1 Dec 2026) | Stop on Watch for #1, then #2 still fired ~1 min later. #3 looked scheduled but was ended with I'M UP before it fired, so stop #2 → #3 fires is still unconfirmed. Diagnostics log not checked. |
+| T4b short gaps (15 s / 10 s) | | |
 | T5 other watch escapes | | |
 | T6 I'M UP ends it | Partial pass (1 Dec 2026) | Tapping I'M UP stopped the sequence; nothing else fired. Still to check: Alarms list empty; I'M UP while #2 is ringing. |
 | T7 emergency disarm | | |
 | T8 locked + Sleep Focus | | |
-| T9 30 alarms scheduled | | |
+| T9 120 alarms scheduled | | |
 | T10 overnight | | |
 | T11 persistence | | |

@@ -6,7 +6,7 @@ struct ContentView: View {
     @AppStorage("wakeHour") private var wakeHour = 6
     @AppStorage("wakeMinute") private var wakeMinute = 30
     @AppStorage("count") private var count = 30
-    @AppStorage("spacingMinutes") private var spacingMinutes = 1
+    @AppStorage("spacingSeconds") private var spacingSeconds = 15
     @AppStorage("sound") private var soundRaw = SoundOption.silence.rawValue
 
     @State private var confirmEmergency = false
@@ -30,6 +30,18 @@ struct ContentView: View {
                 wakeMinute = c.minute ?? 30
             })
     }
+
+    /// Quick test: 6 alarms at the chosen gap, capped at 30 s so it stays quick.
+    private let quickCount = 6
+    private var quickSpacing: Int { min(spacingSeconds, 30) }
+
+    private static func duration(_ seconds: Int) -> String {
+        let m = seconds / 60, s = seconds % 60
+        return m == 0 ? "\(s) s" : (s == 0 ? "\(m) min" : "\(m) min \(s) s")
+    }
+
+    /// Time from the first alarm to the last.
+    private var coverage: Int { (count - 1) * spacingSeconds }
 
     private var scheduledCount: Int { controller.rows.filter { $0.state == "scheduled" }.count }
     private var alertingCount: Int { controller.rows.filter { $0.state == "alerting" }.count }
@@ -61,8 +73,14 @@ struct ContentView: View {
 
                 Section {
                     DatePicker("Wake time", selection: wakeBinding, displayedComponents: .hourAndMinute)
-                    Stepper("Alarms: \(count)", value: $count, in: 1...SequenceController.maxCount)
-                    Stepper("Every \(spacingMinutes) min", value: $spacingMinutes, in: 1...5)
+                    Stepper("Alarms: \(count)") {
+                        count = min(count < 10 ? count + 1 : count + 5, SequenceController.maxCount)
+                    } onDecrement: {
+                        count = max(count <= 10 ? count - 1 : count - 5, 1)
+                    }
+                    Picker("Gap", selection: $spacingSeconds) {
+                        ForEach(SequenceController.spacingOptions, id: \.self) { Text(Self.duration($0)).tag($0) }
+                    }
                     Picker("Sound", selection: $soundRaw) {
                         ForEach(SoundOption.allCases) { Text($0.label).tag($0.rawValue) }
                     }
@@ -70,14 +88,14 @@ struct ContentView: View {
                         guardLoud(armReal)
                     }
                     .disabled(controller.busy)
-                    Button("Quick test: 3 alarms, +15 s, 30 s apart") {
+                    Button("Quick test: \(quickCount) alarms, +15 s, \(quickSpacing) s apart") {
                         guardLoud(armQuickTest)
                     }
                     .disabled(controller.busy)
                 } header: {
                     Text("Setup")
                 } footer: {
-                    Text("Next run: \(nextWake.formatted(date: .abbreviated, time: .shortened)). Last alarm ≈ \(nextWake.addingTimeInterval(TimeInterval((count - 1) * spacingMinutes * 60)).formatted(date: .omitted, time: .shortened)).")
+                    Text("\(count) alarms × \(Self.duration(spacingSeconds)) = buzzing for ≈ \(Self.duration(coverage)). Next run: \(nextWake.formatted(date: .abbreviated, time: .shortened)), last alarm ≈ \(nextWake.addingTimeInterval(TimeInterval(coverage)).formatted(date: .omitted, time: .shortened)).")
                 }
 
                 if !controller.rows.isEmpty {
@@ -129,8 +147,8 @@ struct ContentView: View {
     private func armQuickTest() {
         let chosen = sound
         Task {
-            await controller.arm(start: Date().addingTimeInterval(15), count: 3,
-                                 spacingSeconds: SequenceController.minimumSpacingSeconds, sound: chosen)
+            await controller.arm(start: Date().addingTimeInterval(15), count: quickCount,
+                                 spacingSeconds: quickSpacing, sound: chosen)
         }
     }
 
@@ -138,7 +156,7 @@ struct ContentView: View {
         let start = nextWake
         let chosen = sound
         Task {
-            await controller.arm(start: start, count: count, spacingSeconds: spacingMinutes * 60, sound: chosen)
+            await controller.arm(start: start, count: count, spacingSeconds: spacingSeconds, sound: chosen)
         }
     }
 }

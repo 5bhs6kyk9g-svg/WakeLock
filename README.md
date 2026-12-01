@@ -1,11 +1,11 @@
 # WakeLock
 
-A personal iPhone prototype. It schedules a sequence of **silent** AlarmKit alarms, one per minute for up to 30 minutes. On an Apple Watch you can stop each one, but the sequence only ends from inside the app on the iPhone.
+A personal iPhone prototype. It schedules a sequence of **silent** AlarmKit alarms, 10 s to 5 min apart, up to 120 alarms. On an Apple Watch you can stop each one, but with short gaps the next one arrives seconds later: the sequence only ends from inside the app on the iPhone.
 
 > **Status:** this has never been compiled or run. It was written and statically checked on Linux: Swift syntax was parsed, the project file was generated with the `xcodeproj` gem, and the audio files were checked with ffprobe. Build it, then follow [TESTING.md](TESTING.md). Known limits are in [LIMITATIONS.md](LIMITATIONS.md).
 
 ## What it does
-- Wake time picker. Sets 1–30 alarms, 1–5 minutes apart (default: 30 alarms, 1 minute apart).
+- Wake time picker. Sets 1–120 alarms with a gap of 10 s, 15 s, 20 s, 30 s, 1, 2, 3 or 5 min (default gap 15 s). The footer shows how long the sequence lasts, e.g. 120 × 15 s ≈ 30 min.
 - Each alarm is a **separate** AlarmKit alarm with its own ID, all scheduled up front. Stopping one stops only that one.
 - A **silent custom sound** is meant to keep the vibration without any audio. Five candidate sounds plus the loud system default (for comparison) can be picked in the app, so you can test them without rebuilding.
 - **I'M UP. End sequence** stops anything that's ringing and cancels every remaining alarm.
