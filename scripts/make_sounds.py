@@ -43,6 +43,8 @@ def main(dest):
     variants = {
         # 1. Digital silence.
         "silence.caf": [0] * N,
+        # 1b. 6 s digital silence: longer than the 5 s spacing, far below the 30 s fallback rule.
+        "silence_6s.caf": [0] * (RATE * 6),
         # 2. +/-1 LSB random dither (~ -90 dBFS): non-zero data, inaudible.
         "dither_lsb.caf": [rnd.choice((-1, 0, 1)) for _ in range(N)],
         # 3. White noise at -60 dBFS: inaudible from another room, maybe faintly up close.

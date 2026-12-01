@@ -11,6 +11,7 @@ enum SoundOption: String, CaseIterable, Identifiable {
     case noise = "noise_-60dBFS.caf"
     case subBass = "subbass_30Hz_-30dBFS.caf"
     case silenceWav = "silence.wav"
+    case silence6s = "silence_6s.caf"         // A/B candidate: 6 s (> 5 s spacing), far from the 30 s limit
 
     static let `default`: SoundOption = .silence
 
@@ -23,6 +24,7 @@ enum SoundOption: String, CaseIterable, Identifiable {
         case .noise: return "Near-silent noise (−60 dB)"
         case .subBass: return "Near-silent 30 Hz (−30 dB)"
         case .silenceWav: return "Silent (WAV)"
+        case .silence6s: return "Silent, 6 s file (test)"
         }
     }
 

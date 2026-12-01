@@ -84,6 +84,7 @@ final class AlarmEngine: ObservableObject {
     private enum Key {
         static let schedules = "schedules.v1"
         static let settings = "settings.v1"
+        static let mvpDefaults = "settings.mvpDefaults.v1"
         static let sound = "sound.v1"
         static let paused = "paused.v1"
         static let capacity = "capacity.v1"
@@ -112,6 +113,24 @@ final class AlarmEngine: ObservableObject {
         ledger = ledgerData.flatMap { try? JSONDecoder().decode(Ledger.self, from: $0) } ?? Ledger()
         authorization = AlarmManager.shared.authorizationState
         stateLoaded = ledgerData != nil || !FileManager.default.fileExists(atPath: url.path)
+        migrateToMVPDefaults(d)
+    }
+
+    /// One-time move from the prototype defaults (5 s × 30 min, 3 mornings ahead) to the MVP
+    /// defaults (5 s × 15 min, 2 mornings ahead, ≤ 360 pending). Only applies if the user never
+    /// changed the defaults, and never while a morning is running or about to start (changing
+    /// the shape mid-sequence would re-key it); in that case it is retried on a later launch.
+    private func migrateToMVPDefaults(_ d: UserDefaults) {
+        guard stateLoaded, !d.bool(forKey: Key.mvpDefaults) else { return }
+        let now = Date()
+        let busy = ledger.occurrences.values.contains { $0.start <= now.addingTimeInterval(3600) && $0.end >= now }
+        if busy { return }
+        if settings == SequenceSettings.legacyDefaults {
+            settings = SequenceSettings()
+            if let data = try? JSONEncoder().encode(settings) { d.set(data, forKey: Key.settings) }
+            learnedCapacity = nil
+        }
+        d.set(true, forKey: Key.mvpDefaults)
     }
 
     /// Re-reads saved state if it was unreadable at launch. Returns false while it still is.
@@ -511,7 +530,7 @@ final class AlarmEngine: ObservableObject {
         // iOS 26.1+ draws its own stop control and ignores `stopButton`; this initializer is the one
         // available on the 26.0 deployment target.
         let alert = AlarmPresentation.Alert(
-            title: LocalizedStringResource(stringLiteral: "WakeLock \(index)/\(count) · end it on iPhone"),
+            title: LocalizedStringResource(stringLiteral: "WakeLock · get up and end it on iPhone"),
             stopButton: AlarmButton(text: "Stop", textColor: .white, systemImageName: "stop.fill"))
         let attributes = AlarmAttributes<WakeMetadata>(
             presentation: AlarmPresentation(alert: alert),

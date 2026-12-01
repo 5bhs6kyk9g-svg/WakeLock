@@ -93,17 +93,20 @@ public struct SequenceSettings: Codable, Hashable, Sendable {
     /// How many upcoming mornings to keep armed at once (rolling horizon).
     public var armAhead: Int
 
-    public init(intervalSeconds: Int = 5, durationMinutes: Int = 30, armAhead: Int = 3) {
+    public init(intervalSeconds: Int = 5, durationMinutes: Int = 15, armAhead: Int = 2) {
         self.intervalSeconds = intervalSeconds
         self.durationMinutes = durationMinutes
         self.armAhead = armAhead
     }
 
     public static let intervalOptions = [5, 10, 15, 20, 30, 60]
-    public static let durationOptions = [5, 10, 15, 20, 30, 45, 60]
-    public static let armAheadOptions = [1, 2, 3, 5, 7]
+    public static let durationOptions = [5, 10, 15, 20, 30]   // 30 min × 5 s = the 360 cap
+    public static let armAheadOptions = [1, 2]                // 2 × 180 = the 360 cap
     public static let minimumInterval = 5
-    public static let maxAlarmsPerSequence = 720
+    /// Hard cap per morning and across all pending mornings. 360 is the load verified on a
+    /// real iPhone + Watch (one 5 s × 30 min morning) and keeps WakeLock a modest AlarmKit client.
+    public static let maxAlarmsPerSequence = 360
+    public static let maxPendingAlarms = 360
 
     /// Alarms per sequence: one every `intervalSeconds` for `durationMinutes`.
     public var alarmCount: Int {
@@ -112,5 +115,8 @@ public struct SequenceSettings: Codable, Hashable, Sendable {
     }
 
     /// Total alarms the horizon would need if every armed morning is a separate sequence.
-    public var horizonBudget: Int { alarmCount * max(armAhead, 1) }
+    public var horizonBudget: Int { min(alarmCount * max(armAhead, 1), Self.maxPendingAlarms) }
+
+    /// Settings shipped before the MVP defaults (5 s, 30 min, 3 mornings ahead).
+    public static let legacyDefaults = SequenceSettings(intervalSeconds: 5, durationMinutes: 30, armAhead: 3)
 }

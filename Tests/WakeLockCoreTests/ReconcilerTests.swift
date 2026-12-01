@@ -252,4 +252,43 @@ final class ReconcilerTests: XCTestCase {
         XCTAssertEqual(decoded, ledger)
         XCTAssertTrue(Reconciler.plan(desired: [o], ledger: decoded, system: system, now: now, budget: 100).isNoOp)
     }
+
+    // MARK: MVP failure scenarios
+
+    func testImUpEndsOnlyThatMorningAndKeepsTheNext() {
+        let today = occ(3600), tomorrow = occ(90_000)
+        var (ledger, system) = apply(Reconciler.plan(desired: [today, tomorrow], ledger: Ledger(), system: [], now: now, budget: 100),
+                                     ledger: Ledger(), system: [])
+        // Morning rings; user presses I'M UP mid-sequence (simulated as the engine does it).
+        let ringingNow = today.start.addingTimeInterval(6)
+        let todayIDs = Set(ledger.occurrences[today.key]!.alarms.keys)
+        system = system.filter { !todayIDs.contains($0.id) }
+        ledger.dismiss(key: today.key, start: today.start, end: today.end)
+        ledger.occurrences[today.key] = nil
+        let p = Reconciler.plan(desired: [today, tomorrow], ledger: ledger, system: system, now: ringingNow, budget: 100)
+        XCTAssertFalse(p.toSchedule.contains { $0.occurrence.key == today.key }, "ended morning must not be re-armed")
+        XCTAssertTrue(p.cancel.isEmpty, "tomorrow must not be touched")
+        XCTAssertTrue(Reconciler.health(of: tomorrow, ledger: ledger, system: system, now: ringingNow).isComplete)
+    }
+
+    func testPartialSchedulingIsToppedUpOnNextReconcile() {
+        let o = occ(3600, count: 10)
+        // Only 4 of 10 made it into AlarmKit (e.g. limit or error).
+        var armed = ArmedOccurrence(key: o.key, start: o.start, end: o.end)
+        var system: [SystemAlarm] = []
+        for d in o.fireDates.prefix(4) { let id = UUID(); armed.alarms[id] = d; system.append(SystemAlarm(id: id, fireDate: d, isAlerting: false)) }
+        var ledger = Ledger(); ledger.occurrences[o.key] = armed
+        XCTAssertFalse(Reconciler.health(of: o, ledger: ledger, system: system, now: now).isComplete)
+        let p = Reconciler.plan(desired: [o], ledger: ledger, system: system, now: now, budget: 100)
+        XCTAssertEqual(p.toSchedule.first?.missing.count, 6)
+        let (l2, s2) = apply(p, ledger: ledger, system: system)
+        XCTAssertTrue(Reconciler.health(of: o, ledger: l2, system: s2, now: now).isComplete)
+    }
+
+    func testTwoMorningsOf180FitThe360BudgetAndAThirdDoesNot() {
+        let desired = [occ(3600, count: 180), occ(90_000, count: 180), occ(176_400, count: 180)]
+        let p = Reconciler.plan(desired: desired, ledger: Ledger(), system: [], now: now, budget: 360)
+        XCTAssertEqual(p.chosen.count, 2)
+        XCTAssertEqual(p.toSchedule.reduce(0) { $0 + $1.missing.count }, 360)
+    }
 }

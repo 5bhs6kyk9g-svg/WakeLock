@@ -26,7 +26,8 @@ final class PlannerTests: XCTestCase {
         return f.string(from: d)
     }
 
-    let defaults = SequenceSettings() // 5 s, 30 min
+    // Fixed 5 s / 30 min shape so these planner tests don't depend on the shipping defaults.
+    let defaults = SequenceSettings(intervalSeconds: 5, durationMinutes: 30, armAhead: 3)
 
     func testDefaultsAre5sFor30Min() {
         XCTAssertEqual(defaults.intervalSeconds, 5)
@@ -208,7 +209,35 @@ final class PlannerTests: XCTestCase {
 
     func testAlarmCountClampsToMinimumInterval() {
         XCTAssertEqual(SequenceSettings(intervalSeconds: 1, durationMinutes: 30).alarmCount, 360)
-        XCTAssertEqual(SequenceSettings(intervalSeconds: 5, durationMinutes: 60).alarmCount, 720)
+        XCTAssertEqual(SequenceSettings(intervalSeconds: 5, durationMinutes: 60).alarmCount, 360, "capped at maxAlarmsPerSequence")
         XCTAssertEqual(SequenceSettings(intervalSeconds: 60, durationMinutes: 5).alarmCount, 5)
+    }
+
+    // MARK: MVP defaults and the 360 pending-alarm cap
+
+    func testShippingDefaultsAre5sFor15MinTwoMorningsAhead() {
+        let s = SequenceSettings()
+        XCTAssertEqual(s.intervalSeconds, 5)
+        XCTAssertEqual(s.durationMinutes, 15)
+        XCTAssertEqual(s.armAhead, 2)
+        XCTAssertEqual(s.alarmCount, 180)
+        XCTAssertEqual(s.horizonBudget, 360, "two mornings of 180 = the 360 cap")
+    }
+
+    func testHorizonBudgetNeverExceeds360() {
+        for interval in SequenceSettings.intervalOptions {
+            for duration in SequenceSettings.durationOptions {
+                for ahead in SequenceSettings.armAheadOptions {
+                    let s = SequenceSettings(intervalSeconds: interval, durationMinutes: duration, armAhead: ahead)
+                    XCTAssertLessThanOrEqual(s.horizonBudget, SequenceSettings.maxPendingAlarms)
+                    XCTAssertLessThanOrEqual(s.alarmCount, SequenceSettings.maxAlarmsPerSequence)
+                }
+            }
+        }
+    }
+
+    func testLegacyDefaultsAreRecognised() {
+        XCTAssertEqual(SequenceSettings.legacyDefaults, SequenceSettings(intervalSeconds: 5, durationMinutes: 30, armAhead: 3))
+        XCTAssertNotEqual(SequenceSettings.legacyDefaults, SequenceSettings())
     }
 }
