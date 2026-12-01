@@ -65,11 +65,11 @@ If **none** of the silent options vibrate the iPhone, or all of them play the de
 **T8. Locked and Sleep Focus.** Set 3 alarms for +3 min (wake time = now + 3, Alarms = 3). Lock both devices, turn **Sleep Focus** on, watch on your wrist, lower your wrist.
 - [ ] Watch vibrates for each alarm with the screen off
 
-**T9. Full sequence and limits.** Arm 120 alarms in the daytime.
-- [ ] Log shows `ARMED 120/120` (if lower, note the "System alarm limit reached" number)
+**T9. Full sequence and limits.** Arm 360 alarms at 5 s in the daytime (≈ 30 min; end it with I'M UP).
+- [ ] Log shows `ARMED 360/360` (if lower, note the "System alarm limit reached" number)
 - [ ] Stop each alarm on the watch for 5 minutes: each new one still arrives
 
-**T10. Overnight.** Real wake time, alarms and gap from T4b/T9 (e.g. 120 × 15 s ≈ 30 min), iPhone in another room.
+**T10. Overnight.** Real wake time, alarms and gap from T4b/T9 (e.g. 360 × 5 s ≈ 30 min), iPhone in another room.
 - [ ] First alarm fires on time
 - [ ] Your partner heard nothing
 - [ ] You had to walk to the iPhone to end it
@@ -92,5 +92,6 @@ If **none** of the silent options vibrate the iPhone, or all of them play the de
 | T7 emergency disarm | | |
 | T8 locked + Sleep Focus | | |
 | T9 120 alarms scheduled | PASS (1 Dec 2026) | All requested alarms were armed. |
+| T9b 360 alarms at 5 s | | |
 | T10 overnight | | |
 | T11 persistence | | |

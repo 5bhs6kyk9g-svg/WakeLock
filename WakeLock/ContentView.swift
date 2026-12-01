@@ -74,9 +74,12 @@ struct ContentView: View {
                 Section {
                     DatePicker("Wake time", selection: wakeBinding, displayedComponents: .hourAndMinute)
                     Stepper("Alarms: \(count)") {
-                        count = min(count < 10 ? count + 1 : count + 5, SequenceController.maxCount)
+                        // 1 up to 10, then 5 up to 60, then 30 up to the cap.
+                        let step = count < 10 ? 1 : (count < 60 ? 5 : 30)
+                        count = min(count + step, SequenceController.maxCount)
                     } onDecrement: {
-                        count = max(count <= 10 ? count - 1 : count - 5, 1)
+                        let step = count <= 10 ? 1 : (count <= 60 ? 5 : 30)
+                        count = max(count - step, 1)
                     }
                     Picker("Gap", selection: $spacingSeconds) {
                         ForEach(SequenceController.spacingOptions, id: \.self) { Text(Self.duration($0)).tag($0) }

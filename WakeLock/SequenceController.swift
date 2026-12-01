@@ -3,11 +3,11 @@
 // Design rules (see LIMITATIONS.md for sources):
 //  - Every alarm is a separate AlarmKit alarm with its own UUID, scheduled up front.
 //    Stopping one (on iPhone or mirrored on Apple Watch) must only affect that one.
-//  - Alarms can be 10 s to 5 min apart. Short gaps are the strategy: a Watch Stop only
+//  - Alarms can be 5 s to 5 min apart. Short gaps are the strategy: a Watch Stop only
 //    buys a few seconds before the next alarm, so only I'M UP on the iPhone ends it.
 //    Below ~30 s alarms can overlap (sounds are 29 s). Apple says a stop dismisses all
 //    *currently alerting* alarms and same-time alarms fire non-deterministically, so
-//    the picker stays >= 10 s; Quick test tries 5 s. Check the Diagnostics log for overlaps.
+//    5 s is the floor. Check the Diagnostics log for overlaps.
 //  - Nothing depends on the stop intent or on the app running at wake time.
 //  - Ending the sequence is only possible from inside this app on the iPhone.
 import Foundation
@@ -37,7 +37,7 @@ final class SequenceController: ObservableObject {
     @Published private(set) var busy = false
     @Published var message = ""
 
-    static let maxCount = 120
+    static let maxCount = 360
 
     private let manager = AlarmManager.shared
     private let log = DiagnosticLog.shared
@@ -85,11 +85,11 @@ final class SequenceController: ObservableObject {
 
     // MARK: - Arming
 
-    /// Hard floor for the gap between alarms (see design rules above). The UI picker
-    /// starts at 10 s; only Quick test goes down to this 5 s experiment.
+    /// Hard floor for the gap between alarms (see design rules above). At 5 s the alarms
+    /// stack on the Watch and behave like one continuous alarm (TESTING.md T4b).
     static let minimumSpacingSeconds = 5
     /// Gaps offered in the UI, in seconds.
-    static let spacingOptions = [10, 15, 20, 30, 60, 120, 180, 300]
+    static let spacingOptions = [5, 10, 15, 20, 30, 60, 120, 180, 300]
 
     /// Schedules `count` alarms, the first at `start`, then every `spacingSeconds`.
     func arm(start: Date, count: Int, spacingSeconds: Int, sound: SoundOption) async {
