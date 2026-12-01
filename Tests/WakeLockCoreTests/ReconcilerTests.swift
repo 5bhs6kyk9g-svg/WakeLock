@@ -1,0 +1,158 @@
+import XCTest
+@testable import WakeLockCore
+
+final class ReconcilerTests: XCTestCase {
+    let now = Date(timeIntervalSince1970: 1_800_000_000)
+
+    func occ(_ startOffset: TimeInterval, count: Int = 4, interval: Int = 5) -> Occurrence {
+        let start = now.addingTimeInterval(startOffset)
+        return Occurrence(start: start, end: start.addingTimeInterval(TimeInterval((count - 1) * interval)),
+                          intervalSeconds: interval, scheduleIDs: [])
+    }
+
+    /// Simulates AlarmKit: applies a plan, returning the new ledger and system state.
+    func apply(_ plan: ReconcilePlan, ledger: Ledger, system: [SystemAlarm]) -> (Ledger, [SystemAlarm]) {
+        var ledger = ledger
+        var system = system.filter { !plan.cancel.contains($0.id) }
+        for key in plan.dropKeys { ledger.occurrences[key] = nil }
+        for k in ledger.occurrences.keys {
+            ledger.occurrences[k]!.alarms = ledger.occurrences[k]!.alarms.filter { !plan.forget.contains($0.key) && !plan.cancel.contains($0.key) }
+        }
+        for req in plan.toSchedule {
+            var armed = ledger.occurrences[req.occurrence.key]
+                ?? ArmedOccurrence(key: req.occurrence.key, start: req.occurrence.start, end: req.occurrence.end)
+            for d in req.missing {
+                let id = UUID()
+                armed.alarms[id] = d
+                system.append(SystemAlarm(id: id, fireDate: d, isAlerting: false))
+            }
+            ledger.occurrences[req.occurrence.key] = armed
+        }
+        return (ledger, system)
+    }
+
+    func testFreshArmSchedulesEverythingThenIsIdempotent() {
+        let desired = [occ(3600), occ(90_000)]
+        let p1 = Reconciler.plan(desired: desired, ledger: Ledger(), system: [], now: now, budget: 100)
+        XCTAssertEqual(p1.toSchedule.map(\.missing.count), [4, 4])
+        let (ledger, system) = apply(p1, ledger: Ledger(), system: [])
+        XCTAssertEqual(system.count, 8)
+
+        let p2 = Reconciler.plan(desired: desired, ledger: ledger, system: system, now: now, budget: 100)
+        XCTAssertTrue(p2.isNoOp, "second reconcile must not create duplicates")
+        for o in desired {
+            XCTAssertTrue(Reconciler.health(of: o, ledger: ledger, system: system, now: now).isComplete)
+        }
+    }
+
+    func testMissingAlarmsAreToppedUp() {
+        let desired = [occ(3600)]
+        let (ledger, system) = apply(Reconciler.plan(desired: desired, ledger: Ledger(), system: [], now: now, budget: 100),
+                                     ledger: Ledger(), system: [])
+        let damaged = Array(system.dropFirst(2)) // two alarms vanished
+        let h = Reconciler.health(of: desired[0], ledger: ledger, system: damaged, now: now)
+        XCTAssertEqual(h.present, 2)
+        XCTAssertFalse(h.isComplete)
+        let p = Reconciler.plan(desired: desired, ledger: ledger, system: damaged, now: now, budget: 100)
+        XCTAssertEqual(p.toSchedule.first?.missing.count, 2)
+        XCTAssertEqual(p.forget.count, 2)
+        let (l2, s2) = apply(p, ledger: ledger, system: damaged)
+        XCTAssertTrue(Reconciler.health(of: desired[0], ledger: l2, system: s2, now: now).isComplete)
+        XCTAssertEqual(s2.count, 4)
+    }
+
+    func testFutureOrphansAreCancelledButRingingOrphansAreNot() {
+        let future = SystemAlarm(id: UUID(), fireDate: now.addingTimeInterval(7200), isAlerting: false)
+        let ringing = SystemAlarm(id: UUID(), fireDate: now.addingTimeInterval(-10), isAlerting: true)
+        let imminent = SystemAlarm(id: UUID(), fireDate: now.addingTimeInterval(20), isAlerting: false)
+        let p = Reconciler.plan(desired: [], ledger: Ledger(), system: [future, ringing, imminent], now: now, budget: 100)
+        XCTAssertEqual(p.cancel, [future.id])
+    }
+
+    func testUnwantedFutureOccurrenceIsCancelled() {
+        let o = occ(3600)
+        let (ledger, system) = apply(Reconciler.plan(desired: [o], ledger: Ledger(), system: [], now: now, budget: 100),
+                                     ledger: Ledger(), system: [])
+        let p = Reconciler.plan(desired: [], ledger: ledger, system: system, now: now, budget: 100)
+        XCTAssertEqual(p.cancel.count, 4)
+        XCTAssertEqual(p.dropKeys, [o.key])
+    }
+
+    func testRunningOccurrenceIsNeverTouched() {
+        let o = occ(30) // starts within the lead window
+        var ledger = Ledger()
+        var armed = ArmedOccurrence(key: o.key, start: o.start, end: o.end)
+        var system: [SystemAlarm] = []
+        for d in o.fireDates { let id = UUID(); armed.alarms[id] = d; system.append(.init(id: id, fireDate: d, isAlerting: false)) }
+        ledger.occurrences[o.key] = armed
+        // Even if the user deletes the schedule, a sequence about to ring stays.
+        let p = Reconciler.plan(desired: [], ledger: ledger, system: system, now: now, budget: 100)
+        XCTAssertTrue(p.cancel.isEmpty)
+        XCTAssertTrue(p.dropKeys.isEmpty)
+    }
+
+    func testDismissedOccurrenceIsNeverRearmed() {
+        let o = occ(1800)
+        var ledger = Ledger()
+        ledger.dismissed[o.key] = o.end
+        let p = Reconciler.plan(desired: [o], ledger: ledger, system: [], now: now, budget: 100)
+        XCTAssertTrue(p.toSchedule.isEmpty)
+        XCTAssertTrue(p.chosen.isEmpty)
+    }
+
+    func testBudgetLimitsHorizonButAlwaysArmsNextMorning() {
+        let desired = [occ(3600, count: 10), occ(90_000, count: 10), occ(180_000, count: 10)]
+        let p = Reconciler.plan(desired: desired, ledger: Ledger(), system: [], now: now, budget: 20)
+        XCTAssertEqual(p.chosen.map(\.key), [desired[0].key, desired[1].key])
+        XCTAssertEqual(p.beyondBudget.map(\.key), [desired[2].key])
+
+        let tiny = Reconciler.plan(desired: desired, ledger: Ledger(), system: [], now: now, budget: 1)
+        XCTAssertEqual(tiny.chosen.map(\.key), [desired[0].key], "next morning is armed even over budget")
+    }
+
+    func testShrinkingBudgetCancelsFurthestOccurrence() {
+        let desired = [occ(3600), occ(90_000)]
+        let (ledger, system) = apply(Reconciler.plan(desired: desired, ledger: Ledger(), system: [], now: now, budget: 100),
+                                     ledger: Ledger(), system: [])
+        let p = Reconciler.plan(desired: desired, ledger: ledger, system: system, now: now, budget: 4)
+        XCTAssertEqual(p.dropKeys, [desired[1].key])
+        XCTAssertEqual(p.cancel.count, 4)
+    }
+
+    func testTimeZoneChangeReplacesFutureOccurrences() {
+        let before = [occ(3600)]
+        let (ledger, system) = apply(Reconciler.plan(desired: before, ledger: Ledger(), system: [], now: now, budget: 100),
+                                     ledger: Ledger(), system: [])
+        let after = [occ(3600 + 7200)] // same local time, new zone → different absolute start
+        let p = Reconciler.plan(desired: after, ledger: ledger, system: system, now: now, budget: 100)
+        XCTAssertEqual(p.cancel.count, 4)
+        XCTAssertEqual(p.toSchedule.first?.occurrence.key, after[0].key)
+        let (_, s2) = apply(p, ledger: ledger, system: system)
+        XCTAssertEqual(s2.count, 4, "old alarms removed, new ones added, no duplicates")
+    }
+
+    func testFinishedOccurrenceIsDropped() {
+        let o = occ(-3600)
+        var ledger = Ledger()
+        ledger.occurrences[o.key] = ArmedOccurrence(key: o.key, start: o.start, end: o.end)
+        let p = Reconciler.plan(desired: [], ledger: ledger, system: [], now: now, budget: 100)
+        XCTAssertEqual(p.dropKeys, [o.key])
+    }
+
+    func testPruneDismissed() {
+        var l = Ledger()
+        l.dismissed["old"] = now.addingTimeInterval(-200_000)
+        l.dismissed["new"] = now.addingTimeInterval(-100)
+        l.pruneDismissed(now: now)
+        XCTAssertEqual(Array(l.dismissed.keys), ["new"])
+    }
+
+    func testLedgerRoundTripsThroughJSON() throws {
+        let o = occ(3600)
+        let (ledger, system) = apply(Reconciler.plan(desired: [o], ledger: Ledger(), system: [], now: now, budget: 100),
+                                     ledger: Ledger(), system: [])
+        let decoded = try JSONDecoder().decode(Ledger.self, from: JSONEncoder().encode(ledger))
+        XCTAssertEqual(decoded, ledger)
+        XCTAssertTrue(Reconciler.plan(desired: [o], ledger: decoded, system: system, now: now, budget: 100).isNoOp)
+    }
+}
