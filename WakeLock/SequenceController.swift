@@ -7,7 +7,7 @@
 //    buys a few seconds before the next alarm, so only I'M UP on the iPhone ends it.
 //    Below ~30 s alarms can overlap (sounds are 29 s). Apple says a stop dismisses all
 //    *currently alerting* alarms and same-time alarms fire non-deterministically, so
-//    never go below 10 s and check the Diagnostics log for overlaps.
+//    the picker stays >= 10 s; Quick test tries 5 s. Check the Diagnostics log for overlaps.
 //  - Nothing depends on the stop intent or on the app running at wake time.
 //  - Ending the sequence is only possible from inside this app on the iPhone.
 import Foundation
@@ -85,8 +85,9 @@ final class SequenceController: ObservableObject {
 
     // MARK: - Arming
 
-    /// Hard floor for the gap between alarms (see design rules above).
-    static let minimumSpacingSeconds = 10
+    /// Hard floor for the gap between alarms (see design rules above). The UI picker
+    /// starts at 10 s; only Quick test goes down to this 5 s experiment.
+    static let minimumSpacingSeconds = 5
     /// Gaps offered in the UI, in seconds.
     static let spacingOptions = [10, 15, 20, 30, 60, 120, 180, 300]
 

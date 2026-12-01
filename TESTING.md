@@ -13,7 +13,7 @@ Run the tests **in order**. Each one tells you whether the next is worth doing. 
 
 ## Phase A: Is it silent? Does it vibrate? (decides the whole concept)
 **T1. Silent sound, iPhone in hand, watch not worn.** Sound = *Silent (CAF, digital zero)* → **Quick test**.
-- [ ] Alarm #1 appears at +15 s (Quick test: 6 alarms, gap capped at 30 s)
+- [ ] Alarm #1 appears at +15 s (Quick test: 12 alarms, 5 s apart)
 - [ ] **No audible sound** (ear right next to the speaker)
 - [ ] **iPhone vibrates**
 - [ ] Repeat with the other sounds: *dither*, *−60 dBFS noise*, *30 Hz*, *WAV*. Note any that are audible or fall back to the default tone.
@@ -39,7 +39,7 @@ If **none** of the silent options vibrate the iPhone, or all of them play the de
 - [ ] Press Stop on the Watch every time it buzzes for ~2 min: it keeps coming back within seconds
 - [ ] Note: does one Stop clear several alarms? Does the Watch skip, merge or queue alerts?
 - [ ] Diagnostics: how many alarms went `alerting`, and any overlaps (two `alerting` at once)
-- [ ] Repeat with Gap = 10 s. Pick the shortest gap that behaves cleanly
+- [ ] Repeat with Gap = 10 s, then Quick test (5 s). Pick the shortest gap that behaves cleanly
 - [ ] I'M UP on the iPhone ends it
 
 **T5. Every other watch-side escape.** Quick test each time. When #1 fires, try:

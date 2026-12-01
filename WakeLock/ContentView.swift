@@ -31,9 +31,9 @@ struct ContentView: View {
             })
     }
 
-    /// Quick test: 6 alarms at the chosen gap, capped at 30 s so it stays quick.
-    private let quickCount = 6
-    private var quickSpacing: Int { min(spacingSeconds, 30) }
+    /// Quick test: 12 alarms 5 s apart (about 1 min), to see how very short gaps behave.
+    private let quickCount = 12
+    private let quickSpacing = SequenceController.minimumSpacingSeconds
 
     private static func duration(_ seconds: Int) -> String {
         let m = seconds / 60, s = seconds % 60
