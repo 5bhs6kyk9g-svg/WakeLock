@@ -78,9 +78,9 @@ If **none** of the silent options vibrate the iPhone, or all of them play the de
 | T1 silent + iPhone vibrates (which sound?) | PASS (1 Dec 2026) | iPhone alarmed silently, haptics only. Sound not recorded; 29 s cut-off not checked. Other sounds not tried. |
 | T2 watch vibrates, iPhone silent | Partial pass (1 Dec 2026) | Alarm reached both iPhone and Watch. Not yet checked: iPhone locked 3 m+ away, Watch vibration pattern. |
 | T3 iPhone in another room | | |
-| T4 watch Stop doesn't end sequence | Partial pass (1 Dec 2026) | Stop on Watch for #1, then #2 still fired ~1 min later. Still to check: stop #2 → #3 fires; Diagnostics log entries. |
+| T4 watch Stop doesn't end sequence | Partial pass (1 Dec 2026) | Stop on Watch for #1, then #2 still fired ~1 min later. #3 looked scheduled but was ended with I'M UP before it fired, so stop #2 → #3 fires is still unconfirmed. Diagnostics log not checked. |
 | T5 other watch escapes | | |
-| T6 I'M UP ends it | | |
+| T6 I'M UP ends it | Partial pass (1 Dec 2026) | Tapping I'M UP stopped the sequence; nothing else fired. Still to check: Alarms list empty; I'M UP while #2 is ringing. |
 | T7 emergency disarm | | |
 | T8 locked + Sleep Focus | | |
 | T9 30 alarms scheduled | | |
