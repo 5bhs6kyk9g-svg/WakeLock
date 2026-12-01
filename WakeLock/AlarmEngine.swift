@@ -75,6 +75,11 @@ final class AlarmEngine: ObservableObject {
     private var pendingRearm = false
     private var started = false
     private var lastStates: [UUID: Bool] = [:]     // id → isAlerting
+    /// False if the ledger file exists but couldn't be read at launch (e.g. the process was
+    /// started in the background after a restart, before the first unlock, when protected files
+    /// and UserDefaults read as empty). Nothing is cancelled or armed until it has been re-read,
+    /// so an empty in-memory copy can never be mistaken for "no schedules, all alarms orphans".
+    private var stateLoaded = true
 
     private enum Key {
         static let schedules = "schedules.v1"
@@ -88,7 +93,8 @@ final class AlarmEngine: ObservableObject {
     init() {
         let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        ledgerURL = dir.appendingPathComponent("ledger.json")
+        let url = dir.appendingPathComponent("ledger.json")
+        ledgerURL = url
 
         let d = UserDefaults.standard
         schedules = d.data(forKey: Key.schedules).flatMap { try? JSONDecoder().decode([WakeSchedule].self, from: $0) } ?? []
@@ -102,8 +108,24 @@ final class AlarmEngine: ObservableObject {
         } else {
             learnedCapacity = nil
         }
-        ledger = (try? Data(contentsOf: ledgerURL)).flatMap { try? JSONDecoder().decode(Ledger.self, from: $0) } ?? Ledger()
+        let ledgerData = try? Data(contentsOf: url)
+        ledger = ledgerData.flatMap { try? JSONDecoder().decode(Ledger.self, from: $0) } ?? Ledger()
         authorization = AlarmManager.shared.authorizationState
+        stateLoaded = ledgerData != nil || !FileManager.default.fileExists(atPath: url.path)
+    }
+
+    /// Re-reads saved state if it was unreadable at launch. Returns false while it still is.
+    private func ensureStateLoaded() -> Bool {
+        if stateLoaded { return true }
+        guard let data = try? Data(contentsOf: ledgerURL) else { return false }
+        ledger = (try? JSONDecoder().decode(Ledger.self, from: data)) ?? Ledger()
+        schedules = defaults.data(forKey: Key.schedules).flatMap { try? JSONDecoder().decode([WakeSchedule].self, from: $0) } ?? schedules
+        settings = defaults.data(forKey: Key.settings).flatMap { try? JSONDecoder().decode(SequenceSettings.self, from: $0) } ?? settings
+        sound = defaults.string(forKey: Key.sound).flatMap(SoundOption.init(rawValue:)) ?? sound
+        paused = defaults.bool(forKey: Key.paused)
+        stateLoaded = true
+        log.log("Saved state read late (was unreadable at launch): \(schedules.count) schedules, ledger \(ledger.allIDs.count) alarms")
+        return true
     }
 
     // MARK: - Lifecycle
@@ -319,6 +341,11 @@ final class AlarmEngine: ObservableObject {
 
     private func reconcileOnce(reason: String) async {
         let now = Date()
+        guard ensureStateLoaded() else {
+            lastReconcileSummary = "Not checked: saved data not readable yet (unlock the iPhone)"
+            log.log("Reconcile (\(reason)): skipped, saved state not readable yet (not unlocked since restart?)")
+            return
+        }
         authorization = manager.authorizationState
         disableFinishedOneOffs(now: now)
         ledger.pruneDismissed(now: now)
@@ -376,7 +403,9 @@ final class AlarmEngine: ObservableObject {
         }
         saveLedger()
 
-        let scheduled = await apply(plan.toSchedule, primaryKey: plan.chosen.first { $0.end > now }?.key)
+        // The next morning that hasn't started: kept even if only partly armed at the iOS limit.
+        let primaryCutoff = now.addingTimeInterval(Reconciler.defaultLead)
+        let scheduled = await apply(plan.toSchedule, primaryKey: plan.chosen.first { $0.start > primaryCutoff }?.key)
 
         refreshSystem(reason: "verify")
         let verify = horizon.filter { $0.start > Date() }.map { health($0) }
@@ -449,7 +478,9 @@ final class AlarmEngine: ObservableObject {
                     learnedCapacity = inSystem
                     defaults.set(inSystem, forKey: Key.capacity)
                     defaults.set(Date(), forKey: Key.capacityDate)
-                    if occ.key == primaryKey {
+                    // Never roll back a sequence that is running or about to ring.
+                    let imminent = occ.start <= Date().addingTimeInterval(Reconciler.defaultLead)
+                    if occ.key == primaryKey || imminent {
                         ledger.occurrences[occ.key] = armed
                         log.log("iOS alarm limit reached at \(inSystem) alarms. Next morning PARTIAL: \(armed.alarms.count)/\(occ.count)")
                     } else {
@@ -502,7 +533,11 @@ final class AlarmEngine: ObservableObject {
     @discardableResult
     func imUp() async -> Bool {
         let now = Date()
-        guard let system = readSystem() else { return false }
+        _ = ensureStateLoaded()
+        // If AlarmKit can't be read, act on the last known state rather than doing nothing, and
+        // pick the target from the fresh read when there is one.
+        let system = readSystem() ?? systemAlarms
+        systemAlarms = system
         let target = activeOccurrence(now: now)
         let span = TimeInterval(settings.durationMinutes * 60)
         // The window this press ends: the target sequence, or (if only untracked alarms are
@@ -529,11 +564,12 @@ final class AlarmEngine: ObservableObject {
         saveLedger()
 
         // Verify, retry once.
-        var left = (readSystem() ?? []).filter { targets.contains($0.id) || $0.isAlerting }
+        // A failed read is not proof of success: fall back to what was there before.
+        var left = (readSystem() ?? system).filter { targets.contains($0.id) || $0.isAlerting }
         if !left.isEmpty {
             log.log("I'M UP: \(left.count) alarms still present, retrying")
             for a in left { try? manager.stop(id: a.id); cancelQuietly(a.id) }
-            left = (readSystem() ?? []).filter { targets.contains($0.id) || $0.isAlerting }
+            left = (readSystem() ?? left).filter { targets.contains($0.id) || $0.isAlerting }
         }
         refreshSystem(reason: "I'M UP")
         if left.isEmpty {
@@ -561,8 +597,10 @@ final class AlarmEngine: ObservableObject {
             }
         }
         let dismissed = ledger.dismissed
+        let dismissedWindows = ledger.dismissedWindows
         ledger = Ledger()
         ledger.dismissed = dismissed
+        ledger.dismissedWindows = dismissedWindows
         saveLedger()
         refreshSystem(reason: "emergency")
         let left = systemAlarms.count
