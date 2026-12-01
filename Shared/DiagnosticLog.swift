@@ -21,10 +21,19 @@ final class DiagnosticLog: @unchecked Sendable {
         url = dir.appendingPathComponent("wakelock-diagnostics.log")
     }
 
+    /// The log is trimmed to its newest half once it passes this size.
+    private let maxBytes = 2_000_000
+
     func log(_ message: String) {
         let line = "\(DiagnosticLog.timestamp(Date())) \(message)\n"
         osLog.log("\(message, privacy: .public)")
         queue.sync {
+            if let size = (try? FileManager.default.attributesOfItem(atPath: url.path)[.size]) as? Int,
+               size > maxBytes, let data = try? Data(contentsOf: url) {
+                let tail = data.suffix(maxBytes / 2)
+                let cut = tail.firstIndex(of: 0x0A).map { tail.index(after: $0) } ?? tail.startIndex
+                try? (Data("… older entries trimmed …\n".utf8) + tail[cut...]).write(to: url, options: .atomic)
+            }
             let data = Data(line.utf8)
             if let handle = try? FileHandle(forWritingTo: url) {
                 defer { try? handle.close() }
