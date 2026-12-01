@@ -1,8 +1,9 @@
 // WakeLock signing — the ONLY file you should need to edit.
 //
-// DEVELOPMENT_TEAM: leave empty and pick your team in Xcode (Signing & Capabilities),
-// or paste your 10-character Team ID here.
-// WAKELOCK_BUNDLE_ID: must be globally unique for free Apple IDs. If Xcode says the
-// identifier is unavailable, change the random suffix.
-DEVELOPMENT_TEAM = 4BN5TQ3FDC
-WAKELOCK_BUNDLE_ID = com.wakelock.proto.app74fca0
+// DEVELOPMENT_TEAM: paid Apple Developer team (development profiles last 1 year, no 7-day expiry).
+//   Uses Xcode automatic signing with the team's development profile; WakeLock has its own
+//   bundle ID and needs no capabilities, so nothing here touches any other app's identifiers.
+//   To fall back to the free Personal Team, use 4BN5TQ3FDC with com.wakelock.proto.app74fca0.
+// WAKELOCK_BUNDLE_ID: must be globally unique.
+DEVELOPMENT_TEAM = U3SZLD2NU2
+WAKELOCK_BUNDLE_ID = com.wakelock.app74fca0
