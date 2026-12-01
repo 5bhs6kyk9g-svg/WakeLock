@@ -40,7 +40,7 @@ The AlarmKit calls were checked against public sources but have never been compi
 ```
 WakeLock/            app: UI, sequence controller, sound options, Info.plist, Sounds/
 Shared/              compiled into app + widget: metadata, diagnostics log, stop intent
-WakeLockWidget/      minimal Live Activity used by AlarmKit's presentation
+WakeLockWidget/      minimal Live Activity (Apple only requires it for countdown alarms; kept as a safe default)
 Config/Signing.xcconfig   team + bundle ID (the only file you should need to edit)
 scripts/             project generator, sound generator, Swift syntax checker
 ```

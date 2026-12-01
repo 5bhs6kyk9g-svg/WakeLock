@@ -109,13 +109,11 @@ final class SequenceController: ObservableObject {
             do {
                 _ = try await manager.schedule(id: id, configuration: configuration(id: id, index: i + 1, count: count, fire: fire, sound: sound))
                 scheduled.append(ArmedAlarm(id: id, index: i + 1, fireDate: fire))
+            } catch AlarmManager.AlarmError.maximumLimitReached {
+                log.log("System alarm limit reached after \(scheduled.count) alarms. Continuing with those.")
+                break
             } catch {
-                let text = String(describing: error)
-                if text.contains("maximumLimitReached") {
-                    log.log("System alarm limit reached after \(scheduled.count) alarms. Continuing with those.")
-                } else {
-                    log.log("schedule #\(i + 1) at \(DiagnosticLog.clock(fire)) FAILED: \(text)")
-                }
+                log.log("schedule #\(i + 1) at \(DiagnosticLog.clock(fire)) FAILED: \(error)")
                 break
             }
         }
@@ -135,8 +133,8 @@ final class SequenceController: ObservableObject {
 
     private func configuration(id: UUID, index: Int, count: Int, fire: Date, sound: SoundOption)
         -> AlarmManager.AlarmConfiguration<WakeMetadata> {
-        // iOS 26.1 deprecates `stopButton` (the system draws its own stop control); the
-        // deprecated initializer still compiles and works on 26.0+.
+        // iOS 26.1+ ignores `stopButton` (the system draws its own stop control). This
+        // initializer is the only one available on 26.0, so it is kept for the 26.0 target.
         let alert = AlarmPresentation.Alert(
             title: LocalizedStringResource(stringLiteral: "WakeLock \(index)/\(count): end it on iPhone"),
             stopButton: AlarmButton(text: "Stop", textColor: .white, systemImageName: "stop.fill"))

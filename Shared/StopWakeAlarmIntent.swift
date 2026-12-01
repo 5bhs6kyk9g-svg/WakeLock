@@ -11,7 +11,6 @@ struct StopWakeAlarmIntent: LiveActivityIntent {
     static let title: LocalizedStringResource = "Stop this WakeLock alarm"
     static let description = IntentDescription("Stops only the alarm that is currently ringing.")
     static let isDiscoverable = false
-    static let openAppWhenRun = false
 
     @Parameter(title: "Alarm ID")
     var alarmID: String

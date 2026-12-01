@@ -25,6 +25,9 @@ end
 
 app = project.new_target(:application, 'WakeLock', :ios, IOS)
 widget = project.new_target(:app_extension, 'WakeLockWidget', :ios, IOS)
+# Drop the gem's hard-coded SDK Foundation.framework links (autolinking handles it).
+[app, widget].each { |t| t.frameworks_build_phase.files.dup.each { |f| f.remove_from_project } }
+project.frameworks_group.recursive_children.select { |r| r.is_a?(Xcodeproj::Project::Object::PBXFileReference) }.each(&:remove_from_project)
 
 def add_sources(project, target, group_path, files)
   group = project.main_group[group_path] || project.main_group.new_group(group_path, group_path)

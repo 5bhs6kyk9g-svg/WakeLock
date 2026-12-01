@@ -14,7 +14,7 @@
             buildForAnalyzing = "YES">
             <BuildableReference
                BuildableIdentifier = "primary"
-               BlueprintIdentifier = "B606AE8094B4D55C8E42D6FE"
+               BlueprintIdentifier = "20D0FB9A290CD463AC9EE0B7"
                BuildableName = "WakeLock.app"
                BlueprintName = "WakeLock"
                ReferencedContainer = "container:WakeLock.xcodeproj">
@@ -30,7 +30,7 @@
       <MacroExpansion>
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "B606AE8094B4D55C8E42D6FE"
+            BlueprintIdentifier = "20D0FB9A290CD463AC9EE0B7"
             BuildableName = "WakeLock.app"
             BlueprintName = "WakeLock"
             ReferencedContainer = "container:WakeLock.xcodeproj">
@@ -53,7 +53,7 @@
          runnableDebuggingMode = "0">
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "B606AE8094B4D55C8E42D6FE"
+            BlueprintIdentifier = "20D0FB9A290CD463AC9EE0B7"
             BuildableName = "WakeLock.app"
             BlueprintName = "WakeLock"
             ReferencedContainer = "container:WakeLock.xcodeproj">
@@ -70,7 +70,7 @@
          runnableDebuggingMode = "0">
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "B606AE8094B4D55C8E42D6FE"
+            BlueprintIdentifier = "20D0FB9A290CD463AC9EE0B7"
             BuildableName = "WakeLock.app"
             BlueprintName = "WakeLock"
             ReferencedContainer = "container:WakeLock.xcodeproj">

@@ -10,7 +10,7 @@ struct ContentView: View {
     @AppStorage("sound") private var soundRaw = SoundOption.silence.rawValue
 
     @State private var confirmEmergency = false
-    @State private var confirmLoud = false
+    @State private var pendingLoudArm: (() -> Void)?
 
     private var sound: SoundOption { SoundOption(rawValue: soundRaw) ?? .silence }
 
@@ -67,14 +67,11 @@ struct ContentView: View {
                         ForEach(SoundOption.allCases) { Text($0.label).tag($0.rawValue) }
                     }
                     Button(controller.armed.isEmpty ? "Arm sequence" : "Re-arm sequence") {
-                        if sound.isLoud { confirmLoud = true } else { armReal() }
+                        guardLoud(armReal)
                     }
                     .disabled(controller.busy)
                     Button("Quick test: 3 alarms from +1 min") {
-                        Task {
-                            await controller.arm(start: Date().addingTimeInterval(60), count: 3,
-                                                 spacingSeconds: 60, sound: sound)
-                        }
+                        guardLoud(armQuickTest)
                     }
                     .disabled(controller.busy)
                 } header: {
@@ -111,16 +108,37 @@ struct ContentView: View {
             .confirmationDialog("Cancel every WakeLock alarm now?", isPresented: $confirmEmergency, titleVisibility: .visible) {
                 Button("Disarm everything", role: .destructive) { controller.emergencyDisarm() }
             }
-            .confirmationDialog("The system default sound is LOUD. Arm anyway?", isPresented: $confirmLoud, titleVisibility: .visible) {
-                Button("Arm with loud sound", role: .destructive) { armReal() }
+            .confirmationDialog("The system default sound is LOUD. Arm anyway?",
+                                isPresented: Binding(get: { pendingLoudArm != nil },
+                                                     set: { if !$0 { pendingLoudArm = nil } }),
+                                titleVisibility: .visible) {
+                Button("Arm with loud sound", role: .destructive) {
+                    let action = pendingLoudArm
+                    pendingLoudArm = nil
+                    action?()
+                }
             }
+        }
+    }
+
+    /// Runs `action` directly for silent sounds; asks for confirmation for the loud default.
+    private func guardLoud(_ action: @escaping () -> Void) {
+        if sound.isLoud { pendingLoudArm = action } else { action() }
+    }
+
+    private func armQuickTest() {
+        let chosen = sound
+        Task {
+            await controller.arm(start: Date().addingTimeInterval(60), count: 3,
+                                 spacingSeconds: 60, sound: chosen)
         }
     }
 
     private func armReal() {
         let start = nextWake
+        let chosen = sound
         Task {
-            await controller.arm(start: start, count: count, spacingSeconds: spacingMinutes * 60, sound: sound)
+            await controller.arm(start: start, count: count, spacingSeconds: spacingMinutes * 60, sound: chosen)
         }
     }
 }
