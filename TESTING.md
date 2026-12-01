@@ -92,6 +92,6 @@ If **none** of the silent options vibrate the iPhone, or all of them play the de
 | T7 emergency disarm | | |
 | T8 locked + Sleep Focus | | |
 | T9 120 alarms scheduled | PASS (1 Dec 2026) | All requested alarms were armed. |
-| T9b 360 alarms at 5 s | | |
+| T9b 360 alarms at 5 s | PASS (1 Dec 2026) | All 360 armed. Alarms keep coming after Stop on the Watch or on the iPhone lock screen; only I'M UP in the app ends it. |
 | T10 overnight | | |
 | T11 persistence | | |
