@@ -4,5 +4,5 @@
 // or paste your 10-character Team ID here.
 // WAKELOCK_BUNDLE_ID: must be globally unique for free Apple IDs. If Xcode says the
 // identifier is unavailable, change the random suffix.
-DEVELOPMENT_TEAM =
+DEVELOPMENT_TEAM = 4BN5TQ3FDC
 WAKELOCK_BUNDLE_ID = com.wakelock.proto.app74fca0
