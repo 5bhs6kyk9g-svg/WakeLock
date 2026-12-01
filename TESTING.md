@@ -84,13 +84,13 @@ If **none** of the silent options vibrate the iPhone, or all of them play the de
 |---|---|---|
 | T1 silent + iPhone vibrates (which sound?) | PASS (1 Dec 2026) | iPhone alarmed silently, haptics only. Sound not recorded; 29 s cut-off not checked. Other sounds not tried. |
 | T2 watch vibrates, iPhone silent | Partial pass (1 Dec 2026) | Alarm reached both iPhone and Watch. Not yet checked: iPhone locked 3 m+ away, Watch vibration pattern. |
-| T3 iPhone in another room | | |
+| T3 iPhone in another room | PASS (1 Dec 2026) | Watch still received alarms with the iPhone in another room. |
 | T4 watch Stop doesn't end sequence | PASS (1 Dec 2026) | Stopping alarms on the Watch never ended the sequence; next alarms kept coming. |
 | T4b short gaps (15 s / 10 s) | PASS (1 Dec 2026) | Shorter gap works better: a Watch Stop feels almost pointless. Overlap details (one Stop clearing several?) not recorded. |
-| T5 other watch escapes | | |
+| T5 other watch escapes | Skipped (owner's choice) | Not a concern for this prototype. Known: Watch off/removed sends silent alarms to the iPhone. |
 | T6 I'M UP ends it | PASS (1 Dec 2026) | I'M UP ends the sequence, including while an alarm is ringing. |
 | T7 emergency disarm | | |
 | T8 locked + Sleep Focus | | |
-| T9 120 alarms scheduled | | |
+| T9 120 alarms scheduled | PASS (1 Dec 2026) | All requested alarms were armed. |
 | T10 overnight | | |
 | T11 persistence | | |
