@@ -18,6 +18,7 @@
 		447B70AB4DA62405F879E607 /* WakeMetadata.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8E9DB85FEA6D7602F3521835 /* WakeMetadata.swift */; };
 		55095311EDEAC9DD80B66F4B /* silence.caf in Resources */ = {isa = PBXBuildFile; fileRef = 6B65D1DCFF509FC59D358F6A /* silence.caf */; };
 		804918442CD231AE61920E75 /* WakeModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 41C11829165B8EF42B01DE19 /* WakeModels.swift */; };
+		896466CC3BC63C36555B7258 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = EE4B1540286123A4DA229A7D /* Assets.xcassets */; };
 		9D667615204B5957D8D00DAB /* WakeLockApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7D5C12991C174ED35A10F937 /* WakeLockApp.swift */; };
 		A3793A98E078E0A2E09D14A7 /* noise_-60dBFS.caf in Resources */ = {isa = PBXBuildFile; fileRef = BF2877564160F046B2DB7E2E /* noise_-60dBFS.caf */; };
 		AB0260076AE40FB98C2B53DC /* WakeMetadata.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8E9DB85FEA6D7602F3521835 /* WakeMetadata.swift */; };
@@ -79,6 +80,7 @@
 		C19F1DDC27DABF781A8312F2 /* dither_lsb.caf */ = {isa = PBXFileReference; includeInIndex = 1; path = dither_lsb.caf; sourceTree = "<group>"; };
 		CFDB1DC4E4F96215FE167716 /* Reconciler.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Reconciler.swift; sourceTree = "<group>"; };
 		DE39B301074904166DC25625 /* Planner.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Planner.swift; sourceTree = "<group>"; };
+		EE4B1540286123A4DA229A7D /* Assets.xcassets */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -185,6 +187,7 @@
 				4E947CC6D6707896A2F6FE29 /* Sounds */,
 				9B4DE3DB5D640C018D51960D /* AlarmEngine.swift */,
 				B33F67C0D526C57BC740557E /* Views */,
+				EE4B1540286123A4DA229A7D /* Assets.xcassets */,
 			);
 			name = WakeLock;
 			path = WakeLock;
@@ -285,6 +288,7 @@
 				55095311EDEAC9DD80B66F4B /* silence.caf in Resources */,
 				FF40A88958E6F6A8C9DC389F /* silence.wav in Resources */,
 				E96CACC9070B267F199ECF12 /* subbass_30Hz_-30dBFS.caf in Resources */,
+				896466CC3BC63C36555B7258 /* Assets.xcassets in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -343,7 +347,7 @@
 		0CE532166418338B74C4F21B /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				ASSETCATALOG_COMPILER_APPICON_NAME = "";
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = "";
 				CLANG_ENABLE_OBJC_WEAK = NO;
 				CODE_SIGN_STYLE = Automatic;
@@ -430,7 +434,7 @@
 		4E5E9C623484824C4138D41E /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				ASSETCATALOG_COMPILER_APPICON_NAME = "";
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = "";
 				CLANG_ENABLE_OBJC_WEAK = NO;
 				CODE_SIGN_STYLE = Automatic;
