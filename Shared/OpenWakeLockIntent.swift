@@ -1,9 +1,11 @@
 // Compiled into BOTH targets (Apple's pattern for LiveActivityIntent; it executes in the app process).
 //
-// The alarm alert's secondary "Open" button. It only brings WakeLock to the front so the person
-// can slide to end the morning there. It deliberately stops and cancels nothing: ending a
-// morning still takes I'M UP inside the app on the iPhone.
+// The alarm alert's secondary "Open" button. It brings WakeLock to the front so the person can
+// slide to end the morning there. Like the system Stop control it stops ONLY the one alarm that
+// is alerting (so no alert is left stuck in .alerting). It never cancels anything: the rest of
+// the morning keeps coming until I'M UP inside the app.
 import AppIntents
+import AlarmKit
 
 struct OpenWakeLockIntent: LiveActivityIntent {
     static let title: LocalizedStringResource = "Open WakeLock"
@@ -11,9 +13,21 @@ struct OpenWakeLockIntent: LiveActivityIntent {
     static let isDiscoverable = false
     static let openAppWhenRun = true
 
-    init() {}
+    @Parameter(title: "Alarm ID")
+    var alarmID: String
+
+    init(alarmID: String) {
+        self.alarmID = alarmID
+    }
+
+    init() {
+        self.alarmID = ""
+    }
 
     func perform() async throws -> some IntentResult {
-        .result()
+        if let id = UUID(uuidString: alarmID) {
+            try? AlarmManager.shared.stop(id: id)
+        }
+        return .result()
     }
 }

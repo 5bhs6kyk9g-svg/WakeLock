@@ -1,8 +1,8 @@
 # App Review submission pack (copy-paste ready)
 
-Fill the `{{…}}` placeholders. Everything else matches the release-candidate build on `design/signature-fixes` (iOS 26.1+, defaults 5 s spacing × 30 min, 2 mornings ahead, ≤ 720 pending alarms, one bundled `silence.caf`). **Re-check these numbers against the final build before pasting.**
+Fill the `{{…}}` placeholders. Everything else matches the release-candidate build on `design/signature-fixes` (iOS 26.1+, defaults 5 s spacing × 15 min (30 min optional), 2 mornings ahead: 360 pending by default, ≤ 720 at most, one bundled `silence.caf`). **Re-check these numbers against the final build before pasting.**
 
-The in-app Support and Privacy Policy rows open the URLs in `AppLinks` (`WakeLock/Views/DesignSystem.swift`), currently the placeholders `https://wakelock.app/support` and `https://wakelock.app/privacy`. **Set them to the real IKARUS domain and use exactly the same URLs below.** Use the `.html` paths unless the host is confirmed to serve clean URLs.
+The in-app Support and Privacy Policy rows open the URLs in `AppLinks` (`WakeLock/Views/DesignSystem.swift`), which point to `https://ikarus.online/wakelock/support/` and `https://ikarus.online/wakelock/privacy/`. The pages are prepared in `site/wakelock/` but not deployed.
 
 ## App information
 | Field | Value |
@@ -14,8 +14,8 @@ The in-app Support and Privacy Policy rows open the URLs in `AppLinks` (`WakeLoc
 | Age rating | 4+ (no objectionable content) |
 | Price | {{decide}} |
 | Copyright | © {{year}} IKARUS PTY LTD |
-| Privacy Policy URL | `https://{{IKARUS_DOMAIN}}/wakelock/privacy.html` (same as `AppLinks.privacy`) |
-| Support URL | `https://{{IKARUS_DOMAIN}}/wakelock/support.html` (same as `AppLinks.support`) |
+| Privacy Policy URL | `https://ikarus.online/wakelock/privacy/` (same as `AppLinks.privacy`) |
+| Support URL | `https://ikarus.online/wakelock/support/` (same as `AppLinks.support`) |
 | Marketing URL (optional) | Leave blank (there is no `site/wakelock/index.html`) |
 
 ## Promotional text (≤ 170)
@@ -28,7 +28,7 @@ The in-app Support and Privacy Policy rows open the URLs in `AppLinks` (`WakeLoc
 >
 > HOW IT WORKS
 > • Silent on your wrist. Your alarm vibrates on your Apple Watch with no sound in the room.
-> • Keeps going. A new vibration arrives every few seconds for up to 30 minutes, or until you press I'M UP.
+> • Keeps going. A new vibration arrives every few seconds for 15 minutes (up to 30 if you choose), or until you slide to end it.
 > • Ends on your iPhone. Keep your phone outside the bedroom. Getting up to press I'M UP is the point.
 >
 > BUILT FOR REAL MORNINGS
@@ -68,7 +68,7 @@ Pick the bracketed variant that matches the device tests, and delete the other.
 > WakeLock is a silent wake-up alarm for people who share a bed with someone who wakes at a different time.
 >
 > HOW IT WORKS
-> WakeLock uses AlarmKit. For each wake-up it schedules a sequence of individual one-time alarms, by default one every 5 seconds for 30 minutes (the user can choose 5–60 seconds and 5–30 minutes). Each alarm uses a bundled silent sound file, so the alert is vibration-only. With a paired Apple Watch that mirrors iPhone alerts, the user feels a near-continuous vibration on the wrist with no sound in the room. WakeLock keeps at most two upcoming mornings scheduled (about 720 alarms at most). It uses no background audio. Its only background work is a Background App Refresh task (UIBackgroundModes "fetch") that tops up the next mornings' alarms. Nothing in WakeLock runs at wake time; every alert is delivered by the system. Requires iOS 26.1 or later.
+> WakeLock uses AlarmKit. For each wake-up it schedules a sequence of individual one-time alarms, by default one every 5 seconds for 15 minutes (the user can choose 5–60 seconds and 5–30 minutes). Each alarm uses a bundled silent sound file, so the alert is vibration-only. With a paired Apple Watch that mirrors iPhone alerts, the user feels a near-continuous vibration on the wrist with no sound in the room. WakeLock keeps at most two upcoming mornings scheduled (360 alarms with the default settings, never more than 720). It uses no background audio. Its only background work is a Background App Refresh task (UIBackgroundModes "fetch") that tops up the next mornings' alarms. Nothing in WakeLock runs at wake time; every alert is delivered by the system. Requires iOS 26.1 or later.
 >
 > HOW IT ENDS
 > Each alert can be stopped with the normal system Stop control, and Stop works: it stops that alert. Because the user chose a repeating sequence, the next alert arrives a few seconds later. Each alert also has an "Open" button that opens WakeLock directly. The morning ends when the user opens WakeLock on the iPhone and slides to end (or taps I'M UP). This cancels the rest of that morning and leaves later mornings scheduled. This is the purpose of the app: the user keeps the iPhone outside the bedroom, so ending the alarm means getting up. Onboarding explains this (step 1, "How it works") before the first alarm is set. If nobody responds, the sequence ends by itself at the end of the chosen duration (30 minutes at most).
@@ -88,7 +88,7 @@ Pick the bracketed variant that matches the device tests, and delete the other.
 > No account is required and no data is collected. The app makes no network connections; the Support and Privacy Policy rows in Settings open web pages in Safari.
 
 **Before pasting:** confirm every behavioural claim against the final build:
-- the defaults and ranges (5–60 s, 5–30 min, 2 mornings)
+- the defaults and ranges (5 s × 15 min default; 5–60 s, 5–30 min, 2 mornings)
 - Test alarm timing (15 s lead-in, 12 alerts, about 1 min)
 - that Emergency disarm stops a ringing alarm, and the 3 s hold
 - the "Open" button on the alert (iOS 26.1+)

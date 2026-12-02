@@ -206,6 +206,14 @@ public enum Reconciler {
             }
         }
         for occ in plan.chosen {
+            // A morning that started more than `lead` ago and was never armed (e.g. a 23:50
+            // schedule created at 00:05) is not started late, unless it is a re-keyed copy of
+            // a tracked morning that is still running (then only its extra dates are added).
+            let tracked = ledger.occurrences[occ.key] != nil
+            let overlapsTracked = ledger.occurrences.values.contains {
+                !$0.isTest && $0.key != occ.key && $0.start <= occ.end && $0.end >= occ.start
+            }
+            if !tracked && !overlapsTracked && occ.start < now.addingTimeInterval(-lead) { continue }
             let present: Set<Int> = Set((ledger.occurrences[occ.key]?.alarms ?? [:])
                 .filter { systemByID[$0.key] != nil }
                 .map { secondKey($0.value) })
@@ -283,6 +291,14 @@ public enum Reconciler {
         }.map(\.id)
         plan.stop = Set(alerting.map(\.id))
         plan.cancel = Set(target.map { Array($0.alarms.keys) } ?? []).union(orphans)
+        // Any other tracked copy of the same morning (re-keyed mid-sequence by a settings,
+        // schedule or time-zone change) ends with it, instead of pulsing until the next reconcile.
+        if let target, !target.isTest {
+            for other in ledger.occurrences.values
+            where !other.isTest && other.key != target.key && other.start <= target.end && other.end >= target.start {
+                plan.cancel.formUnion(other.alarms.keys)
+            }
+        }
         if let target {
             // A Quick Test is just removed: recording its window would suppress any real
             // morning that overlaps it.

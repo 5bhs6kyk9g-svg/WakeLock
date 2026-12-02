@@ -93,7 +93,7 @@ public struct SequenceSettings: Codable, Hashable, Sendable {
     /// How many upcoming mornings to keep armed at once (rolling horizon).
     public var armAhead: Int
 
-    public init(intervalSeconds: Int = 5, durationMinutes: Int = 30, armAhead: Int = 2) {
+    public init(intervalSeconds: Int = 5, durationMinutes: Int = 15, armAhead: Int = 2) {
         self.intervalSeconds = intervalSeconds
         self.durationMinutes = durationMinutes
         self.armAhead = armAhead
@@ -105,8 +105,9 @@ public struct SequenceSettings: Codable, Hashable, Sendable {
     public static let minimumInterval = 5
     /// Per-morning cap: 360 = one 5 s × 30 min morning, the load verified on a real iPhone + Watch.
     public static let maxAlarmsPerSequence = 360
-    /// Total pending cap: two full mornings. (The prototype release armed 3 mornings = 1,080.)
-    /// To return to the stricter review-friendly setting, use 360 here and 15 min above.
+    /// Total pending cap: two 30-minute mornings. With the 15-minute default only 360 are
+    /// pending (2 × 180); 720 is reached only if the person chooses 30 minutes.
+    /// (The prototype release armed 3 × 360 = 1,080.)
     public static let maxPendingAlarms = 720
 
     /// Alarms per sequence: one every `intervalSeconds` for `durationMinutes`.
@@ -118,6 +119,7 @@ public struct SequenceSettings: Codable, Hashable, Sendable {
     /// Total alarms the horizon would need if every armed morning is a separate sequence.
     public var horizonBudget: Int { min(alarmCount * max(armAhead, 1), Self.maxPendingAlarms) }
 
-    /// Settings shipped before the MVP defaults (5 s, 30 min, 3 mornings ahead).
+    /// Settings shipped by the prototype (5 s, 30 min, 3 mornings ahead). Untouched prototype
+    /// settings migrate to the shipping defaults (5 s, 15 min, 2 mornings ahead).
     public static let legacyDefaults = SequenceSettings(intervalSeconds: 5, durationMinutes: 30, armAhead: 3)
 }

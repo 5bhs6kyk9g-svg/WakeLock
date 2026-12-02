@@ -132,11 +132,18 @@ final class AlarmEngine: ObservableObject {
         ledger = ledgerData.flatMap { try? JSONDecoder().decode(Ledger.self, from: $0) } ?? Ledger()
         authorization = AlarmManager.shared.authorizationState
         stateLoaded = ledgerData != nil || !FileManager.default.fileExists(atPath: url.path)
+        // The prototype only saved settings after a change. An existing install with no saved
+        // settings was running the prototype defaults, so it migrates (guarded: never while a
+        // morning is running or about to start) instead of silently decoding the new default.
+        if d.data(forKey: Key.settings) == nil,
+           d.data(forKey: Key.schedules) != nil || ledgerData != nil {
+            settings = SequenceSettings.legacyDefaults
+        }
         migrateToMVPDefaults(d)
     }
 
     /// One-time move from the prototype defaults (5 s × 30 min, 3 mornings ahead) to the MVP
-    /// defaults (5 s × 30 min, 2 mornings ahead, ≤ 720 pending). Only applies if the user never
+    /// defaults (5 s × 15 min, 2 mornings ahead: 360 pending; 30 min optional, ≤ 720). Only applies if the user never
     /// changed the defaults, and never while a morning is running or about to start (changing
     /// the shape mid-sequence would re-key it); in that case it is retried on a later launch.
     /// Also clamps settings saved before the option lists shrank (e.g. 60 min or 5 mornings) to
@@ -159,9 +166,13 @@ final class AlarmEngine: ObservableObject {
         s.durationMinutes = min(s.durationMinutes, 30)
         s.armAhead = min(max(s.armAhead, 1), 2)
         if s != settings {
+            let oldMinutes = settings.durationMinutes
             settings = s
             if let data = try? JSONEncoder().encode(s) { d.set(data, forKey: Key.settings) }
             learnedCapacity = nil
+            if s.durationMinutes != oldMinutes {
+                banner = "Mornings now last \(s.durationMinutes) minutes. Change it in Settings › Vibration."
+            }
         }
         d.set(true, forKey: Key.mvpDefaults)
     }
@@ -614,7 +625,7 @@ final class AlarmEngine: ObservableObject {
             schedule: .fixed(fire),
             attributes: attributes,
             stopIntent: StopWakeAlarmIntent(alarmID: id.uuidString),
-            secondaryIntent: OpenWakeLockIntent(),
+            secondaryIntent: OpenWakeLockIntent(alarmID: id.uuidString),
             sound: sound.alertSound)
     }
 
