@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WakeLock Support</title>
+<meta name="description" content="Help with WakeLock, the silent Apple Watch wake-up alarm.">
+<style>
+  :root { --bg:#000; --fg:#F5F5F7; --muted:#9A9AA1; --line:#1E1E21; --accent:#FF6B1A; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--fg); font:17px/1.55 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", Arial, sans-serif; }
+  main { max-width: 680px; margin: 0 auto; padding: 64px 20px 96px; }
+  .brand { font: 600 13px/1 -apple-system, "SF Pro Display", sans-serif; letter-spacing: .24em; color: var(--muted); }
+  h1 { font-weight: 600; font-size: 34px; letter-spacing: -.02em; margin: 16px 0 4px; }
+  h2 { font-size: 19px; margin: 36px 0 8px; }
+  p, li { color: var(--muted); }
+  strong { color: var(--fg); font-weight: 600; }
+  a { color: var(--accent); }
+  .lead { font-size: 20px; color: var(--fg); }
+  .box { border: 1px solid var(--line); border-radius: 20px; padding: 20px; margin-top: 16px; background: #0C0C0E; }
+</style>
+</head>
+<body>
+<main>
+  <div class="brand">WAKELOCK</div>
+  <h1>Support</h1>
+  <p class="lead">Wake up. Not your partner.</p>
+
+  <div class="box">
+    <strong>Need to stop every alarm right now?</strong>
+    <p>Open WakeLock → Settings → <strong>Emergency disarm</strong>. If WakeLock won't open, go to iOS <strong>Settings → WakeLock → Alarms</strong> and turn it off, or delete the app. Any of these removes every WakeLock alarm.</p>
+  </div>
+
+  <h2>How does WakeLock work?</h2>
+  <p>At your wake time, WakeLock sends silent vibrations to your Apple Watch every few seconds for up to 30 minutes. Stopping one vibration on your Watch only stops that one, so the next one arrives seconds later. Your morning ends when you open WakeLock on your iPhone and press <strong>I'M UP</strong>. Keep your iPhone outside the bedroom.</p>
+
+  <h2>My Watch didn't vibrate</h2>
+  <ul>
+    <li>Wear your Apple Watch with <strong>Wrist Detection</strong> on, and keep it charged.</li>
+    <li>Keep your iPhone and Watch connected: Bluetooth on, or the same Wi-Fi.</li>
+    <li>Turn on <strong>Silent Mode</strong> on the Watch, so alarms vibrate without sound. <strong>Prominent Haptic</strong> makes them stronger.</li>
+    <li>Make sure <strong>Alarms</strong> is allowed for WakeLock in iOS Settings.</li>
+    <li>Run <strong>Settings → Quick test</strong> in WakeLock to check.</li>
+  </ul>
+
+  <h2>Will it wake my partner?</h2>
+  <p>WakeLock's alarms are silent. Keep your iPhone outside the bedroom, and Silent Mode on your Watch.</p>
+
+  <h2>Does it work with Sleep Focus?</h2>
+  <p>Yes. iOS lets alarms through every Focus mode.</p>
+
+  <h2>I didn't press I'M UP. Will tomorrow still work?</h2>
+  <p>Yes. WakeLock keeps your next two mornings set at all times. Opening the app, or pressing I'M UP, sets up the mornings after that. If an upcoming morning isn't fully set, WakeLock can send a quiet reminder.</p>
+
+  <h2>Privacy</h2>
+  <p>No account, no tracking, no data collected. <a href="privacy.html">Privacy Policy</a></p>
+
+  <h2>Contact</h2>
+  <p><a href="mailto:{{SUPPORT_EMAIL}}">{{SUPPORT_EMAIL}}</a>. We usually reply within two business days.</p>
+  <p>IKARUS PTY LTD · Melbourne, Australia</p>
+</main>
+</body>
+</html>
