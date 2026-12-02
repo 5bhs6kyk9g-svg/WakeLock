@@ -4,8 +4,11 @@ import SwiftUI
 
 struct HomeView: View {
     @EnvironmentObject private var engine: AlarmEngine
+    @EnvironmentObject private var store: Store
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var editing: WakeSchedule?
+    /// Paywall (Figma 08 · Monetisation M1/M2). Only reachable when `Store.isEnabled`.
+    @State private var showPaywall = false
     @State private var creating = false
     @State private var showSettings = false
     @State private var showReadiness = false
@@ -47,6 +50,7 @@ struct HomeView: View {
                 }
             }
             .sheet(isPresented: $showVibration) { VibrationView() }
+            .sheet(isPresented: $showPaywall) { PaywallView(store: store) { showPaywall = false } }
             .fullScreenCover(item: $success) { WakeUpSuccessView(result: $0) }
             .alert("End this morning early?", isPresented: $confirmEarly) {
                 Button("Cancel", role: .cancel) {}
@@ -225,6 +229,45 @@ struct HomeView: View {
         .scrollClipDisabled()
     }
 
+    /// Figma M4: one small tertiary footnote under the readiness pill. Never blocks the screen.
+    /// Only called when `Store.isEnabled`, so Home is unchanged with payments off.
+    @ViewBuilder
+    private func trialLine(now: Date) -> some View {
+        switch store.resolvedState(at: now) {
+        case .unlocked:
+            EmptyView()
+        case .trial:
+            if let label = store.trialLabel(at: now) {
+                Text(label)
+                    .font(.footnote)
+                    .foregroundStyle(Color.textTertiary)
+                    .padding(.bottom, 6)
+                    .transition(.opacity)
+            }
+        case .expired:
+            trialLink("Trial ended · Unlock to keep arming new mornings",
+                      hint: "Opens the unlock screen. Alarms already set still ring.")
+        case .trialAvailable:
+            trialLink("\(Store.trialDays) days free · Start your trial",
+                      hint: "Opens the trial and unlock screen.")
+        }
+    }
+
+    private func trialLink(_ text: String, hint: String) -> some View {
+        Button { showPaywall = true } label: {
+            Text(text)
+                .font(.footnote)
+                .foregroundStyle(Color.textTertiary)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(minHeight: 32)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint(hint)
+        .transition(.opacity)
+    }
+
     @ViewBuilder
     private func bottom(_ m: HomeModel) -> some View {
         VStack(spacing: 2) {
@@ -239,6 +282,9 @@ struct HomeView: View {
                 .accessibilityLabel("Readiness: \(pill.text)")
                 .accessibilityHint("Shows whether your next alarm is ready")
                 .transition(.opacity)
+            }
+            if Store.isEnabled {
+                trialLine(now: Date())
             }
             if let line = m.coverage {
                 // U1: how far ahead WakeLock is really armed, and the first gap.

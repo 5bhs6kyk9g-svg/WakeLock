@@ -7,8 +7,10 @@ import UserNotifications
 
 struct SettingsView: View {
     @EnvironmentObject private var engine: AlarmEngine
+    @EnvironmentObject private var store: Store
     @Environment(\.dismiss) private var dismiss
     @AppStorage(WatchChecks.storageKey) private var watchChecks = ""
+    @State private var showPaywall = false
     @State private var showVibration = false
     @State private var showReadiness = false
     @State private var showDisarm = false
@@ -20,6 +22,9 @@ struct SettingsView: View {
                 readiness
                 setup
                 safety
+                if Store.isEnabled {
+                    lifetime
+                }
                 help
                 Text("If WakeLock won't open, turn off Alarms for WakeLock in iOS Settings or delete the app.")
                     .font(.footnote)
@@ -37,6 +42,7 @@ struct SettingsView: View {
         .wlScreen()
         .sheet(isPresented: $showVibration) { VibrationView() }
         .sheet(isPresented: $showReadiness) { ReadinessView() }
+        .sheet(isPresented: $showPaywall) { PaywallView(store: store) { showPaywall = false } }
         .sheet(isPresented: $showDisarm) {
             EmergencyDisarmView {
                 showDisarm = false
@@ -141,6 +147,60 @@ struct SettingsView: View {
                 SettingsRow(title: "About WakeLock", value: Bundle.main.shortVersion)
             }
             .buttonStyle(.plain)
+        }
+    }
+
+    /// Figma M5: "WakeLock Lifetime" with the trial/unlock state, plus Restore purchase.
+    /// Only shown when `Store.isEnabled`.
+    private var lifetime: some View {
+        let state = store.resolvedState(at: Date())
+        let value = lifetimeValue(state)
+        return VStack(alignment: .leading, spacing: 8) {
+            SettingsGroup(title: "WakeLock Lifetime") {
+                if state.isUnlocked {
+                    SettingsRow(title: "WakeLock Lifetime", value: value.text, valueColor: value.color,
+                                showsChevron: false)
+                        .accessibilityElement(children: .combine)
+                } else {
+                    Button { showPaywall = true } label: {
+                        SettingsRow(title: "WakeLock Lifetime", value: value.text, valueColor: value.color)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityHint("Shows the trial and the one-time unlock.")
+                }
+                Button { Task { await store.restore() } } label: {
+                    SettingsRow(title: "Restore purchase", value: store.isPurchasing ? "Checking…" : nil,
+                                showsChevron: false)
+                }
+                .buttonStyle(.plain)
+                .disabled(store.isPurchasing)
+                .accessibilityHint("Checks the App Store for a purchase on this Apple Account. May ask you to sign in.")
+            }
+            if let message = store.errorMessage ?? store.notice {
+                Text(message)
+                    .font(.footnote)
+                    .foregroundStyle(store.errorMessage == nil ? Color.textTertiary : Color.statusWarning)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 4)
+            }
+            Text("The trial ending never interrupts an armed or ringing morning. I'M UP and Emergency disarm always work.")
+                .font(.footnote)
+                .foregroundStyle(Color.textTertiary)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, 4)
+        }
+    }
+
+    private func lifetimeValue(_ state: EntitlementState) -> (text: String, color: Color) {
+        switch state {
+        case .unlocked:
+            return ("Unlocked ✓", Color.statusArmed)
+        case .trial:
+            let label = store.trialLabel(at: Date()) ?? "Trial"
+            let endsToday = label.hasSuffix("ends today")
+            return (label, endsToday ? Color.statusWarning : Color.textSecondary)
+        case .trialAvailable, .expired:
+            return ("Unlock", Color.ember)
         }
     }
 

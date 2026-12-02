@@ -1004,7 +1004,8 @@ struct GlyphCircle: View {
 // MARK: - Buttons
 
 struct WLButtonStyle: ButtonStyle {
-    enum Kind { case primary, secondary, outline, destructive }
+    /// `.ember` is the single ember call to action of the paywall (Figma 08 · Monetisation).
+    enum Kind { case primary, secondary, outline, destructive, ember }
     var kind: Kind = .primary
     @Environment(\.isEnabled) private var isEnabled
 
@@ -1033,6 +1034,7 @@ struct WLButtonStyle: ButtonStyle {
         case .secondary: return .textPrimary
         case .outline: return .textSecondary
         case .destructive: return .textPrimary
+        case .ember: return .bgBase
         }
     }
 
@@ -1042,6 +1044,7 @@ struct WLButtonStyle: ButtonStyle {
         case .secondary: return .bgElevated
         case .outline: return .clear
         case .destructive: return .statusCritical
+        case .ember: return .ember
         }
     }
 }
@@ -1091,6 +1094,48 @@ struct SheetHeader: View {
         }
         .padding(.horizontal, 20)
         .padding(.top, 12)
+    }
+}
+
+// MARK: - Brand mark
+
+/// The Shackle Clock mark (app icon, Figma 06 · App Icon 11:8): an ember padlock shackle over a
+/// white clock-face body. Drawn in SwiftUI so it stays sharp at any size; decorative only.
+struct ShackleClockMark: View {
+    var size: CGFloat = 36
+
+    var body: some View {
+        // The shackle's legs tuck under the clock body, which is drawn on top.
+        VStack(spacing: -size * 0.14) {
+            ShackleShape()
+                .stroke(Color.ember, style: StrokeStyle(lineWidth: size * 0.13, lineCap: .round))
+                .frame(width: size * 0.5, height: size * 0.4)
+            ZStack {
+                Circle().fill(Color.textPrimary)
+                // Clock hand pointing to about 7 o'clock, plus the centre pin.
+                Capsule().fill(Color.bgBase)
+                    .frame(width: size * 0.06, height: size * 0.24)
+                    .offset(y: -size * 0.1)
+                    .rotationEffect(.degrees(200))
+                Circle().fill(Color.bgBase).frame(width: size * 0.08, height: size * 0.08)
+            }
+            .frame(width: size * 0.82, height: size * 0.82)
+        }
+        .accessibilityHidden(true)
+    }
+}
+
+/// An arch open at the bottom: the padlock shackle.
+private struct ShackleShape: Shape {
+    func path(in rect: CGRect) -> Path {
+        let r = rect.width / 2
+        var p = Path()
+        p.move(to: CGPoint(x: rect.minX, y: rect.maxY))
+        p.addLine(to: CGPoint(x: rect.minX, y: rect.minY + r))
+        p.addArc(center: CGPoint(x: rect.midX, y: rect.minY + r), radius: r,
+                 startAngle: .degrees(180), endAngle: .degrees(0), clockwise: false)
+        p.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY))
+        return p
     }
 }
 

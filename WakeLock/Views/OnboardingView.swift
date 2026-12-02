@@ -9,7 +9,10 @@ import UserNotifications
 
 struct OnboardingView: View {
     @EnvironmentObject private var engine: AlarmEngine
+    @EnvironmentObject private var store: Store
     @AppStorage("onboarded") private var onboarded = false
+    /// Figma M3: the trial disclosure page before Home. Only ever true when `Store.isEnabled`.
+    @State private var showTrialOffer = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @State private var page: Page = .welcome
@@ -70,6 +73,12 @@ struct OnboardingView: View {
                 .animation(reduceMotion ? nil : Animation.easeOut(duration: 0.2), value: page)
         }
         .wlScreen()
+        .overlay {
+            if showTrialOffer {
+                TrialOfferView(store: store) { onboarded = true }
+                    .transition(.opacity)
+            }
+        }
         .overlay(alignment: .top) { BannerView() }
         .sensoryFeedback(.selection, trigger: page)
         .sensoryFeedback(.success, trigger: testButtonHaptic)
@@ -103,7 +112,18 @@ struct OnboardingView: View {
         if let p = Page(rawValue: page.rawValue - 1) { go(p) }
     }
 
-    private func finish() { onboarded = true }
+    /// Payments off: identical to the RC. Payments on and no trial or unlock yet: one more page
+    /// (Figma M3) with the 3.1.1 disclosure before Home.
+    private func finish() {
+        if Store.isEnabled, !showTrialOffer, store.state == .trialAvailable || store.state == .expired {
+            withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.3)) { showTrialOffer = true }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                UIAccessibility.post(notification: .screenChanged, argument: nil)
+            }
+            return
+        }
+        onboarded = true
+    }
 
     @ViewBuilder
     private var topBar: some View {

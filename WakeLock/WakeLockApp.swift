@@ -3,17 +3,25 @@ import SwiftUI
 @main
 struct WakeLockApp: App {
     @StateObject private var engine = AlarmEngine()
+    /// Payments are OFF (`Store.isEnabled == false`): this Store never touches StoreKit, its state is
+    /// always `.unlocked`, and every view that reads it is guarded by the flag. The engine is not
+    /// gated (docs/MONETISATION.md §4 stays unapplied).
+    @StateObject private var store = Store()
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some Scene {
         WindowGroup {
             RootView()
                 .environmentObject(engine)
+                .environmentObject(store)
                 .tint(Color.ember)
                 .preferredColorScheme(.dark)
                 .task { engine.start() }
                 .onChange(of: scenePhase) { _, phase in
-                    if phase == .active { engine.foregrounded() }
+                    if phase == .active {
+                        engine.foregrounded()
+                        if Store.isEnabled { store.recompute() }
+                    }
                 }
         }
         .backgroundTask(.appRefresh(AlarmEngine.refreshTaskID)) {
