@@ -577,11 +577,13 @@ final class AlarmEngine: ObservableObject {
     }
 
     private func configuration(id: UUID, index: Int, count: Int, fire: Date) -> AlarmManager.AlarmConfiguration<WakeMetadata> {
-        // iOS 26.1+ draws its own stop control and ignores `stopButton`; this initializer is the one
-        // available on the 26.0 deployment target.
+        // iOS 26.1+ draws its own Stop control (it stops this one alarm only). The secondary
+        // "Open" button just brings WakeLock to the front (OpenWakeLockIntent stops nothing):
+        // the morning still ends only with I'M UP inside the app.
         let alert = AlarmPresentation.Alert(
-            title: LocalizedStringResource(stringLiteral: "WakeLock · get up and end it on iPhone"),
-            stopButton: AlarmButton(text: "Stop", textColor: .white, systemImageName: "stop.fill"))
+            title: LocalizedStringResource(stringLiteral: "WakeLock · open WakeLock and slide to end"),
+            secondaryButton: AlarmButton(text: "Open", textColor: .white, systemImageName: "iphone"),
+            secondaryButtonBehavior: .custom)
         let attributes = AlarmAttributes<WakeMetadata>(
             presentation: AlarmPresentation(alert: alert),
             metadata: WakeMetadata(index: index, count: count),
@@ -591,7 +593,7 @@ final class AlarmEngine: ObservableObject {
             schedule: .fixed(fire),
             attributes: attributes,
             stopIntent: StopWakeAlarmIntent(alarmID: id.uuidString),
-            secondaryIntent: nil,
+            secondaryIntent: OpenWakeLockIntent(),
             sound: sound.alertSound)
     }
 

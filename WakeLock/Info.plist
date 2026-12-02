@@ -5,7 +5,7 @@
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 	<key>NSAlarmKitUsageDescription</key>
-	<string>WakeLock schedules silent wake-up alarms that keep coming until you end them on this iPhone.</string>
+	<string>WakeLock schedules silent wake-up alarms at the times you choose. They vibrate your iPhone and Apple Watch and repeat until you slide to end them in WakeLock (up to 30 minutes).</string>
 	<key>NSSupportsLiveActivities</key>
 	<true/>
 	<key>UIBackgroundModes</key>

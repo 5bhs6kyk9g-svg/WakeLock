@@ -17,6 +17,8 @@
 		42FC6213A91FC0D316C4D1EA /* StopWakeAlarmIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3E0073F7B96BC377FBB64E33 /* StopWakeAlarmIntent.swift */; };
 		447B70AB4DA62405F879E607 /* WakeMetadata.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8E9DB85FEA6D7602F3521835 /* WakeMetadata.swift */; };
 		4663F3ACAD6A1BBF7433EBF6 /* DesignSystem.swift in Sources */ = {isa = PBXBuildFile; fileRef = B3D017E9BD525935BE3FA7D8 /* DesignSystem.swift */; };
+		487D2CB06D5F7CDD623E79D7 /* OpenWakeLockIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = F78A32132752C8952D0E5F56 /* OpenWakeLockIntent.swift */; };
+		49F4B1CE9A2B91DFFEB54452 /* OpenWakeLockIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = F78A32132752C8952D0E5F56 /* OpenWakeLockIntent.swift */; };
 		55095311EDEAC9DD80B66F4B /* silence.caf in Resources */ = {isa = PBXBuildFile; fileRef = 6B65D1DCFF509FC59D358F6A /* silence.caf */; };
 		7CCD438538D953B88FE73A8B /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 4CDAD3CCCE4EB10AEEFA1145 /* PrivacyInfo.xcprivacy */; };
 		804918442CD231AE61920E75 /* WakeModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 41C11829165B8EF42B01DE19 /* WakeModels.swift */; };
@@ -87,6 +89,7 @@
 		CFDB1DC4E4F96215FE167716 /* Reconciler.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Reconciler.swift; sourceTree = "<group>"; };
 		DE39B301074904166DC25625 /* Planner.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Planner.swift; sourceTree = "<group>"; };
 		EE4B1540286123A4DA229A7D /* Assets.xcassets */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		F78A32132752C8952D0E5F56 /* OpenWakeLockIntent.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = OpenWakeLockIntent.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -143,6 +146,7 @@
 				0261F694D0618A1A34728217 /* DiagnosticLog.swift */,
 				3E0073F7B96BC377FBB64E33 /* StopWakeAlarmIntent.swift */,
 				9EF3E9735493617617CEE0D4 /* Core */,
+				F78A32132752C8952D0E5F56 /* OpenWakeLockIntent.swift */,
 			);
 			name = Shared;
 			path = Shared;
@@ -330,6 +334,7 @@
 				B980172328AE93822F954AA3 /* ReadinessView.swift in Sources */,
 				F2C307B50CA9A8FA2B84D67A /* OnboardingView.swift in Sources */,
 				B075BE9B8DF2C8102329D220 /* FlowComponents.swift in Sources */,
+				487D2CB06D5F7CDD623E79D7 /* OpenWakeLockIntent.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -341,6 +346,7 @@
 				DF48A052D8993B03602C36BB /* DiagnosticLog.swift in Sources */,
 				01E2BBEAA56CE7AE23AE0F30 /* StopWakeAlarmIntent.swift in Sources */,
 				07B60F64F410DB2B6AA47707 /* WakeLockWidget.swift in Sources */,
+				49F4B1CE9A2B91DFFEB54452 /* OpenWakeLockIntent.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -372,7 +378,7 @@
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
-				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.1;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
@@ -433,7 +439,7 @@
 				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
-				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.1;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -459,7 +465,7 @@
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
-				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.1;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
@@ -487,7 +493,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = WakeLockWidget/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = "WakeLock Widget";
-				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.1;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
@@ -517,7 +523,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = WakeLockWidget/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = "WakeLock Widget";
-				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.1;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
@@ -586,7 +592,7 @@
 				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
-				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.1;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				MTL_FAST_MATH = YES;
 				ONLY_ACTIVE_ARCH = YES;

@@ -7,7 +7,7 @@ require 'fileutils'
 
 ROOT = File.expand_path('..', __dir__)
 PROJECT_PATH = File.join(ROOT, 'WakeLock.xcodeproj')
-IOS = '26.0'
+IOS = '26.1'
 
 FileUtils.rm_rf(PROJECT_PATH)
 project = Xcodeproj::Project.new(PROJECT_PATH, false, 60)
@@ -36,7 +36,7 @@ def add_sources(project, target, group_path, files)
   refs
 end
 
-shared = %w[WakeMetadata.swift DiagnosticLog.swift StopWakeAlarmIntent.swift]
+shared = %w[WakeMetadata.swift DiagnosticLog.swift StopWakeAlarmIntent.swift OpenWakeLockIntent.swift]
 add_sources(project, app, 'WakeLock',
             %w[WakeLockApp.swift ContentView.swift SequenceController.swift SoundOption.swift])
 add_sources(project, app, 'Shared', shared)

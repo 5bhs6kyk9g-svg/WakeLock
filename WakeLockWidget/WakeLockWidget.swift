@@ -30,7 +30,7 @@ struct WakeLockAlarmLiveActivity: Widget {
             } compactLeading: {
                 Image(systemName: "alarm.fill")
             } compactTrailing: {
-                Text(short(context.attributes.metadata))
+                Image(systemName: "iphone")
             } minimal: {
                 Image(systemName: "alarm.fill")
             }
@@ -39,10 +39,6 @@ struct WakeLockAlarmLiveActivity: Widget {
 
     private func title(_ m: WakeMetadata?) -> String {
         // No "n of 360" counter: the user should only see what to do.
-        "WakeLock · get up and end it on iPhone"
-    }
-
-    private func short(_ m: WakeMetadata?) -> String {
-        "WL"
+        "WakeLock · open WakeLock and slide to end"
     }
 }
