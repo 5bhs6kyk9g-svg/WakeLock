@@ -1,6 +1,6 @@
 # WakeLock design: Signature v1
 
-Source: Figma file `kRpPfjkCd5cCK4gwg3o3wq`, page **04 · Prototype A** ("D · Signature"). App icon: page **06 · App Icon**, component *App Icon/04 · Wake W* (11:144).
+Source: Figma file `kRpPfjkCd5cCK4gwg3o3wq`, page **04 · Prototype A** ("D · Signature"). App icon: page **06 · App Icon**, component *App Icon/01 · Shackle Clock* (11:8): padlock with a clock face, chosen by the user over Wake W.
 
 Status: implemented in SwiftUI on branch `design/signature`, **not compiled yet**. It was written on Linux and passes only the tree-sitter syntax check (`python3 scripts/swift_syntax_check.py .`). Build it in Xcode before testing on the device.
 

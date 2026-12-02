@@ -23,7 +23,7 @@ A personal iPhone alarm that wakes you with **silent vibration on your Apple Wat
 **If WakeLock ever won't open:** go to Settings → WakeLock and turn off **Alarms**, or delete the app. Either removes every WakeLock alarm.
 
 ## Design
-The UI is **Signature v1** (Figma "D · Signature", Prototype A): true-black screens, the ember "comb" of silent pulses, slide to wake with an I'M UP button underneath, and a Wake W app icon. Screen-to-frame mapping, tokens and known gaps: [docs/DESIGN.md](docs/DESIGN.md).
+The UI is **Signature v1** (Figma "D · Signature", Prototype A): true-black screens, the ember "comb" of silent pulses, slide to wake with an I'M UP button underneath, and the Shackle Clock app icon (padlock with a clock face). Screen-to-frame mapping, tokens and known gaps: [docs/DESIGN.md](docs/DESIGN.md).
 
 Signature v1 was written on Linux and is **not compiled yet**: build it on the Mac in Xcode before testing on the device. The alarm engine (`AlarmEngine.swift`, `Shared/Core`) is unchanged.
 
