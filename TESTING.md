@@ -121,3 +121,89 @@ Legend:
 | T9b 360 alarms at 5 s | PASS (1 Dec 2026) | All 360 armed. Alarms keep coming after Stop on the Watch or on the iPhone lock screen; only I'M UP in the app ends it. |
 | T10 overnight | | |
 | T11 persistence | | |
+
+---
+
+# Desk Lock (branch `feature/desk-lock`, v1.1 build 2, 2 Dec 2026)
+
+See DESK_LOCK.md for the feasibility findings and architecture.
+
+| Area | Implemented | Compiled | Unit | Tested on Mac | Device |
+|---|---|---|---|---|---|
+| Desk Lock end mode per schedule (recurring, one-off, named) | ✅ | ✅ | ✅ planner, merge | — | ⏳ DL3 |
+| Same silent 5 s sequence; wake schedules unchanged | ✅ | ✅ | ✅ regression | — | ⏳ DL2 |
+| I'M UP refuses desk sessions | ✅ | ✅ | — | — | ⏳ DL2 |
+| Rotating 6-digit code + QR, verified offline | ✅ | ✅ | ✅ RFC 6238 vectors | ✅ verified / wrong rejected | ⏳ DL2 |
+| Camera-app QR → opens WakeLock → ends | ✅ | ✅ | ✅ URL parsing | — | ⏳ DL4 |
+| Signed Wi-Fi presence (automatic end while the app is open) | ✅ | ✅ | ✅ replay/forge/stale | ✅ loopback 10–18 ms, locked Mac = away | ⏳ DL5 |
+| Bonjour discovery across devices | ✅ | ✅ | — | ⏳ needs the Mac's Local Network Allow | ⏳ DL5 |
+| "At desk" button on the ringing alarm (background intent) | ✅ experimental | ✅ | — | — | ⏳ DL6 |
+| Only the active session ends; future sessions stay armed | ✅ (shared end path with I'M UP) | ✅ | ✅ (existing) | — | ⏳ DL3 |
+| Emergency override (hold 5 s), recorded | ✅ | ✅ | — | — | ⏳ DL7 |
+| Attendance: at desk / override / missed, streak | ✅ | ✅ | ✅ | — | ⏳ DL8 |
+| Pairing (QR, Camera app, or pasted link); Keychain | ✅ | ✅ | ✅ round-trip | ✅ link generated | ⏳ DL1 |
+| Mac: presence (unlocked + input within 15 s, or "I'm at my desk") | ✅ | ✅ | ✅ policy | ✅ locked = away | ⏳ DL5 |
+| Mac: code window opens automatically at session start | ✅ | ✅ | — | — | ⏳ DL3 |
+| Mac: launch at login | ✅ | ✅ | — | — | ⏳ DL9 |
+| Sleep Focus, locked phone, sleeping Mac, network loss | — | — | — | — | ⏳ DL5, DL10 |
+
+## Desk Lock device tests
+
+**Setup (Mac):**
+1. WakeLock Desk is installed at /Applications/WakeLock Desk.app and is running. Look for the desktop icon in the menu bar.
+2. If macOS asks "Allow WakeLock Desk to find devices on local networks?", click **Allow**.
+3. If you missed it: System Settings → Privacy & Security → Local Network → WakeLock Desk on.
+
+**DL1. Pairing.**
+1. Mac: menu-bar icon → **Pair iPhone…**
+2. iPhone, either way:
+   - WakeLock → Settings → Desk Lock → **Pair a Mac** → scan the QR.
+   - Or scan the QR with the Camera app.
+3. Allow **Local Network** and **Camera** when asked.
+
+Expect:
+- the "Paired with …" banner
+- the Mac listed in Settings → Desk Lock
+- "Check Mac connection" showing *reachable* or *at desk*
+
+**DL2. Desk Lock test with the code (5 min).**
+1. Settings → Desk Lock → **Run Desk Lock Test**. That's 36 alarms, 5 s apart, from +15 s.
+2. Lock the phone and let it ring. The alarm should say "Desk Lock n/36 · scan your Mac to end".
+3. Press Stop on the Watch and the lock screen: it should keep coming.
+4. Open WakeLock. **I'M UP is replaced by SCAN MAC CODE.**
+5. Type a **wrong** code: it should be rejected and keep ringing.
+6. Scan or type the Mac's current code. Expect "You're at your desk", silence, and nothing after.
+7. Diagnostics → "Alarms in iOS" should be unchanged for your other mornings.
+
+**DL3. A real scheduled session.**
+1. Add an alarm 3 minutes ahead: Once, named "Desk test", **Ends with: Desk Lock**.
+2. Expect the hero to show "Desk Lock · Desk test" and Armed.
+3. Leave WakeLock open briefly near the Mac (this syncs the session to the Mac).
+4. At the start time, the Mac's large code window should open by itself.
+5. Scan it. Expect it to end, with your other alarms still armed (check Settings → Upcoming).
+
+**DL4. Camera-app path.** During DL2, scan the Mac's QR with the iPhone Camera app instead. Expect WakeLock to open and end the session.
+
+**DL5. Automatic end on Wi-Fi.**
+1. Phone and Mac on the same Wi-Fi.
+2. Run the Desk Lock Test.
+3. Keep WakeLock open on the phone and do not touch the Mac. The Mac row should say "Waiting for you · no recent activity".
+4. Then move the mouse, or click **I'm at my desk**. Expect it to end within about 3 s, without scanning.
+5. Repeat with the Mac **locked**: it should not end until you unlock it and use it.
+6. Repeat with the Mac **asleep**: no answer is expected. Wake it, then it ends.
+
+**DL6. "At desk" alarm button (experimental).**
+1. During a Desk Lock Test, while you use the Mac, tap **At desk** on the iPhone lock screen, then on the Watch.
+2. Note whether it ended the session, then check Diagnostics for `deskIntent ran`.
+
+Either result is useful.
+
+**DL7. Emergency override.**
+1. During a test with the Mac off or away, tap **Emergency override** and hold for 5 s.
+2. Expect it to end, logged as an override.
+
+**DL8. Attendance.** After a real (non-test) session: Settings → Desk Lock → Attendance should show "At desk in N min" with the method, and the streak should update. Overrides and missed sessions break the streak. Tests aren't counted.
+
+**DL9. Mac launch at login.** Menu → Launch at login → on. Log out and back in; the icon should return. (Approve it in System Settings → Login Items if asked.)
+
+**DL10. Sleep Focus and network loss.** Run DL2 with Sleep Focus on, then with Wi-Fi off on the phone. Typing the code still works offline; only automatic end needs Wi-Fi.

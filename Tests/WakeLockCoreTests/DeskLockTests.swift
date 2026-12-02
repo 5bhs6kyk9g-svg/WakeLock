@@ -70,6 +70,18 @@ final class DeskLockTests: XCTestCase {
         XCTAssertEqual(away.verdict(nonce: nonce, pairing: p, now: now), .notPresent("Mac is locked"))
     }
 
+    func testRequestAuthentication() {
+        let secret = DeskLock.newSecret()
+        let req = PresenceRequest(nonce: DeskLock.newNonce(), macID: "M",
+                                  sessions: [DeskSession(start: Date(timeIntervalSince1970: 100), end: Date(timeIntervalSince1970: 200), label: "Deep work")])
+        XCTAssertFalse(req.isAuthentic(secret: secret))
+        let signed = req.signed(secret: secret)
+        XCTAssertTrue(signed.isAuthentic(secret: secret))
+        XCTAssertFalse(signed.isAuthentic(secret: DeskLock.newSecret()))
+        var tampered = signed; tampered.sessions[0].label = "Fake"
+        XCTAssertFalse(tampered.isAuthentic(secret: secret))
+    }
+
     func testPresencePolicyNeedsUnlockAndRealActivity() {
         XCTAssertFalse(PresencePolicy.isPresent(screenLocked: true, idleSeconds: 0, confirmedSecondsAgo: 0))
         XCTAssertTrue(PresencePolicy.isPresent(screenLocked: false, idleSeconds: 3, confirmedSecondsAgo: nil))

@@ -11,15 +11,17 @@ enum DeskLAN {
     }
 
     /// Asks one paired Mac whether its user is present. Also hands it upcoming sessions.
-    static func check(_ pairing: DeskPairing, sessions: [DeskSession], timeout: TimeInterval = 4) async -> Result {
+    /// `endpoint` overrides Bonjour discovery (used by the Mac-side test harness).
+    static func check(_ pairing: DeskPairing, sessions: [DeskSession], timeout: TimeInterval = 4,
+                      endpoint override: NWEndpoint? = nil) async -> Result {
         let nonce = DeskLock.newNonce()
-        let request = PresenceRequest(nonce: nonce, macID: pairing.macID, sessions: sessions)
+        let request = PresenceRequest(nonce: nonce, macID: pairing.macID, sessions: sessions).signed(secret: pairing.secret)
         let enc = JSONEncoder(); enc.dateEncodingStrategy = .secondsSince1970
         guard var encoded = try? enc.encode(request) else { return .unreachable("encode") }
         encoded.append(0x0A)
         let line = encoded
 
-        let endpoint = NWEndpoint.service(name: pairing.macID, type: DeskLock.bonjourType, domain: "local.", interface: nil)
+        let endpoint = override ?? NWEndpoint.service(name: pairing.macID, type: DeskLock.bonjourType, domain: "local.", interface: nil)
         let params = NWParameters.tcp
         params.includePeerToPeer = false
         let conn = NWConnection(to: endpoint, using: params)

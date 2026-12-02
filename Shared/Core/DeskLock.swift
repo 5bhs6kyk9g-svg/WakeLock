@@ -168,8 +168,27 @@ public struct PresenceRequest: Codable, Sendable {
     public var macID: String
     /// Upcoming Desk Lock sessions, so the Mac can put its code on screen at the right time.
     public var sessions: [DeskSession]
-    public init(nonce: String, macID: String, sessions: [DeskSession]) {
-        self.nonce = nonce; self.macID = macID; self.sessions = sessions
+    /// HMAC proving the request comes from a paired iPhone. The Mac ignores unauthenticated
+    /// requests (the macID is visible to anyone on the network via Bonjour).
+    public var auth: String
+
+    public init(nonce: String, macID: String, sessions: [DeskSession], auth: String = "") {
+        self.nonce = nonce; self.macID = macID; self.sessions = sessions; self.auth = auth
+    }
+
+    public func signingMessage() -> String {
+        let s = sessions.map { "\(Int($0.start.timeIntervalSince1970))-\(Int($0.end.timeIntervalSince1970))-\($0.label)" }.joined(separator: ",")
+        return "req1|\(nonce)|\(macID)|\(s)"
+    }
+
+    public func signed(secret: Data) -> PresenceRequest {
+        var r = self
+        r.auth = DeskLock.sign(signingMessage(), secret: secret)
+        return r
+    }
+
+    public func isAuthentic(secret: Data) -> Bool {
+        DeskLock.isValidSignature(auth, message: signingMessage(), secret: secret)
     }
 }
 
