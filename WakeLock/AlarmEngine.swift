@@ -117,7 +117,7 @@ final class AlarmEngine: ObservableObject {
     }
 
     /// One-time move from the prototype defaults (5 s × 30 min, 3 mornings ahead) to the MVP
-    /// defaults (5 s × 15 min, 2 mornings ahead, ≤ 360 pending). Only applies if the user never
+    /// defaults (5 s × 30 min, 2 mornings ahead, ≤ 720 pending). Only applies if the user never
     /// changed the defaults, and never while a morning is running or about to start (changing
     /// the shape mid-sequence would re-key it); in that case it is retried on a later launch.
     private func migrateToMVPDefaults(_ d: UserDefaults) {

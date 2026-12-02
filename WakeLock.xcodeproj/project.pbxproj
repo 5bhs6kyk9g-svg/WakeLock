@@ -26,6 +26,7 @@
 		9D667615204B5957D8D00DAB /* WakeLockApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7D5C12991C174ED35A10F937 /* WakeLockApp.swift */; };
 		A3793A98E078E0A2E09D14A7 /* noise_-60dBFS.caf in Resources */ = {isa = PBXBuildFile; fileRef = BF2877564160F046B2DB7E2E /* noise_-60dBFS.caf */; };
 		AB0260076AE40FB98C2B53DC /* WakeMetadata.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8E9DB85FEA6D7602F3521835 /* WakeMetadata.swift */; };
+		B075BE9B8DF2C8102329D220 /* FlowComponents.swift in Sources */ = {isa = PBXBuildFile; fileRef = 95C7221D2CCB0933D1EEA0BA /* FlowComponents.swift */; };
 		B5450D8B5DF2119A09CD9F6B /* SoundOption.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2DD0362F7E868D47B2F1572 /* SoundOption.swift */; };
 		B980172328AE93822F954AA3 /* ReadinessView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 33596BCDDFB6E482461EBB5E /* ReadinessView.swift */; };
 		C278C1837846D93377DA43B4 /* Reconciler.swift in Sources */ = {isa = PBXBuildFile; fileRef = CFDB1DC4E4F96215FE167716 /* Reconciler.swift */; };
@@ -85,6 +86,7 @@
 		845E8126296A2FF6C87A2EB1 /* silence_6s.caf */ = {isa = PBXFileReference; includeInIndex = 1; path = silence_6s.caf; sourceTree = "<group>"; };
 		8E9DB85FEA6D7602F3521835 /* WakeMetadata.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = WakeMetadata.swift; sourceTree = "<group>"; };
 		91EC4ACAAC22D2A2A9060526 /* WakeLockWidget.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = WakeLockWidget.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		95C7221D2CCB0933D1EEA0BA /* FlowComponents.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = FlowComponents.swift; sourceTree = "<group>"; };
 		9B4DE3DB5D640C018D51960D /* AlarmEngine.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AlarmEngine.swift; sourceTree = "<group>"; };
 		B1776477A3C2E149E490DE30 /* SettingsView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
 		B2DD0362F7E868D47B2F1572 /* SoundOption.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SoundOption.swift; sourceTree = "<group>"; };
@@ -193,6 +195,7 @@
 				396626494B7818B31B734727 /* EngineUI.swift */,
 				33596BCDDFB6E482461EBB5E /* ReadinessView.swift */,
 				40B598F95B7E8D7366FDBD37 /* OnboardingView.swift */,
+				95C7221D2CCB0933D1EEA0BA /* FlowComponents.swift */,
 			);
 			name = Views;
 			path = Views;
@@ -346,6 +349,7 @@
 				13BDD53A0A1A03F9231ED127 /* EngineUI.swift in Sources */,
 				B980172328AE93822F954AA3 /* ReadinessView.swift in Sources */,
 				F2C307B50CA9A8FA2B84D67A /* OnboardingView.swift in Sources */,
+				B075BE9B8DF2C8102329D220 /* FlowComponents.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

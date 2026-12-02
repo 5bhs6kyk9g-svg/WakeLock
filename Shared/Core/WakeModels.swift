@@ -93,20 +93,21 @@ public struct SequenceSettings: Codable, Hashable, Sendable {
     /// How many upcoming mornings to keep armed at once (rolling horizon).
     public var armAhead: Int
 
-    public init(intervalSeconds: Int = 5, durationMinutes: Int = 15, armAhead: Int = 2) {
+    public init(intervalSeconds: Int = 5, durationMinutes: Int = 30, armAhead: Int = 2) {
         self.intervalSeconds = intervalSeconds
         self.durationMinutes = durationMinutes
         self.armAhead = armAhead
     }
 
     public static let intervalOptions = [5, 10, 15, 20, 30, 60]
-    public static let durationOptions = [5, 10, 15, 20, 30]   // 30 min × 5 s = the 360 cap
-    public static let armAheadOptions = [1, 2]                // 2 × 180 = the 360 cap
+    public static let durationOptions = [5, 10, 15, 20, 30]   // 30 min × 5 s = 360, the per-morning cap
+    public static let armAheadOptions = [1, 2]                // 2 × 360 = the 720 total cap
     public static let minimumInterval = 5
-    /// Hard cap per morning and across all pending mornings. 360 is the load verified on a
-    /// real iPhone + Watch (one 5 s × 30 min morning) and keeps WakeLock a modest AlarmKit client.
+    /// Per-morning cap: 360 = one 5 s × 30 min morning, the load verified on a real iPhone + Watch.
     public static let maxAlarmsPerSequence = 360
-    public static let maxPendingAlarms = 360
+    /// Total pending cap: two full mornings. (The prototype release armed 3 mornings = 1,080.)
+    /// To return to the stricter review-friendly setting, use 360 here and 15 min above.
+    public static let maxPendingAlarms = 720
 
     /// Alarms per sequence: one every `intervalSeconds` for `durationMinutes`.
     public var alarmCount: Int {

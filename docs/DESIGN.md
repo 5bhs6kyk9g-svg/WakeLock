@@ -68,7 +68,7 @@ The app is dark only (`.preferredColorScheme(.dark)` at the root) on true black.
 - **Option ranges come from the engine:**
   - Interval options are 5, 10, 15, 20, 30 s and 1 min (the frame shows 4).
   - Durations are 5–30 min (the frame shows 10–60).
-  - Mornings ahead is 1–2. Defaults are 5 s × 15 min.
+  - Mornings ahead is 1–2. Defaults are 5 s × 30 min, 2 mornings ahead (≤ 720 pending).
 - **Not in the design:**
   - **Paused** has no frame. **Not armed** reuses the partial layout.
 - **Native controls:**

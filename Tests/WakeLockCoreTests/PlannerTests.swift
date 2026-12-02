@@ -213,18 +213,18 @@ final class PlannerTests: XCTestCase {
         XCTAssertEqual(SequenceSettings(intervalSeconds: 60, durationMinutes: 5).alarmCount, 5)
     }
 
-    // MARK: MVP defaults and the 360 pending-alarm cap
+    // MARK: Shipping defaults and the pending-alarm cap
 
-    func testShippingDefaultsAre5sFor15MinTwoMorningsAhead() {
+    func testShippingDefaultsAre5sFor30MinTwoMorningsAhead() {
         let s = SequenceSettings()
         XCTAssertEqual(s.intervalSeconds, 5)
-        XCTAssertEqual(s.durationMinutes, 15)
+        XCTAssertEqual(s.durationMinutes, 30)
         XCTAssertEqual(s.armAhead, 2)
-        XCTAssertEqual(s.alarmCount, 180)
-        XCTAssertEqual(s.horizonBudget, 360, "two mornings of 180 = the 360 cap")
+        XCTAssertEqual(s.alarmCount, 360)
+        XCTAssertEqual(s.horizonBudget, 720, "two mornings of 360 = the 720 cap")
     }
 
-    func testHorizonBudgetNeverExceeds360() {
+    func testHorizonBudgetNeverExceedsPendingCap() {
         for interval in SequenceSettings.intervalOptions {
             for duration in SequenceSettings.durationOptions {
                 for ahead in SequenceSettings.armAheadOptions {
