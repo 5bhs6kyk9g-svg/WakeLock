@@ -140,7 +140,7 @@ Detail is in `docs/DEVICE_TEST_PLAN.md` and `docs/RELIABILITY_AUDIT_RC.md` §6.
 ## 8. Commercial
 See `docs/COMMERCIAL.md`. The recommendation:
 - **Target:** Apple Watch owners aged 25–45 who share a bed.
-- **Price:** free download, 7-morning trial, then a one-time **US$9.99 / A$14.99** unlock. No subscription.
+- **Price:** free download, 3-day free trial, then a one-time **US$9.99 / A$14.99** lifetime unlock. No subscription; nothing is charged automatically (prepared on `design/signature-store`, payments OFF).
 - **Not built:** payments, accounts and analytics. That needs your approval.
 
 ## 9. Needs your approval or input

@@ -39,13 +39,13 @@ I couldn't find a "Beyond Alarm" or "Rooster" app with enough coverage to assess
 - *vs Apple's free alarm:* Apple's alarm stops after a single tap on the wrist. WakeLock pulses every 5 s for up to 30 min, and the only way to end it is I'M UP on a phone you have to walk to. It turns a "nice" feature into a commitment device.
 - *vs Alarmy:* WakeLock is silent rather than loud. It has no ads and no US$59.99/yr subscription, and it collects no data. The black, minimal design suits couples rather than gamers.
 
-**Pricing: free download, full 7-morning trial, then a one-time unlock of US$9.99 / A$14.99**
+**Pricing: free download, a 3-day free trial, then a one-time lifetime unlock of US$9.99 / A$14.99 (no subscription; nothing charged automatically)**
 
 Reasoning [J unless marked]:
 - There are no server costs and no ongoing content, so a subscription is hard to justify. Subscription fatigue is the top complaint against Alarmy, Sleep Cycle and Rise (see above). "No subscription" also matches the privacy brand.
 - Competitors anchor price at both ends: Watch utilities cost $0.99–$4.99 upfront, and Galarm lifetime is $24.99 [F above]. US$9.99 signals premium quality and stays an impulse buy. Roughly A$14.99 matches the US tier after GST.
-- A free download with a trial beats paid-upfront. Paid apps lose search visibility and install volume. A wake-up tool also has to prove that it actually wakes *this* user. RevenueCat finds Health & Fitness trial-to-paid medians of about 39.9%, with 80%+ of trials lasting 5–9 days or more [F: revenuecat.com/state-of-subscription-apps-2025]. That supports a 7-day trial, though those figures come from subscription apps.
-- Implement the trial as a $0 non-consumable "trial" IAP (Apple allows this) and put a hard paywall after day 7. Hard paywalls convert about 12% of downloads vs about 2% for freemium [F: same source]. Don't use a freemium tier that gives away the core loop.
+- A free download with a trial beats paid-upfront. Paid apps lose search visibility and install volume. A wake-up tool also has to prove that it actually wakes *this* user. RevenueCat finds Health & Fitness trial-to-paid medians of about 39.9%, with 80%+ of trials lasting 5–9 days or more [F: revenuecat.com/state-of-subscription-apps-2025]. Those figures come from subscription apps. The owner chose a **3-day** trial (approved 2 Dec 2026): an alarm used every morning proves itself in three wake-ups, and a short trial keeps the decision close to the first good mornings [J].
+- Implement the trial as a $0 non-consumable "trial" IAP (Apple allows this) and stop arming new mornings after day 3 (alarms already set, I'M UP and Emergency disarm keep working). Hard paywalls convert about 12% of downloads vs about 2% for freemium [F: same source]. Don't use a freemium tier that gives away the core loop.
 - Revisit later: consider a launch price of US$6.99 and Family Sharing to cover both partners.
 
 **Keywords (100-char field, no trademarks, no words repeated from the title/subtitle) [J]**

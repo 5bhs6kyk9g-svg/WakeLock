@@ -40,9 +40,19 @@ WakeLock wakes you with silent vibrations on your Apple Watch, so the person nex
 **PRIVATE BY DESIGN**
 No account. No tracking. Your alarms stay on your device.
 
+**TRY IT FREE**
+Try free for 3 days, then unlock for life for one price. No subscription, and nothing is charged automatically. Alarms already set, I'M UP and Emergency disarm always work.
+
 Requires iPhone with iOS 26.1 or later and a paired Apple Watch for silent wrist alarms.
 
 *Note for review:* the iPhone-only claim must be confirmed on a device. Copy deliberately avoids "can't be stopped", "guaranteed" and "never miss" (Guidelines 2.3.1 / 2.3.7; see APP_REVIEW.md).
+
+## Pricing copy (only when payments are switched on; see MONETISATION.md)
+- Product page line: **"Try free for 3 days, then unlock for life for one price."**
+- Promotional text variant (≤ 170): "Silent pulses on your wrist until you're out of bed. Try free for 3 days, then unlock for life for one price. No subscription."
+- In-app purchases shown on the product page: **WakeLock Lifetime** (US$9.99, non-consumable, Family Sharing) and **3-Day Trial** (free, non-consumable).
+- Never say "free" without "for 3 days", and never imply a subscription or automatic renewal (Guidelines 3.1.1 / 2.3).
+- Drop the **TRY IT FREE** paragraph from the description if the app ships with payments still off.
 
 ## Keywords (100 characters maximum, comma-separated, no spaces)
 `silent,vibrate,watch,wake,partner,couple,snooze,quiet,haptic,sleep,morning,get up,wrist,bedroom`

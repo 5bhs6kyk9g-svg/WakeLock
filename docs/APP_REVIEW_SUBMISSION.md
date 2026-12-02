@@ -12,7 +12,7 @@ The in-app Support and Privacy Policy rows open the URLs in `AppLinks` (`WakeLoc
 | Primary category | Utilities |
 | Secondary category | Lifestyle |
 | Age rating | 4+ (no objectionable content) |
-| Price | {{decide}} |
+| Price | Free download (Tier 0). With payments on: in-app purchases "3-Day Trial" ($0) and "WakeLock Lifetime" (US$9.99), see below. |
 | Copyright | © {{year}} IKARUS PTY LTD |
 | Privacy Policy URL | `https://ikarus.online/wakelock/privacy/` (same as `AppLinks.privacy`) |
 | Support URL | `https://ikarus.online/wakelock/support/` (same as `AppLinks.support`) |
@@ -94,6 +94,29 @@ Pick the bracketed variant that matches the device tests, and delete the other.
 - the "Open" button on the alert (iOS 26.1+)
 - iPhone-only behaviour (T4)
 
+### In-app purchases (only when `Store.isEnabled` is true; see MONETISATION.md §8 and §10)
+| | 3-Day Trial | WakeLock Lifetime |
+|---|---|---|
+| Product ID | `com.wakelock.app74fca0.trial3d` | `com.wakelock.app74fca0.lifetime` |
+| Type | Non-consumable | Non-consumable |
+| Price | Free (Price Tier 0) | US$9.99 |
+| Display name | 3-Day Trial | WakeLock Lifetime |
+| Description | Try WakeLock free for 3 days. Nothing is charged automatically. | Unlock WakeLock for life. One payment, no subscription. |
+| Family Sharing | Off | On (irreversible) |
+| Review screenshot | Onboarding trial page with "Start 3-day free trial", the price and the terms | Paywall with "Unlock for life · $9.99" |
+
+Submit both IAPs with the app version. Add this paragraph to the review notes above, after HOW TO STOP EVERYTHING:
+
+> PURCHASES
+> WakeLock is free to download with a 3-day free trial, then a one-time US$9.99 lifetime unlock. Both are non-consumable IAPs; there is no subscription and nothing is ever charged automatically. The trial is a free non-consumable named "3-Day Trial", as Guideline 3.1.1 describes for non-subscription apps. Before it starts, the app shows its duration (3 days), what stops when it ends (arming new mornings) and the one-time price.
+> When the trial ends without a purchase, only arming NEW mornings stops. Alarms already scheduled still ring, and I'M UP, Emergency disarm, the test alarm and all settings keep working, so nobody is ever left unable to stop an alarm.
+> To review: finish or skip onboarding. Its last page offers "Start 3-day free trial" (free in the sandbox), "Unlock for life" and "Restore purchase". The same options are in Settings › WakeLock Lifetime. No account or login is needed.
+
+With payments on, also change "The app makes no network connections" in the notes to "The app makes no network connections of its own; purchases go through Apple's StoreKit."
+
+The guideline relied on (App Review Guideline 3.1.1):
+> "Non-subscription apps may offer a free time-based trial period before presenting a full unlock option by setting up a Non-Consumable IAP item at Price Tier 0 that follows the naming convention: "XX-day Trial." Prior to the start of the trial, your app must clearly identify its duration, the content or services that will no longer be accessible when the trial ends, and any downstream charges the user would need to pay for full functionality."
+
 ## Screen recording script (attach to the review)
 1. Home with an alarm set: "Locked in" / Ready (3 s).
 2. Gear → Settings → **Test alarm** (2 s).
@@ -121,3 +144,4 @@ Use the 7 frames on Figma page "07 · App Store" (1320×2868). **Replace screens
 - [ ] Bundle ID and the App Store Connect record created under IKARUS PTY LTD's developer account.
 - [ ] Version 1.0, build number incremented; archive uploaded with Xcode Organizer.
 - [ ] Review notes and the video attached.
+- [ ] Payments on only: both IAPs created and attached to the version, Paid Apps agreement active, the PURCHASES paragraph added to the notes, sandbox-tested (start trial, unlock, restore, reinstall keeps the trial date).
