@@ -215,13 +215,15 @@ final class PlannerTests: XCTestCase {
 
     // MARK: Shipping defaults and the pending-alarm cap
 
-    func testShippingDefaultsAre5sFor30MinTwoMorningsAhead() {
+    func testShippingDefaultsAre5sFor15MinTwoMorningsAhead() {
         let s = SequenceSettings()
         XCTAssertEqual(s.intervalSeconds, 5)
-        XCTAssertEqual(s.durationMinutes, 30)
+        XCTAssertEqual(s.durationMinutes, 15)
         XCTAssertEqual(s.armAhead, 2)
-        XCTAssertEqual(s.alarmCount, 360)
-        XCTAssertEqual(s.horizonBudget, 720, "two mornings of 360 = the 720 cap")
+        XCTAssertEqual(s.alarmCount, 180)
+        XCTAssertEqual(s.horizonBudget, 360, "default: two 15-minute mornings = 360 pending")
+        XCTAssertEqual(SequenceSettings(durationMinutes: 30).horizonBudget, 720, "30 min optional: 720 pending")
+        XCTAssertTrue(SequenceSettings.durationOptions.contains(30))
     }
 
     func testHorizonBudgetNeverExceedsPendingCap() {

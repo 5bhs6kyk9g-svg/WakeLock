@@ -1,14 +1,16 @@
-# WakeLock public pages
+# WakeLock public pages (ikarus.online)
 
-These are static HTML pages for the App Store **Privacy Policy URL** and **Support URL**. They have no dependencies and no tracking. They are separate from MUSCL / getmuscl.com.
+These are static pages for the App Store **Privacy Policy URL**, **Support URL** and **Marketing URL**. They have no dependencies, no tracking and no cookies. **Not deployed:** deploy only after the owner approves.
 
-1. Replace `{{DATE}}` and `{{SUPPORT_EMAIL}}` in both files. Use a WakeLock or IKARUS address, not MUSCL's.
-2. Upload the `wakelock/` folder to the IKARUS domain so these URLs work:
-   - `https://{{IKARUS_DOMAIN}}/wakelock/privacy.html` (or `/wakelock/privacy` if the host serves clean URLs)
-   - `https://{{IKARUS_DOMAIN}}/wakelock/support.html`
-3. Put the same URLs in App Store Connect and in `docs/APP_REVIEW_SUBMISSION.md`.
+| Page | URL | File |
+|---|---|---|
+| Marketing | https://ikarus.online/wakelock/ | `wakelock/index.html` |
+| Privacy Policy | https://ikarus.online/wakelock/privacy/ | `wakelock/privacy/index.html` |
+| Support | https://ikarus.online/wakelock/support/ | `wakelock/support/index.html` |
 
-Hosting options that won't touch MUSCL's site:
-- a separate project on the same host as the IKARUS domain
-- GitHub Pages from this repo (`site/` folder) with a custom domain
-- Netlify or Vercel drag-and-drop
+The app's in-app links (`AppLinks` in `WakeLock/Views/DesignSystem.swift`) already point to the privacy and support URLs.
+
+## Deploy (after approval)
+1. Upload only the `wakelock/` folder to the web root of ikarus.online, so it becomes `/wakelock/`. Don't touch any other path, site or MUSCL page. Each page is an `index.html` inside its own folder, so the trailing-slash URLs work on any static host.
+2. Create the mailbox **wakelock@ikarus.online**, or change it in both pages to an address that exists.
+3. Open the three URLs in a browser, then from the app (Settings › Help).

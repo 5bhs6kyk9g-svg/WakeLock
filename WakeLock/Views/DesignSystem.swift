@@ -1127,8 +1127,7 @@ enum WL {
 
 /// Web pages the app links to (App Review 5.1.1(i): the privacy policy must be reachable in the app).
 enum AppLinks {
-    // TODO(owner): set the IKARUS domain before submission
-    static let privacy = URL(string: "https://wakelock.app/privacy")!
-    // TODO(owner): set the IKARUS domain before submission
-    static let support = URL(string: "https://wakelock.app/support")!
+    // Prepared under ikarus.online (not deployed yet; see site/README.md).
+    static let privacy = URL(string: "https://ikarus.online/wakelock/privacy/")!
+    static let support = URL(string: "https://ikarus.online/wakelock/support/")!
 }

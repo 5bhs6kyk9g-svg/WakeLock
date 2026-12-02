@@ -595,4 +595,34 @@ final class ReconcilerTests: XCTestCase {
         XCTAssertTrue(l.isDismissed(key: "y", start: now.addingTimeInterval(-50), end: now))
         XCTAssertFalse(l.isDismissed(key: "z", start: now.addingTimeInterval(101), end: now.addingTimeInterval(200)))
     }
+
+    // MARK: Overlapping schedules (merged) + I'M UP
+
+    func testMergedOverlappingMorningEndsWithOneImUpAndKeepsFutureMornings() {
+        var c = Calendar(identifier: .gregorian)
+        c.timeZone = TimeZone(identifier: "Australia/Melbourne")!
+        let evening = c.date(from: DateComponents(year: 2026, month: 12, day: 2, hour: 21))!
+        let a = WakeSchedule(hour: 6, minute: 30, days: Weekday.everyDay)
+        let b = WakeSchedule(hour: 6, minute: 40, days: Weekday.everyDay)   // overlaps a's 15 min
+        let desired = Planner.occurrences(for: [a, b], settings: SequenceSettings(), now: evening, calendar: c, days: 3)
+        XCTAssertGreaterThanOrEqual(desired.count, 2)
+        let first = desired[0], second = desired[1]
+        XCTAssertEqual(Set(first.scheduleIDs), [a.id, b.id], "overlapping schedules form one morning")
+
+        var (ledger, system) = apply(Reconciler.plan(desired: desired, ledger: Ledger(), system: [], now: evening, budget: 360),
+                                     ledger: Ledger(), system: [])
+        XCTAssertTrue(Reconciler.health(of: second, ledger: ledger, system: system, now: evening).isComplete)
+
+        // Morning rings; one I'M UP ends the whole merged morning (as the engine does it).
+        let ringing = first.start.addingTimeInterval(65)
+        let firstIDs = Set(ledger.occurrences[first.key]!.alarms.keys)
+        system = system.filter { !firstIDs.contains($0.id) }
+        ledger.dismiss(key: first.key, start: first.start, end: first.end)
+        ledger.occurrences[first.key] = nil
+
+        let p = Reconciler.plan(desired: desired, ledger: ledger, system: system, now: ringing, budget: 360)
+        XCTAssertFalse(p.toSchedule.contains { $0.occurrence.key == first.key }, "ended morning is not re-armed")
+        XCTAssertTrue(p.cancel.isEmpty, "future mornings are not cancelled")
+        XCTAssertTrue(Reconciler.health(of: second, ledger: ledger, system: system, now: ringing).isComplete)
+    }
 }
