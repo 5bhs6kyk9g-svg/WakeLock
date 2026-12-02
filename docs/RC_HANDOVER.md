@@ -7,7 +7,7 @@
 **Honesty note:**
 - Nothing on this branch has been compiled, run or rendered. The build environment is Linux with no Xcode, Swift toolchain or Apple hardware.
 - Verification is limited to: a tree-sitter syntax check of every Swift file (0 issues), Xcode project structure checks (`xcodeproj` gem), audio-file checks (ffprobe), and five independent code-reading reviews.
-- The 88 unit tests are written but **not run**.
+- The 91 unit tests are written but **not run**. Start with `docs/QUICKSTART.md` and `./scripts/rc_check.sh device`.
 
 ## 1. What's implemented
 - **Signature v1 UI**, all 32 Prototype A screens plus extra states (paused, not armed, unverified, check Watch, quick-test end states):
@@ -22,8 +22,9 @@
 - **App icon:** Shackle Clock, 1024 RGB with no alpha.
 - **Design system:** `WakeLock/Views/DesignSystem.swift` and `FlowComponents.swift`. Tokens match Figma; tertiary text is lightened to 5:1 contrast.
 - **Alarm mechanism (unchanged in spirit):**
-  - silent `silence.caf` alarms every 5 s × 30 min
-  - 2 mornings ahead, ≤ 720 pending (user decision 2 Dec)
+  - silent `silence.caf` alarms every 5 s × **15 min by default** (30 min optional)
+  - 2 mornings ahead: **360 pending by default**, ≤ 720 only at 30 min
+  - overlapping schedules merge into one morning; one I'M UP ends it and leaves future mornings armed
   - only I'M UP ends a morning
   - the system Stop button ends one pulse only
 - **New on the alarm alert:** an "Open" button (opens WakeLock, stops nothing) and the title "WakeLock · open WakeLock and slide to end".
@@ -79,7 +80,7 @@
 - **Real domain and email:** needs you.
 
 ## 4. Automated tests
-`swift test` covers the scheduling core: planner, reconciler, DST and time zones, duplicates, dismissal windows, partial top-up, the cap, persistence, and the I'M UP decision logic. **88 tests are written; none have been run.** First action on the Mac: `swift test`.
+`swift test` covers the scheduling core: planner, reconciler, DST and time zones, duplicates, dismissal windows, partial top-up, the cap, persistence, and the I'M UP decision logic. **91 tests are written; none have been run.** First action on the Mac: `swift test`.
 
 ## 5. Install (Mac, about 10 min)
 1. `git clone https://github.com/5bhs6kyk9g-svg/WakeLock.git && cd WakeLock && git checkout design/signature` (or `git fetch && git checkout design/signature` if you already have a clone).
@@ -143,21 +144,34 @@ See `docs/COMMERCIAL.md`. The recommendation:
 - **Price:** free download, 7-morning trial, then a one-time **US$9.99 / A$14.99** unlock. No subscription.
 - **Not built:** payments, accounts and analytics. That needs your approval.
 
-## 9. Needs your approval or input
-1. **Domain and support email.**
-   - Replace `AppLinks` in `DesignSystem.swift`. It's currently `https://wakelock.app/…`, a placeholder that isn't ours.
-   - Fill the `{{…}}` placeholders in `site/` and upload the pages.
-2. **Duration and cap.** 30 min with ≤ 720 pending, per your latest instruction, versus the earlier 15 min with ≤ 360. It's one constant in `Shared/Core/WakeModels.swift`.
-3. **Pricing model**, before any IAP work.
-4. **Overlapping alarms.** Schedules that overlap currently merge into one sequence, so one I'M UP ends both. Keep this?
-5. **Merging.** After the device tests pass: merge `design/signature` → `main`, then tag. Until then the fallback is `release/v1.0-overnight-pass`.
+## 9. Since the last handover (2 Dec, part 2)
+- **Duration:** 15 min is the default, and 30 min is still available. Existing installs move to the new default with a one-time banner. The move never happens while a morning is running.
+- **ikarus.online:** pages prepared at `/wakelock/`, `/wakelock/privacy/` and `/wakelock/support/` (`site/`). Not deployed. The in-app links point to them. Email: `wakelock@ikarus.online`.
+- **Regression review against `release/v1.0-overnight-pass`** (`docs/REGRESSION_REVIEW.md`). Fixes:
+  - silent copies under the removed test-sound names, so an old armed alarm can never ring loud
+  - the alert's **Open** button stops only its own alert, so no alert is left stuck ringing
+  - a morning that started long ago and was never armed is never started late
+  - I'M UP also ends a re-keyed copy of the same morning
+  - the stale project generator now refuses to run
+- **StoreKit 2:** prepared on **`design/signature-store`**, OFF (`Store.isEnabled = false`), and deliberately **not merged** into the RC until the RC compiles. It's kept up to date with the RC.
+  - Design: a "7-Day Trial" at $0 (non-consumable; the Apple-sanctioned form), then a $9.99 lifetime unlock.
+  - Restore via `AppStore.sync`, with entitlements from verified `currentEntitlements`.
+  - When locked, only *new* mornings stop arming. Full design: `docs/MONETISATION.md` on that branch.
 
-## 10. Readiness scores (evidence-based, out of 100)
+## 10. Needs your approval or input
+1. **Deploy the ikarus.online pages** and create `wakelock@ikarus.online` (see `site/README.md`).
+2. **StoreKit:**
+   - Approve the paywall design, the trial form (7 days rather than 7 mornings, for the reasons in `MONETISATION.md`) and Family Sharing on for the lifetime unlock.
+   - Then activate, following that doc's checklist.
+3. **Known limit:** the pending-alarm budget counts alarms, not days. With two separate alarms per day, only the next day is armed ahead, and the Home "Armed through …" line shows it. Changing this is possible, but it costs more pending alarms.
+4. **Merging:** after the device tests pass, merge `design/signature` → `main` and tag it. Fallback: `release/v1.0-overnight-pass`.
+
+## 11. Readiness scores (evidence-based, out of 100)
 | Area | Score | Why |
 |---|---|---|
 | Visual quality | 72 | Closely matched to Figma and reviewed by a designer, but never rendered. Unknown spacing/clipping issues likely. |
 | Functional completeness | 85 | Every screen and control is wired to the real engine and reviewed for dead ends. Minus: the Shortcut, placeholder URLs, and the notification result screen. |
-| Engineering quality | 68 | Clean separation, 88 tests, five reviews, but **uncompiled**. Expect a handful of compile fixes, and the tests haven't run. |
+| Engineering quality | 70 | Clean separation, 91 tests, a regression review against the hardware-tested release, five reviews, but **uncompiled**. Expect a handful of compile fixes, and the tests haven't run. |
 | Alarm reliability | 70 | The core mechanism is device-proven (v0.1/v1.0). The new engine fixes are logically reviewed but not device-tested. Open unknowns: restart-before-unlock, Clock-alarm clash, Watch disconnect. |
 | User experience | 78 | The full journey has been reviewed as a first-time customer and its S1/S2 issues fixed. Not yet felt on a real morning. |
 | App Store readiness | 60 | Compliance work done; blocked on real URLs, a real Watch screenshot, the video and device-verified claims. Medium 2.5.9 risk remains. |
