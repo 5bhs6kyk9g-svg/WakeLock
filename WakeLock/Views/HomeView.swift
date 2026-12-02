@@ -17,11 +17,18 @@ struct HomeView: View {
     @State private var success: WakeResult?
     @State private var buttonEndCount = 0
     @State private var failureCount = 0
+    /// When I'M UP last failed: offers Emergency disarm right under the slide for a while.
+    @State private var imUpFailedAt: Date?
+    @State private var showDisarm = false
+    @State private var showVibration = false
+    @State private var pendingDelete: WakeSchedule?
+    @AppStorage(WatchChecks.storageKey) private var watchChecks = ""
 
     var body: some View {
         NavigationStack {
             TimelineView(.periodic(from: .now, by: 1)) { context in
-                screen(HomeModel(engine: engine, now: context.date))
+                screen(HomeModel(engine: engine, now: context.date,
+                                 watchReady: WatchChecks.allRequiredDone(watchChecks)))
             }
             .wlScreen()
             .navigationTitle("Home")
@@ -33,12 +40,29 @@ struct HomeView: View {
             .sheet(isPresented: $showAlarmsDenied) {
                 NavigationStack { AlarmsDeniedView() }.wlSheet()
             }
+            .sheet(isPresented: $showDisarm) {
+                EmergencyDisarmView {
+                    showDisarm = false
+                    imUpFailedAt = nil
+                }
+            }
+            .sheet(isPresented: $showVibration) { VibrationView() }
             .fullScreenCover(item: $success) { WakeUpSuccessView(result: $0) }
             .alert("End this morning early?", isPresented: $confirmEarly) {
                 Button("Cancel", role: .cancel) {}
-                Button("End early") { endMorning() }
+                Button("End early") { endMorning(haptic: true) }
             } message: {
                 Text(earlyMessage)
+            }
+            .confirmationDialog("Delete this alarm?", isPresented: deleteDialogShown,
+                                titleVisibility: .visible, presenting: pendingDelete) { s in
+                Button("Delete alarm", role: .destructive) {
+                    engine.delete(s.id)
+                    pendingDelete = nil
+                }
+                Button("Cancel", role: .cancel) { pendingDelete = nil }
+            } message: { s in
+                Text("\(ClockFormat.short(s.timeDate)) · \(Weekday.describe(s.days)) will stop waking you. Other alarms aren't affected.")
             }
             .sensoryFeedback(.success, trigger: buttonEndCount)
             .sensoryFeedback(.error, trigger: failureCount)
@@ -183,7 +207,7 @@ struct HomeView: View {
                     .contextMenu {
                         Button(s.isEnabled ? "Turn Off" : "Turn On") { engine.setEnabled(s.id, !s.isEnabled) }
                         Button("Edit") { editing = s }
-                        Button("Delete", role: .destructive) { engine.delete(s.id) }
+                        Button("Delete", role: .destructive) { pendingDelete = s }
                     }
                     .accessibilityLabel("\(ClockFormat.short(s.timeDate)), \(WakeText.repeatText(s))\(s.label.isEmpty ? "" : ", \(s.label)")")
                     .accessibilityValue(s.isEnabled ? "On" : "Off")
@@ -203,19 +227,42 @@ struct HomeView: View {
 
     @ViewBuilder
     private func bottom(_ m: HomeModel) -> some View {
-        VStack(spacing: 16) {
+        VStack(spacing: 2) {
             if let pill = m.pill {
                 Button { showReadiness = true } label: {
+                    // 44 pt hit target around the 31 pt pill.
                     StatusPill(icon: pill.icon, text: pill.text, tint: pill.tint, animated: pill.animated)
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .frame(minHeight: 44)
-                .contentShape(Rectangle())
                 .accessibilityLabel("Readiness: \(pill.text)")
-                .accessibilityHint("Shows what iOS is holding for your next alarm")
+                .accessibilityHint("Shows whether your next alarm is ready")
                 .transition(.opacity)
-                .padding(.vertical, -7)
             }
+            if let line = m.coverage {
+                // U1: how far ahead WakeLock is really armed, and the first gap.
+                Text(line)
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(m.coverageWarn ? Color.statusWarning : Color.textTertiary)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.bottom, 10)
+                    .transition(.opacity)
+            }
+            bottomControls(m)
+        }
+        .padding(.horizontal, WL.buttonMargin)
+        .padding(.top, 12)
+        .padding(.bottom, 8)
+        .frame(maxWidth: .infinity)
+        .background(Color.bgBase)
+        .animation(stateAnimation, value: m.phase)
+    }
+
+    @ViewBuilder
+    private func bottomControls(_ m: HomeModel) -> some View {
+        VStack(spacing: 16) {
             if let action = m.primary {
                 VStack(spacing: 4) {
                     Button(working ? action.busyTitle : action.title) { perform(action) }
@@ -244,17 +291,34 @@ struct HomeView: View {
                             .font(.caption.weight(.medium))
                             .foregroundStyle(Color.textTertiary)
                             .accessibilityHidden(true)
+                        if showDisarmLink {
+                            // I'M UP failed: the way out is right here, not three screens away.
+                            Button { showDisarm = true } label: {
+                                Text("Emergency disarm")
+                                    .font(.footnote.weight(.semibold))
+                                    .foregroundStyle(Color.statusCritical)
+                                    .frame(minWidth: 44, minHeight: 44)
+                                    .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityHint("Stops every WakeLock alarm and pauses arming.")
+                        }
                     }
                 }
                 .transition(.opacity)
             }
         }
-        .padding(.horizontal, WL.buttonMargin)
-        .padding(.top, 12)
-        .padding(.bottom, 8)
-        .frame(maxWidth: .infinity)
-        .background(Color.bgBase)
-        .animation(stateAnimation, value: m.phase)
+    }
+
+    /// Shown for an hour after a failed I'M UP.
+    private var showDisarmLink: Bool {
+        guard let at = imUpFailedAt else { return false }
+        return Date().timeIntervalSince(at) < 3600
+    }
+
+    private var deleteDialogShown: Binding<Bool> {
+        Binding(get: { pendingDelete != nil },
+                set: { if !$0 { pendingDelete = nil } })
     }
 
     // MARK: Actions
@@ -275,6 +339,8 @@ struct HomeView: View {
             run { await engine.resumeArming() }
         case .rearm:
             run { await engine.verifyNow() }
+        case .openVibration:
+            showVibration = true
         }
     }
 
@@ -290,12 +356,14 @@ struct HomeView: View {
 
     private func slideCompleted(fromButton: Bool) {
         let now = Date()
-        if engine.isWakeWindowOpen(now: now) {
+        // The quick test ends without the "end this morning early?" question.
+        if engine.isWakeWindowOpen(now: now), engine.activeOccurrence(now: now)?.isTest != true {
             earlyMessage = Self.earlyMessage(engine: engine, now: now)
             confirmEarly = true
         } else {
-            if fromButton { buttonEndCount += 1 }
-            endMorning()
+            // While ringing, the slide has already given its success haptic; the button (and
+            // a slide before the alarm) gets one only once I'M UP is confirmed.
+            endMorning(haptic: fromButton || !engine.isMorningRunning(now: now))
         }
     }
 
@@ -315,10 +383,11 @@ struct HomeView: View {
         return "\(first) \(when) stays locked in."
     }
 
-    private func endMorning() {
+    private func endMorning(haptic: Bool) {
         guard !ending else { return }
         ending = true
         let now = Date()
+        // Captured before the press: "You're up" only for a morning that really existed (U9).
         let active = engine.activeOccurrence(now: now)
         let pulses = active.map { engine.pulseInfo(for: $0, now: now).index } ?? 0
         let early = active.map { now < $0.start } ?? false
@@ -326,13 +395,20 @@ struct HomeView: View {
         let start = active?.start
         let end = active?.end
         Task { @MainActor in
+            // Returns as soon as the removal is verified; the next mornings are armed after.
             let ok = await engine.imUp()
             ending = false
-            if !ok { failureCount += 1 }
-            if ok && !isTest {
-                // The success screen says the same thing as the banner, so drop the banner.
-                engine.banner = nil
-                success = WakeResult(endedAt: Date(), start: start, end: end, pulses: pulses, early: early)
+            if ok {
+                imUpFailedAt = nil
+                if haptic { buttonEndCount += 1 }
+                if active != nil && !isTest {
+                    // The success screen says the same thing as the banner, so drop the banner.
+                    engine.banner = nil
+                    success = WakeResult(endedAt: Date(), start: start, end: end, pulses: pulses, early: early)
+                }
+            } else {
+                failureCount += 1
+                imUpFailedAt = Date()
             }
         }
     }
@@ -371,6 +447,7 @@ struct HomeModel {
         case openDenied
         case resume
         case rearm
+        case openVibration
 
         var title: String {
             switch self {
@@ -381,6 +458,7 @@ struct HomeModel {
             case .openDenied: return "How to turn Alarms on"
             case .resume: return "Resume arming"
             case .rearm: return "Re-arm"
+            case .openVibration: return "Shorten duration"
             }
         }
 
@@ -389,13 +467,13 @@ struct HomeModel {
             case .rearm: return "Re-arming…"
             case .resume: return "Resuming…"
             case .allowAlarms: return "Asking iOS…"
-            case .addAlarm, .turnOn, .openSettings, .openDenied: return title
+            case .addAlarm, .turnOn, .openSettings, .openDenied, .openVibration: return title
             }
         }
 
         var isSecondary: Bool {
             switch self {
-            case .rearm, .turnOn, .resume: return true
+            case .rearm, .turnOn, .resume, .openVibration: return true
             case .addAlarm, .allowAlarms, .openSettings, .openDenied: return false
             }
         }
@@ -414,6 +492,9 @@ struct HomeModel {
     var notice: Notice?
     var showChips = true
     var pill: Pill?
+    /// U1: "Armed through Thu 6:30", plus the first gap if there is one.
+    var coverage: String?
+    var coverageWarn = false
     var primary: Action?
     var secondary: Action?
     var slide: SlideToWake.Mode?
@@ -429,18 +510,20 @@ struct HomeModel {
         case .some(.ringing): slideKind = "ringing"
         }
         return [header.title, primary?.title ?? "-", secondary?.title ?? "-", slideKind,
-                showChips ? "chips" : "-", notice?.text ?? "-", pill == nil ? "-" : "pill"].joined(separator: "|")
+                showChips ? "chips" : "-", notice?.text ?? "-", pill == nil ? "-" : "pill",
+                coverage == nil ? "-" : "coverage"].joined(separator: "|")
     }
 
+    /// `watchReady`: every required Watch checklist item is ticked (WakeLock can't see the Watch).
     @MainActor
-    init(engine: AlarmEngine, now: Date) {
+    init(engine: AlarmEngine, now: Date, watchReady: Bool = true) {
         let running = engine.isMorningRunning(now: now)
         let active = engine.activeOccurrence(now: now)
 
-        // Morning 03 / 04: ringing or running between pulses.
+        // Morning 03 / 04: ringing or running between pulses. The gear stays, so Emergency
+        // disarm is always reachable.
         if running {
             header = .waking
-            showGear = false
             showChips = false
             heroDate = now
             if let a = active {
@@ -469,15 +552,27 @@ struct HomeModel {
         let duration = engine.settings.durationMinutes
 
         switch status {
-        case .armed, .ringing:
-            // Home 01 (and Morning 01 when the wake window is open).
+        case .armed:
+            // Home 01 (and Morning 01 when the wake window is open). "Locked in" and "Ready"
+            // only ever come from status == .armed (U8).
             header = .locked
             comb = .armed
             if let next {
                 showNext(next, now: now, windowOpen: windowOpen)
-                let h = engine.health(next, now: now)
-                pill = Pill(icon: "checkmark.shield.fill", text: "Ready · \(h.present)/\(h.expected)", tint: .statusArmed)
+                if engine.systemReadFailed {
+                    pill = Pill(icon: "exclamationmark.triangle.fill", text: "Not verified", tint: .statusWarning)
+                } else if !watchReady {
+                    pill = Pill(icon: "applewatch", text: "Check Watch", tint: .statusWarning)
+                } else {
+                    pill = Pill(icon: "checkmark.shield.fill", text: "Ready", tint: .statusArmed)
+                }
             }
+
+        case .ringing:
+            // Normally caught above (running); kept for completeness.
+            header = .waking
+            comb = .ringing(0.5)
+            if let next { showNext(next, now: now, windowOpen: windowOpen) }
 
         case .arming(let p):
             // Home 02.
@@ -502,11 +597,18 @@ struct HomeModel {
                 let h = engine.health(next, now: now)
                 comb = .partial(Double(h.present) / Double(max(h.expected, 1)))
                 if var l = labels { l.caption = "\(h.present) of \(h.expected) scheduled"; l.color = .statusWarning; labels = l }
-                pill = Pill(icon: "exclamationmark.triangle.fill", text: "Partial · \(h.present)/\(h.expected)", tint: .statusWarning)
+                pill = Pill(icon: "exclamationmark.triangle.fill", text: "Partial", tint: .statusWarning)
             }
-            notice = Notice(icon: "exclamationmark.triangle.fill", tint: .statusWarning,
-                            text: "iOS accepted only part of the sequence. Pulses may stop early unless you re-arm.")
-            primary = .rearm
+            if engine.learnedCapacity != nil {
+                // iOS's limit is the cause: Re-arm can't fix it, a shorter sequence can.
+                notice = Notice(icon: "exclamationmark.triangle.fill", tint: .statusWarning,
+                                text: "iOS can't hold the whole sequence. Shorten the duration in Settings › Vibration.")
+                primary = .openVibration
+            } else {
+                notice = Notice(icon: "exclamationmark.triangle.fill", tint: .statusWarning,
+                                text: "iOS accepted only part of the sequence. Pulses may stop early unless you re-arm.")
+                primary = .rearm
+            }
 
         case .notArmed:
             // Home 06 layout with nothing held.
@@ -518,8 +620,9 @@ struct HomeModel {
                 if var l = labels { l.caption = "0 of \(h.expected) scheduled"; l.color = .statusCritical; labels = l }
             }
             pill = Pill(icon: "xmark.octagon.fill", text: "Not armed", tint: .statusCritical)
+            let when = next.map { WakeText.dayTime($0.start) } ?? "your next alarm"
             notice = Notice(icon: "exclamationmark.octagon.fill", tint: .statusCritical,
-                            text: "iOS isn't holding the pulses for this morning. Re-arm to try again.")
+                            text: "The pulses for \(when) aren't scheduled. Tap Re-arm to fix it.")
             primary = .rearm
 
         case .needsPermission:
@@ -600,6 +703,22 @@ struct HomeModel {
             case .noAlarms, .needsPermission, .paused:
                 break
             }
+        }
+
+        // U1: from the engine's verified coverage, never from the schedules alone.
+        switch status {
+        case .armed, .incomplete, .notArmed:
+            let c = engine.coverage(now: now)
+            if c.armedCount > 0, let through = c.armedThrough {
+                var line = "Armed through \(WakeText.dayTime(through))."
+                if let gap = c.firstGap {
+                    line += " Open WakeLock before \(WakeText.dayTime(gap.start)) to keep it going."
+                    coverageWarn = true
+                }
+                coverage = line
+            }
+        case .arming, .ringing, .noAlarms, .needsPermission, .paused:
+            break
         }
     }
 
@@ -687,20 +806,24 @@ struct WakeUpSuccessView: View {
                 VStack(spacing: 0) {
                     if let next {
                         let h = engine.health(next, now: now)
-                        CheckRow(status: h.isComplete ? .ok : .warn,
+                        CheckRow(status: h.isComplete ? .ok : (engine.progress != nil ? .pending : .warn),
                                  title: "Next alarm",
                                  subtitle: engine.schedule(for: next).map { WakeText.repeatText($0) },
                                  value: WakeText.dayTime(next.start))
                     } else {
                         CheckRow(status: .pending, title: "Next alarm", subtitle: "None set", value: nil)
                     }
-                    if verified.isEmpty {
+                    if verified.isEmpty, let p = engine.progress {
+                        // I'M UP returned as soon as this morning ended; the next ones arm now.
+                        CheckRow(status: .pending, title: "Locked in ahead", subtitle: "Scheduling the next mornings",
+                                 value: "\(p.done)/\(p.total)")
+                    } else if verified.isEmpty {
                         CheckRow(status: next == nil ? .pending : .warn, title: "Locked in ahead",
-                                 subtitle: next == nil ? "Nothing to arm" : "Not verified yet. Check Readiness on Home.",
+                                 subtitle: next == nil ? "Nothing to arm" : "Not locked in yet. Check Readiness on Home.",
                                  value: nil)
                     } else {
                         CheckRow(status: .ok, title: "Locked in ahead",
-                                 subtitle: "\(WakeText.weekdays(verified.map(\.start))) \(verified.count == 1 ? "morning" : "mornings") verified",
+                                 subtitle: "\(WakeText.weekdays(verified.map(\.start))) locked in",
                                  value: WakeText.mornings(verified.count))
                     }
                 }
@@ -724,6 +847,7 @@ struct WakeUpSuccessView: View {
 
     private var summary: String {
         let time = ClockFormat.digits(result.endedAt)
+        if result.start == nil { return "Up at \(time). Ringing alarms ended." }
         if result.early || result.pulses == 0 { return "Ended early at \(time), before the first pulse" }
         return "Up at \(time) after \(result.pulses) \(result.pulses == 1 ? "pulse" : "pulses")"
     }
@@ -731,8 +855,10 @@ struct WakeUpSuccessView: View {
 
 // MARK: - Banner
 
-/// Transient engine message ("Good morning. This morning's alarm is off."). Tap to dismiss;
-/// it clears itself after 5 s. Placed at the top of the root view, and on sheets that need it.
+/// Engine message ("Good morning. This morning's alarm is off."). Tap to dismiss. It clears
+/// itself after 5 s unless it carries a recovery step, which stays until tapped. Placed at the
+/// top of the root view, and at the top of sheets that need it. VoiceOver announces it from the
+/// engine, once.
 struct BannerView: View {
     @EnvironmentObject private var engine: AlarmEngine
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -751,7 +877,7 @@ struct BannerView: View {
                     .padding(.vertical, 12).padding(.horizontal, 20)
                     .transition(reduceMotion ? .opacity : .opacity.combined(with: .move(edge: .top)))
                     .task(id: text) {
-                        AccessibilityNotification.Announcement(text).post()
+                        guard !Self.carriesRecoveryStep(text) else { return }
                         try? await Task.sleep(for: .seconds(5))
                         if engine.banner == text { engine.banner = nil }
                     }
@@ -761,6 +887,13 @@ struct BannerView: View {
             }
         }
         .animation(reduceMotion ? .easeOut(duration: 0.2) : .spring(response: 0.4, dampingFraction: 0.85), value: engine.banner)
+    }
+
+    /// Messages that tell the person what to do next (e.g. "Use Emergency disarm") must not
+    /// vanish before they can act on them.
+    static func carriesRecoveryStep(_ text: String) -> Bool {
+        let markers = ["Emergency disarm", "Settings", "delete the app", "Try again", "See Readiness", "Reinstall", "Allow Alarms"]
+        return markers.contains { text.contains($0) }
     }
 }
 

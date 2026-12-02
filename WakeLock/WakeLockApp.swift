@@ -29,8 +29,10 @@ struct RootView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
+        // A real morning ringing during a replayed introduction shows Home, so I'M UP is there.
+        let realRinging = engine.isRinging && engine.activeOccurrence(now: Date())?.isTest != true
         ZStack {
-            if onboarded {
+            if onboarded || realRinging {
                 HomeView()
                     // Onboarding has its own banner; Home's sits on top of everything at the root.
                     .overlay(alignment: .top) { BannerView() }
