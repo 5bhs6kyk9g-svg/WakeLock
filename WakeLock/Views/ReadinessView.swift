@@ -95,8 +95,8 @@ struct ReadinessView: View {
     }
 
     private var lastVerified: String {
-        guard let d = engine.lastReconcile else { return "Not verified yet" }
-        return "Last verified \(ClockFormat.short(d))"
+        guard let d = engine.lastReconcile else { return "Not checked yet" }
+        return "Last checked \(ClockFormat.short(d))"
     }
 
     // MARK: Checks
