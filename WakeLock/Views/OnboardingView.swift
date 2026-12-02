@@ -473,7 +473,7 @@ struct OnboardingView: View {
         let good = allowed && (testPassed || ready)
         return VStack(alignment: .leading, spacing: 0) {
             intro(glyph: good ? "checkmark" : (allowed ? "lock" : "bell.slash"),
-                  tint: good ? .statusArmed : (allowed ? .textPrimary : .statusCritical),
+                  tint: good ? Color.statusArmed : (allowed ? Color.textPrimary : Color.statusCritical),
                   filled: good || !allowed,
                   title: title,
                   message: message)
