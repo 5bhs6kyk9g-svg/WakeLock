@@ -269,7 +269,7 @@ struct HowStepRow: View {
     }
 }
 
-/// Small text button in the onboarding top bar and in content ("Skip", "Open the Watch app").
+/// Small text button in the onboarding top bar and in content ("Skip", "Open Settings").
 struct QuietTextButton: View {
     let title: String
     var color: Color = .textSecondary
@@ -293,7 +293,7 @@ struct QuietTextButton: View {
 /// Stored on this iPhone only, as a comma-separated list under "watchChecklist".
 enum WatchChecks {
     static let storageKey = "watchChecklist"
-    static let required = ["paired", "wrist", "silent"]
+    static let required = ["paired", "wrist", "mirror", "silent"]
 
     static func parse(_ stored: String) -> Set<String> {
         Set(stored.split(separator: ",").map(String.init))
@@ -304,20 +304,6 @@ enum WatchChecks {
     static func allRequiredDone(_ stored: String) -> Bool {
         let s = parse(stored)
         return required.allSatisfy { s.contains($0) }
-    }
-}
-
-// MARK: - System links
-
-enum SystemLinks {
-    /// Opens the Watch app on iPhone. Its URL scheme isn't documented, so if iOS refuses it
-    /// this falls back to WakeLock's page in Settings.
-    @MainActor
-    static func openWatchApp() {
-        guard let url = URL(string: "itms-watchs://") else { WL.openSystemSettings(); return }
-        UIApplication.shared.open(url, options: [:]) { ok in
-            if !ok { Task { @MainActor in WL.openSystemSettings() } }
-        }
     }
 }
 
@@ -355,4 +341,25 @@ enum WatchReminder {
             return "Couldn't set the reminder."
         }
     }
+}
+
+// MARK: - Honest limits (RELIABILITY_AUDIT_RC §4, U2/U3/U5)
+
+enum ReliabilityCopy {
+    /// U2: what keeps future mornings armed, and what doesn't.
+    static func rearm(armAhead: Int) -> String {
+        let ahead = armAhead == 1 ? "your next alarm" : "your next \(armAhead) alarms"
+        let gap = armAhead == 1 ? "between one alarm and the next" : "for \(armAhead) alarms in a row"
+        let first = "WakeLock arms \(ahead) at a time. Pressing I'M UP each morning arms the next ones. "
+        let second = "If you don't open WakeLock \(gap), later alarms won't ring. "
+        return first + second + "Force-quitting WakeLock or Low Power Mode stops background top-ups."
+    }
+
+    /// U3: the Watch and app settings WakeLock can't check.
+    static let watch = "On your Watch: keep it charged, worn and near your iPhone, with iPhone alerts mirrored to it. "
+        + "Don't hide WakeLock or lock it with Face ID: iOS silently turns off alarms for hidden or locked apps."
+
+    /// U5: time-zone changes.
+    static let timeZone = "Changed time zone? Open WakeLock once so it re-arms for the new local time. "
+        + "Until then, armed mornings ring at the old time."
 }

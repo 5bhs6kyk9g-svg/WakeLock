@@ -22,8 +22,10 @@ struct OnboardingView: View {
     @State private var busy = false
     @State private var test: TestState = .idle
     @State private var testPassed = false
+    @State private var testButtonHaptic = 0
     @State private var ending = false
     @ScaledMetric(relativeTo: .largeTitle) private var displaySize: CGFloat = 48
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     enum Page: Int, CaseIterable {
         case welcome, how, alarms, notifications, watch, iphone, firstAlarm, test, done
@@ -70,7 +72,7 @@ struct OnboardingView: View {
         .wlScreen()
         .overlay(alignment: .top) { BannerView() }
         .sensoryFeedback(.selection, trigger: page)
-        .sensoryFeedback(.success, trigger: testPassed)
+        .sensoryFeedback(.success, trigger: testButtonHaptic)
     }
 
     private var pageTransition: AnyTransition {
@@ -174,6 +176,7 @@ struct OnboardingView: View {
             Text("Wake up.\nNot your partner.")
                 .font(.system(size: displaySize, weight: .light))
                 .foregroundStyle(Color.textPrimary)
+                .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
                 .minimumScaleFactor(0.6)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.isHeader)
@@ -275,15 +278,17 @@ struct OnboardingView: View {
     private var watch: some View {
         VStack(alignment: .leading, spacing: 0) {
             ScreenTitle(text: "Set up your Watch").padding(.top, 24)
-            Text("Four settings make the pulses reliable and keep them silent. WakeLock can't see your Watch, so tick each one once you've checked it.")
+            Text("These settings make the pulses reliable and keep them silent. WakeLock can't see your Watch, so tick each one once you've checked it.")
                 .font(.body)
                 .foregroundStyle(Color.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 8)
             WatchChecklist().padding(.top, 16)
-            QuietTextButton(title: "Open the Watch app", color: .textPrimary) { SystemLinks.openWatchApp() }
-                .padding(.top, 8)
-                .accessibilityHint("Opens the Watch app on this iPhone.")
+            Text("Check them in the Watch app on your iPhone and on the Watch itself. Don't hide WakeLock or lock it with Face ID: iOS silently turns off alarms for hidden or locked apps.")
+                .font(.footnote)
+                .foregroundStyle(Color.textTertiary)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.top, 12)
         }
     }
 
@@ -306,7 +311,7 @@ struct OnboardingView: View {
             .padding(.top, 48)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Your wrist in bed, a few steps through the door, iPhone charging outside.")
-            Text("WakeLock never claims you can't stop it. If you need to, Emergency disarm is in Settings.")
+            Text("You can always stop WakeLock: Emergency disarm is in Settings.")
                 .font(.footnote)
                 .foregroundStyle(Color.textTertiary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -370,7 +375,7 @@ struct OnboardingView: View {
             let occ = testOccurrence(now: now)
             VStack(alignment: .leading, spacing: 0) {
                 VStack(alignment: .leading, spacing: 4) {
-                    Eyebrow(text: "15-second test")
+                    Eyebrow(text: "Quick test · about 1 min")
                     if let t = occ {
                         let p = engine.pulseInfo(for: t, now: now)
                         let left = now < t.start ? t.start.timeIntervalSince(now) : t.end.timeIntervalSince(now)
@@ -387,6 +392,10 @@ struct OnboardingView: View {
                             .font(.subheadline)
                             .foregroundStyle(test == .failed ? Color.statusWarning : Color.textSecondary)
                             .fixedSize(horizontal: false, vertical: true)
+                        if test == .failed && engine.authorization != .authorized {
+                            QuietTextButton(title: "Open Settings", color: .textPrimary) { WL.openSystemSettings() }
+                                .accessibilityHint("Opens WakeLock in the Settings app.")
+                        }
                     }
                 }
                 .padding(.top, 40)
@@ -423,7 +432,7 @@ struct OnboardingView: View {
         case .armed:
             return "The test ended on its own. Run it again, or continue."
         case .idle:
-            return "Wear your Watch. 12 silent pulses, 5 s apart, start 15 s after you tap Start."
+            return "Wear your Watch. 12 silent pulses, 5 s apart, start 15 s after you tap Start. About 1 min in all."
         }
     }
 
@@ -440,17 +449,39 @@ struct OnboardingView: View {
         let s = engine.settings
         let health = next.map { engine.health($0, now: now) }
         let ready = engine.authorization == .authorized && (health?.isComplete ?? false)
+        let allowed = engine.authorization == .authorized
         var message = testPassed
             ? "Your Watch pulsed and you ended it on your iPhone."
             : "You can run a test any time from Settings."
-        if ready, let next {
+        if !allowed {
+            message = "Allow Alarms in Settings › Apps › WakeLock so WakeLock can wake you."
+        } else if ready, let next {
             message += " You're locked in for \(WakeText.dayTime(next.start))."
+        } else if engine.progress != nil {
+            message += " WakeLock is still scheduling your alarm."
         }
+        let title: String
+        if !allowed {
+            title = "Not armed yet."
+        } else if testPassed {
+            title = "It works."
+        } else if ready {
+            title = "You're set."
+        } else {
+            title = "Almost there."
+        }
+        let good = allowed && (testPassed || ready)
         return VStack(alignment: .leading, spacing: 0) {
-            intro(glyph: testPassed || ready ? "checkmark" : "lock", tint: testPassed || ready ? .statusArmed : .textPrimary,
-                  filled: testPassed || ready,
-                  title: testPassed ? "It works." : "You're set.",
+            intro(glyph: good ? "checkmark" : (allowed ? "lock" : "bell.slash"),
+                  tint: good ? .statusArmed : (allowed ? .textPrimary : .statusCritical),
+                  filled: good || !allowed,
+                  title: title,
                   message: message)
+            if !allowed {
+                QuietTextButton(title: "Open Settings", color: .textPrimary) { WL.openSystemSettings() }
+                    .padding(.top, 8)
+                    .accessibilityHint("Opens WakeLock in the Settings app.")
+            }
             VStack(spacing: 0) {
                 if let next, let health {
                     let label = engine.schedule(for: next).map { WakeText.repeatText($0) } ?? ""
@@ -467,6 +498,11 @@ struct OnboardingView: View {
                 readinessRow(health: health)
             }
             .padding(.top, 24)
+            Text(ReliabilityCopy.rearm(armAhead: s.armAhead))
+                .font(.footnote)
+                .foregroundStyle(Color.textTertiary)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.top, 16)
         }
     }
 
@@ -475,13 +511,13 @@ struct OnboardingView: View {
         if engine.authorization != .authorized {
             CheckRow(status: .fail, title: "Readiness", subtitle: "Alarms aren't allowed yet", value: "Not ready")
         } else if let p = engine.progress {
-            CheckRow(status: .pending, title: "Readiness", subtitle: "Arming with iOS", value: "\(p.done)/\(p.total)")
+            CheckRow(status: .pending, title: "Readiness", subtitle: "Scheduling pulses", value: "\(p.done)/\(p.total)")
         } else if let health, health.isComplete {
             CheckRow(status: .ok, title: "Readiness",
-                     subtitle: engine.lastReconcile.map { "Verified with iOS at \(ClockFormat.short($0))" } ?? "Verified with iOS",
+                     subtitle: engine.lastReconcile.map { "Checked at \(ClockFormat.short($0))" } ?? "Checked",
                      value: "Ready")
         } else if let health {
-            CheckRow(status: .warn, title: "Readiness", subtitle: "\(health.present) of \(health.expected) held. Check Readiness on Home.",
+            CheckRow(status: .warn, title: "Readiness", subtitle: "Only \(health.present) of \(health.expected) pulses scheduled. Open Readiness from Home.",
                      value: "Partial")
         } else {
             CheckRow(status: .pending, title: "Readiness", subtitle: "Nothing to arm yet", value: nil)
@@ -519,19 +555,14 @@ struct OnboardingView: View {
                 .accessibilityHint(Text(verbatim: engine.authorization == .notDetermined ? "Shows the iOS Alarms permission prompt." : ""))
             }
         case .notifications:
-            VStack(spacing: 8) {
-                if engine.notificationStatus == .notDetermined {
-                    Button("Allow Notifications") { allowNotifications() }
-                        .buttonStyle(WLButtonStyle(kind: .primary))
-                        .disabled(busy)
-                        .accessibilityHint("Shows the iOS notifications prompt.")
-                    Button("Not now") { next() }
-                        .buttonStyle(WLButtonStyle(kind: .outline))
-                } else {
-                    Button("Continue") { next() }
-                        .buttonStyle(WLButtonStyle(kind: .primary))
-                }
+            Button {
+                if engine.notificationStatus == .notDetermined { allowNotifications() } else { next() }
+            } label: {
+                if busy { ProgressView().tint(Color.bgBase) } else { Text("Continue") }
             }
+            .buttonStyle(WLButtonStyle(kind: .primary))
+            .disabled(busy)
+            .accessibilityHint(Text(verbatim: engine.notificationStatus == .notDetermined ? "Shows the iOS notifications prompt." : ""))
         case .watch:
             Button("Continue") { next() }
                 .buttonStyle(WLButtonStyle(kind: .primary))
@@ -555,9 +586,9 @@ struct OnboardingView: View {
             let running = testOccurrence(now: context.date) != nil
             VStack(spacing: 12) {
                 if running {
-                    SlideToWake(mode: .ringing("Slide to end the alarm")) { endTest() }
+                    SlideToWake(mode: .ringing("Slide to end the alarm")) { endTest(fromButton: false) }
                         .disabled(ending)
-                    ImUpTextButton(enabled: !ending) { endTest() }
+                    ImUpTextButton(enabled: !ending) { endTest(fromButton: true) }
                 } else if testEnded {
                     Button("Continue") { go(.done) }
                         .buttonStyle(WLButtonStyle(kind: .primary))
@@ -573,6 +604,12 @@ struct OnboardingView: View {
                     .buttonStyle(WLButtonStyle(kind: .primary))
                     .disabled(busy)
                     .accessibilityHint("Arms 12 silent pulses starting in 15 seconds.")
+                    if busy, let p = engine.progress {
+                        Text(verbatim: "Finishing your \(firstAlarmText) alarm first · \(p.done) of \(p.total)")
+                            .font(.footnote)
+                            .monospacedDigit()
+                            .foregroundStyle(Color.textTertiary)
+                    }
                     Button("Skip test") { go(.done) }
                         .buttonStyle(WLButtonStyle(kind: .outline))
                 }
@@ -588,7 +625,8 @@ struct OnboardingView: View {
         Task {
             await engine.requestAlarmsPermission()
             busy = false
-            next()
+            // Denied: stay here so the warning and Open Settings are seen; Continue then moves on.
+            if engine.authorization == .authorized || AlarmManager.shared.authorizationState == .authorized { next() }
         }
     }
 
@@ -611,7 +649,8 @@ struct OnboardingView: View {
         schedule.minute = c.minute ?? 30
         schedule.days = firstMode == .once ? [] : firstDays
         schedule.isEnabled = true
-        engine.upsert(schedule)
+        // Onboarding already had its own notifications step: don't ask again here.
+        engine.upsert(schedule, askForNotifications: false)
         createdID = id
         next()
     }
@@ -627,16 +666,20 @@ struct OnboardingView: View {
         }
     }
 
-    private func endTest() {
+    private func endTest(fromButton: Bool) {
         guard !ending else { return }
         ending = true
         Task {
             let ok = await engine.imUp()
             ending = false
             if ok {
+                if fromButton { testButtonHaptic += 1 }
                 testPassed = true
                 go(.done)
             }
         }
     }
+
+    /// "6:30", the first alarm's time, for the test page.
+    private var firstAlarmText: String { ClockFormat.short(firstTime) }
 }

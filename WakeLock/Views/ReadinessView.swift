@@ -22,22 +22,24 @@ struct ReadinessView: View {
                     summary
                     checks.padding(.top, 20)
                     actions.padding(.top, 20)
+                    limits.padding(.top, 28)
                 }
                 .padding(.horizontal, WL.margin)
                 .padding(.bottom, 24)
             }
-            .background(Color.bgRaised.ignoresSafeArea())
+            .background(Color.bgBase.ignoresSafeArea())
             .navigationTitle("Readiness")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbarBackground(Color.bgRaised, for: .navigationBar)
+            .toolbarBackground(Color.bgBase, for: .navigationBar)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done") { dismiss() }.foregroundStyle(Color.textPrimary)
                 }
             }
-            .overlay(alignment: .bottom) { BannerView() }
             .task { await engine.refreshNotificationStatus() }
         }
+        // Outside the stack, so pushed guidance screens get it too (and nothing covers buttons).
+        .overlay(alignment: .top) { BannerView() }
         .wlSheet()
     }
 
@@ -57,7 +59,7 @@ struct ReadinessView: View {
                         .minimumScaleFactor(0.5)
                         .monospacedDigit()
                         .foregroundStyle(h.isComplete ? Color.textPrimary : Color.statusWarning)
-                    Text("of \(h.expected) pulses held by iOS")
+                    Text("of \(h.expected) pulses ready")
                         .font(.subheadline)
                         .foregroundStyle(Color.textSecondary)
                 }
@@ -68,11 +70,28 @@ struct ReadinessView: View {
                     .font(.title2.weight(.semibold))
                     .foregroundStyle(Color.textPrimary)
             }
+            if let line = coverageLine(now: now) {
+                Text(line.text)
+                    .font(.footnote)
+                    .foregroundStyle(line.warn ? Color.statusWarning : Color.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             Text(lastVerified)
                 .font(.footnote)
                 .foregroundStyle(Color.textTertiary)
         }
         .padding(.top, 8)
+    }
+
+    /// U1: "Armed through Thu 6:30. Open WakeLock before Fri 6:30 to keep it going."
+    private func coverageLine(now: Date) -> (text: String, warn: Bool)? {
+        let c = engine.coverage(now: now)
+        guard c.armedCount > 0, let through = c.armedThrough else { return nil }
+        var text = "Armed through \(WakeText.dayTime(through))."
+        if let gap = c.firstGap {
+            text += " Open WakeLock before \(WakeText.dayTime(gap.start)) to keep it going."
+        }
+        return (text, c.firstGap != nil)
     }
 
     private var lastVerified: String {
@@ -90,8 +109,8 @@ struct ReadinessView: View {
             pulsesRow(now: now)
             notificationsRow
             NavigationLink { WatchNotReadyView() } label: {
-                CheckRow(status: watchDone ? .ok : .pending, title: "Apple Watch",
-                         subtitle: watchDone ? "Paired, wrist detection, Silent Mode (your check)" : "Charged, on your wrist, connected",
+                CheckRow(status: watchDone ? .ok : .warn, title: "Apple Watch",
+                         subtitle: watchDone ? "Checked by you" : "Paired, worn, alerts mirrored",
                          value: watchDone ? "Checked" : "Check", showsChevron: true)
             }
             .buttonStyle(.plain)
@@ -146,11 +165,11 @@ struct ReadinessView: View {
             let verified = engine.verifiedMornings(now: now)
             if h.isComplete {
                 CheckRow(status: .ok, title: "Pulses scheduled",
-                         subtitle: verified.isEmpty ? "Next morning held" : "\(WakeText.weekdays(verified.map(\.start))) mornings",
+                         subtitle: verified.isEmpty ? "Next morning ready" : "\(WakeText.weekdays(verified.map(\.start))) mornings",
                          value: "\(h.present)/\(h.expected)")
             } else {
                 CheckRow(status: h.isMissing ? .fail : .warn, title: "Pulses scheduled",
-                         subtitle: h.isMissing ? "Not held by iOS. Verify now." : "Only part is held. Verify now to re-arm.",
+                         subtitle: h.isMissing ? "Not scheduled. Tap Verify now." : "Only partly scheduled. Tap Verify now.",
                          value: "\(h.present)/\(h.expected)")
             }
         } else {
@@ -178,9 +197,10 @@ struct ReadinessView: View {
         }
     }
 
-    /// Engine warnings the rows above don't already cover (missing sound, iOS limit, paused…).
+    /// Engine warnings the rows above don't already cover (missing sound, iOS limit, a gap,
+    /// unverified, and a partial morning's real cause).
     private func otherWarnings(now: Date) -> [EngineWarning] {
-        let covered: Set<String> = ["perm", "missing", "partial", "paused"]
+        let covered: Set<String> = ["perm", "missing", "paused"]
         return engine.warnings(now: now).filter { !covered.contains($0.id) }
     }
 
@@ -205,16 +225,21 @@ struct ReadinessView: View {
             .buttonStyle(WLButtonStyle(kind: .secondary))
             .disabled(verifying)
             .sensoryFeedback(.success, trigger: verifiedCount)
-            .accessibilityHint("Asks iOS which alarms it holds and re-arms anything missing.")
-
-            NavigationLink { DiagnosticsView() } label: {
-                Text("Diagnostics")
-                    .font(.footnote)
-                    .foregroundStyle(Color.textTertiary)
-                    .frame(minHeight: 44)
-            }
-            .buttonStyle(.plain)
+            .accessibilityHint("Checks which alarms are scheduled and re-arms anything missing.")
         }
+    }
+
+    /// The limits WakeLock can't fix by itself (U2, U3, U5), kept short.
+    private var limits: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Eyebrow(text: "Keep it working")
+            Text(ReliabilityCopy.rearm(armAhead: engine.settings.armAhead))
+            Text(ReliabilityCopy.watch)
+            Text(ReliabilityCopy.timeZone)
+        }
+        .font(.footnote)
+        .foregroundStyle(Color.textTertiary)
+        .fixedSize(horizontal: false, vertical: true)
     }
 }
 
@@ -306,10 +331,12 @@ struct WatchChecklist: View {
     }
 
     static let items: [Item] = [
-        Item(id: "paired", title: "Apple Watch paired",
-             detail: "Charged, on your wrist and connected to this iPhone"),
+        Item(id: "paired", title: "Apple Watch paired with this iPhone",
+             detail: "Each night: charged, on your wrist and near your iPhone"),
         Item(id: "wrist", title: "Wrist detection",
              detail: "Pulses only reach a Watch you're wearing. Watch app › Passcode"),
+        Item(id: "mirror", title: "Mirror iPhone alerts to your Watch",
+             detail: "Watch app › Notifications"),
         Item(id: "silent", title: "Silent Mode",
              detail: "Turn on in Control Center on your Watch so pulses make no sound"),
         Item(id: "haptic", title: "Prominent Haptic",
@@ -351,11 +378,14 @@ struct WatchNotReadyView: View {
         GuidanceScreen(glyph: "applewatch", tint: ready ? .statusArmed : .statusWarning,
                        title: ready ? "Your Watch is set up" : "Is your Watch ready?",
                        message: "The pulses happen on your wrist. WakeLock can't see your Watch, so check these yourself before bed, or nothing will wake you.") {
-            WatchChecklist()
+            VStack(alignment: .leading, spacing: 12) {
+                WatchChecklist()
+                Text("Check these in the Watch app on your iPhone and on the Watch itself.")
+                    .font(.footnote)
+                    .foregroundStyle(Color.textTertiary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         } footer: {
-            Button("Open Watch app") { SystemLinks.openWatchApp() }
-                .buttonStyle(WLButtonStyle(kind: .primary))
-                .accessibilityHint("Opens the Watch app on this iPhone.")
             Button("Remind me at \(WatchReminder.timeText)") {
                 scheduling = true
                 Task {
@@ -364,11 +394,10 @@ struct WatchNotReadyView: View {
                     withAnimation { engine.banner = message }
                 }
             }
-            .buttonStyle(WLButtonStyle(kind: .outline))
+            .buttonStyle(WLButtonStyle(kind: .primary))
             .disabled(scheduling)
             .accessibilityHint("Sends one silent notification tonight.")
         }
-        .overlay(alignment: .bottom) { BannerView() }
     }
 }
 
