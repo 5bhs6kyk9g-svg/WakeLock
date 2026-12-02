@@ -180,35 +180,57 @@ struct CombView: View {
     }
 
     var body: some View {
-        CombCanvas(kind: kind, fraction: fraction, count: max(tickCount, 2))
-            .frame(height: height)
-            .opacity(isRinging && breathe ? 0.6 : 1)
-            .animation(reduceMotion ? nil : .easeInOut(duration: 0.45), value: fraction)
-            .accessibilityHidden(true)
-            .onAppear { updateBreathing() }
-            .onChange(of: isRinging) { _, _ in updateBreathing() }
-            .onChange(of: reduceMotion) { _, _ in updateBreathing() }
+        let count = max(tickCount, 2)
+        let split = emberSplit
+        ZStack {
+            CombTicks(count: count, split: split, before: true).fill(Color.ember)
+            CombTicks(count: count, split: split, before: false).fill(Color.textQuaternary)
+            if isRinging {
+                CombMarker(count: count, fraction: fraction).fill(Color.ember)
+            }
+        }
+        .mask { Self.edgeTaper }
+        .frame(height: height)
+        .opacity(isRinging && breathe ? 0.6 : 1)
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.45), value: split)
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.3), value: fraction)
+        .accessibilityHidden(true)
+        .onAppear { updateBreathing() }
+        .onChange(of: isRinging) { _, _ in updateBreathing() }
+        .onChange(of: reduceMotion) { _, _ in updateBreathing() }
     }
 
-    private var kind: CombCanvas.Kind {
+    /// Fades the first and last few ticks so the comb reads as a slice of a longer sequence.
+    private static var edgeTaper: LinearGradient {
+        LinearGradient(
+            stops: [
+                Gradient.Stop(color: Color.black.opacity(0.45), location: 0),
+                Gradient.Stop(color: Color.black, location: 0.06),
+                Gradient.Stop(color: Color.black, location: 0.94),
+                Gradient.Stop(color: Color.black.opacity(0.45), location: 1)
+            ],
+            startPoint: .leading, endPoint: .trailing)
+    }
+
+    /// Ticks at or before this point are ember, the rest grey (-1: all grey, 1: all ember).
+    private var emberSplit: Double {
         switch style {
-        case .armed: return .armed
-        case .arming: return .arming
-        case .partial: return .partial
-        case .ringing: return .ringing
-        case .off: return .off
+        case .armed, .ringing: return 1
+        case .arming(let f), .partial(let f): return min(max(f, 0), 1)
+        case .off: return -1
         }
     }
 
+    /// Where the current pulse is while ringing.
     private var fraction: Double {
-        switch style {
-        case .arming(let f), .partial(let f), .ringing(let f): return min(max(f, 0), 1)
-        case .armed: return 1
-        case .off: return 0
-        }
+        if case .ringing(let f) = style { return min(max(f, 0), 1) }
+        return 0
     }
 
-    private var isRinging: Bool { kind == .ringing }
+    private var isRinging: Bool {
+        if case .ringing = style { return true }
+        return false
+    }
 
     /// A slow breathing pulse while ringing; off with Reduce Motion.
     private func updateBreathing() {
@@ -223,57 +245,68 @@ struct CombView: View {
     }
 }
 
-/// The drawing behind `CombView`. Animatable, so a change of `fraction` sweeps across the ticks.
-private struct CombCanvas: View, Animatable {
-    enum Kind: Equatable { case armed, arming, partial, ringing, off }
+/// Tick geometry shared by the comb shapes.
+private enum CombGeometry {
+    static let tick: CGFloat = 1.6
 
-    var kind: Kind
-    var fraction: Double
+    /// 44 pt every 12th tick, 34 pt every 6th, 26 pt otherwise (scaled to the frame height).
+    static func height(index i: Int, in full: CGFloat) -> CGFloat {
+        if i % 12 == 0 { return full }
+        if i % 6 == 0 { return full * 34 / 44 }
+        return full * 26 / 44
+    }
+
+    static func step(count: Int, width: CGFloat) -> CGFloat {
+        (width - tick) / CGFloat(max(count - 1, 1))
+    }
+}
+
+/// The ticks on one side of `split`. Animatable, so a change of `split` sweeps across the comb.
+private struct CombTicks: Shape {
     var count: Int
+    var split: Double
+    var before: Bool
+
+    var animatableData: Double {
+        get { split }
+        set { split = newValue }
+    }
+
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        let n = max(count, 2)
+        let step = CombGeometry.step(count: n, width: rect.width)
+        let corner = CGSize(width: CombGeometry.tick / 2, height: CombGeometry.tick / 2)
+        for i in 0..<n {
+            let t = Double(i) / Double(n - 1)
+            guard (t <= split + 0.0001) == before else { continue }
+            let h = CombGeometry.height(index: i, in: rect.height)
+            let tickRect = CGRect(x: rect.minX + CGFloat(i) * step, y: rect.maxY - h,
+                                  width: CombGeometry.tick, height: h)
+            path.addRoundedRect(in: tickRect, cornerSize: corner)
+        }
+        return path
+    }
+}
+
+/// The current pulse while ringing: a wider, full-height tick.
+private struct CombMarker: Shape {
+    var count: Int
+    var fraction: Double
 
     var animatableData: Double {
         get { fraction }
         set { fraction = newValue }
     }
 
-    var body: some View {
-        let kind = self.kind
-        let fraction = self.fraction
-        let count = self.count
-        return Canvas { ctx, size in
-            let tick: CGFloat = 1.6
-            let step = (size.width - tick) / CGFloat(count - 1)
-            let current = Int((fraction * Double(count - 1)).rounded())
-            for i in 0..<count {
-                let t = Double(i) / Double(count - 1)
-                let major = i % 12 == 0
-                let mid = i % 6 == 0
-                var h = major ? size.height : (mid ? size.height * 34 / 44 : size.height * 26 / 44)
-                var width = tick
-                var color = Color.ember
-                var opacity = 1.0
-                switch kind {
-                case .armed:
-                    break
-                case .arming, .partial:
-                    // Filled ticks are the ones iOS already holds.
-                    if t > fraction + 0.0001 { color = .textQuaternary }
-                case .ringing:
-                    if i == current {
-                        width = 2.4
-                        h = size.height
-                    }
-                case .off:
-                    color = .textQuaternary
-                }
-                // Taper at the edges so the comb reads as a slice of a longer sequence.
-                let edge = min(i, count - 1 - i)
-                if edge < 4 { opacity *= 0.45 + 0.55 * Double(edge) / 4 }
-                let x = CGFloat(i) * step - (width - tick) / 2
-                let rect = CGRect(x: x, y: size.height - h, width: width, height: h)
-                ctx.fill(Path(roundedRect: rect, cornerRadius: width / 2), with: .color(color.opacity(opacity)))
-            }
-        }
+    func path(in rect: CGRect) -> Path {
+        let n = max(count, 2)
+        let width: CGFloat = 2.4
+        let step = CombGeometry.step(count: n, width: rect.width)
+        let index = Int((min(max(fraction, 0), 1) * Double(n - 1)).rounded())
+        let x = rect.minX + CGFloat(index) * step - (width - CombGeometry.tick) / 2
+        return Path(roundedRect: CGRect(x: x, y: rect.minY, width: width, height: rect.height),
+                    cornerRadius: width / 2)
     }
 }
 
@@ -320,7 +353,7 @@ enum HeaderState: Equatable {
 
     var icon: String {
         switch self {
-        case .locked: return "lock"
+        case .locked: return "lock.fill"
         case .arming: return "lock"
         case .off: return "lock.open"
         case .attention: return "exclamationmark.triangle"
