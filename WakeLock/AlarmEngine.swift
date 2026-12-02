@@ -75,6 +75,13 @@ final class AlarmEngine: ObservableObject {
     private var pendingRearm = false
     private var started = false
     private var lastStates: [UUID: Bool] = [:]     // id → isAlerting
+    /// When I'M UP last ended something (repeat presses within a few seconds are ignored).
+    private var lastImUp: Date?
+    /// UIKit background task that keeps an arming pass alive if the app is backgrounded.
+    private var armingTask: UIBackgroundTaskIdentifier = .invalid
+    /// True when the last attempt to read AlarmKit's alarm list failed, so `systemAlarms` may be
+    /// stale. Status is then not trusted (see `warnings`).
+    @Published private(set) var systemReadFailed = false
     /// False if the ledger file exists but couldn't be read at launch (e.g. the process was
     /// started in the background after a restart, before the first unlock, when protected files
     /// and UserDefaults read as empty). Nothing is cancelled or armed until it has been re-read,
@@ -165,8 +172,12 @@ final class AlarmEngine: ObservableObject {
             guard let stream = self?.manager.authorizationUpdates else { return }
             for await state in stream {
                 guard let self else { return }
-                if state != self.authorization { self.log.log("Alarms permission → \(Self.name(state))") }
+                let changed = state != self.authorization
+                if changed { self.log.log("Alarms permission → \(Self.name(state))") }
                 self.authorization = state
+                // Re-check at once: refreshes status, warnings and the reminder notification
+                // (e.g. "Alarms permission is off") instead of waiting for the next foreground.
+                if changed { await self.reconcile(reason: "permission changed") }
             }
         }
         observe(.NSSystemTimeZoneDidChange, reason: "time zone changed")
@@ -205,6 +216,7 @@ final class AlarmEngine: ObservableObject {
     // MARK: - Editing
 
     func upsert(_ schedule: WakeSchedule) {
+        _ = ensureStateLoaded()   // never save over the real list with a not-yet-readable empty one
         var s = schedule
         if s.isOneOff {
             // Keep the existing day when only the label changed, so re-saving a one-off that
@@ -226,6 +238,7 @@ final class AlarmEngine: ObservableObject {
     }
 
     func delete(_ id: UUID) {
+        _ = ensureStateLoaded()
         guard let s = schedules.first(where: { $0.id == id }) else { return }
         schedules.removeAll { $0.id == id }
         saveSchedules()
@@ -234,6 +247,7 @@ final class AlarmEngine: ObservableObject {
     }
 
     func setEnabled(_ id: UUID, _ on: Bool) {
+        _ = ensureStateLoaded()
         guard let i = schedules.firstIndex(where: { $0.id == id }) else { return }
         schedules[i].isEnabled = on
         if on, schedules[i].isOneOff {
@@ -246,6 +260,7 @@ final class AlarmEngine: ObservableObject {
     }
 
     func updateSettings(_ new: SequenceSettings) {
+        _ = ensureStateLoaded()
         guard new != settings else { return }
         settings = new
         learnedCapacity = nil           // re-learn the system limit for the new shape
@@ -268,8 +283,20 @@ final class AlarmEngine: ObservableObject {
 
     // MARK: - Status for the UI
 
+    /// How completely `occ` is armed, verified against what AlarmKit holds. Without the Alarms
+    /// permission nothing can ring, so nothing counts as present (never "armed" while denied).
     func health(_ occ: Occurrence, now: Date = Date()) -> OccurrenceHealth {
-        Reconciler.health(of: occ, ledger: ledger, system: systemAlarms, now: now)
+        Reconciler.health(of: occ, ledger: ledger, system: trustedSystem, now: now)
+    }
+
+    /// AlarmKit's alarms as far as they can ring: empty unless the Alarms permission is granted.
+    private var trustedSystem: [SystemAlarm] { authorization == .authorized ? systemAlarms : [] }
+
+    /// How far ahead WakeLock is really armed: the unbroken run of fully armed mornings and the
+    /// first one that isn't (it needs WakeLock to run before it). Nothing counts while paused.
+    func coverage(now: Date) -> Coverage {
+        guard !paused else { return Coverage(firstGap: nextOccurrence(now: now)) }
+        return Reconciler.coverage(desired: planned, ledger: ledger, system: trustedSystem, now: now)
     }
 
     /// The next morning that will (or should) ring, ignoring mornings already ended with I'M UP.
@@ -280,17 +307,7 @@ final class AlarmEngine: ObservableObject {
     /// The one sequence I'M UP would end right now: the one ringing, else the one running,
     /// else the next one starting within the hour. Never more than one.
     func activeOccurrence(now: Date) -> ArmedOccurrence? {
-        let present = Set(systemAlarms.map(\.id))
-        let alerting = Set(systemAlarms.filter(\.isAlerting).map(\.id))
-        let live = ledger.occurrences.values.filter { $0.alarms.keys.contains(where: present.contains) }
-        if let ringing = live.filter({ $0.alarms.keys.contains(where: alerting.contains) }).min(by: { $0.start < $1.start }) {
-            return ringing
-        }
-        if let running = live.filter({ $0.start <= now && now <= $0.end.addingTimeInterval(30) }).min(by: { $0.start < $1.start }) {
-            return running
-        }
-        return live.filter { now < $0.start && now >= $0.start.addingTimeInterval(-Self.earlyDismissWindow) }
-            .min { $0.start < $1.start }
+        Reconciler.endTarget(ledger: ledger, system: systemAlarms, now: now, earlyWindow: Self.earlyDismissWindow)
     }
 
     /// I'M UP is available whenever anything is ringing, or a sequence is running or imminent.
@@ -323,6 +340,10 @@ final class AlarmEngine: ObservableObject {
             w.append(.init(id: "sound", severity: .critical, title: "Silent sound missing",
                            detail: "WakeLock won't arm, to avoid a loud fallback. Reinstall the app."))
         }
+        if hasSchedules && systemReadFailed {
+            w.append(.init(id: "unverified", severity: .caution, title: "Couldn't check iOS alarms",
+                           detail: "The status shown may be out of date. Tap Verify Alarms Now in Settings."))
+        }
         if hasSchedules, !paused, authorization == .authorized, progress == nil, let next = nextOccurrence(now: now) {
             let h = health(next, now: now)
             let when = Self.dayTime(next.start, calendar: calendar)
@@ -332,6 +353,11 @@ final class AlarmEngine: ObservableObject {
             } else if !h.isComplete {
                 w.append(.init(id: "partial", severity: .critical, title: "\(when) is only partly armed",
                                detail: "\(h.present) of \(h.expected) alarms are scheduled. Shorten the duration or lengthen the interval in Settings."))
+            } else if let gap = coverage(now: now).firstGap, gap.start.timeIntervalSince(now) < 24 * 3600 {
+                // The next morning is fine, but a later one within a day isn't armed yet.
+                w.append(.init(id: "gap", severity: .caution,
+                               title: "\(Self.dayTime(gap.start, calendar: calendar)) isn't armed yet",
+                               detail: "Open WakeLock before then so it can arm it."))
             }
         }
         if let cap = learnedCapacity, hasSchedules {
@@ -366,6 +392,7 @@ final class AlarmEngine: ObservableObject {
             return
         }
         authorization = manager.authorizationState
+        expireLearnedCapacity(now: now)
         disableFinishedOneOffs(now: now)
         ledger.pruneDismissed(now: now)
         planned = Planner.occurrences(for: schedules, settings: settings, now: now, calendar: calendar,
@@ -387,6 +414,9 @@ final class AlarmEngine: ObservableObject {
             return
         }
 
+        // Read AlarmKit first: if it can't be read, nothing is cancelled (a sound change stays
+        // pending), so a failed read can never leave future mornings cleared and not re-armed.
+        guard let system = readSystem() else { return }
         if pendingRearm {
             pendingRearm = false
             let cutoff = now.addingTimeInterval(Reconciler.defaultLead)
@@ -399,7 +429,6 @@ final class AlarmEngine: ObservableObject {
             saveLedger()
             log.log("Re-arm: cleared \(n) future mornings to apply the new sound")
         }
-        guard let system = readSystem() else { return }
 
         let desired = paused ? [] : planned
         let budget = min(settings.horizonBudget, learnedCapacity ?? .max)
@@ -448,12 +477,19 @@ final class AlarmEngine: ObservableObject {
         let total = requests.reduce(0) { $0 + $1.missing.count }
         guard total > 0 else { return 0 }
         progress = ArmProgress(done: 0, total: total)
-        let bgTask = UIApplication.shared.beginBackgroundTask(withName: "WakeLock arming") { [weak self] in
-            self?.log.log("Arming: background time expired; continuing on next launch/foreground")
+        endArmingTask()
+        // UIKit requires the expiration handler to end the task, otherwise iOS terminates the
+        // app. Ending it just lets iOS suspend us; the ledger is saved every 20 alarms and the
+        // next launch/foreground finishes the job.
+        armingTask = UIApplication.shared.beginBackgroundTask(withName: "WakeLock arming") { [weak self] in
+            MainActor.assumeIsolated {
+                self?.log.log("Arming: background time expired; continuing on next launch/foreground")
+                self?.endArmingTask()
+            }
         }
         defer {
             progress = nil
-            if bgTask != .invalid { UIApplication.shared.endBackgroundTask(bgTask) }
+            endArmingTask()
         }
 
         var scheduled = 0
@@ -464,6 +500,14 @@ final class AlarmEngine: ObservableObject {
             let indexByDate = Dictionary(occ.fireDates.enumerated().map { (Reconciler.secondKey($1), $0 + 1) },
                                          uniquingKeysWith: { a, _ in a })
             for date in req.missing {
+                // Silent only: re-checked before every alarm, so a sound change mid-pass can
+                // never hand AlarmKit a file that isn't in the bundle (it would fall back to loud).
+                guard soundAvailable else {
+                    ledger.occurrences[occ.key] = armed
+                    saveLedger()
+                    log.log("Arming stopped: sound \(sound.rawValue) not in bundle (no audible fallback)")
+                    break outer
+                }
                 let index = indexByDate[Reconciler.secondKey(date)] ?? 0
                 let id = UUID()
                 do {
@@ -557,28 +601,38 @@ final class AlarmEngine: ObservableObject {
         // pick the target from the fresh read when there is one.
         let system = readSystem() ?? systemAlarms
         systemAlarms = system
-        let target = activeOccurrence(now: now)
+        let anyRinging = system.contains { $0.isAlerting }
+        // A second tap right after one that ended something (nothing ringing any more) is the
+        // same press: it must not go on to end a separate backup alarm due within the hour.
+        if Reconciler.isRepeatPress(lastEnded: lastImUp, now: now, anyRinging: anyRinging) {
+            log.log("I'M UP pressed again within \(Int(Reconciler.repeatPressWindow)) s; ignored (already ended)")
+            return true
+        }
         let span = TimeInterval(settings.durationMinutes * 60)
-        // The window this press ends: the target sequence, or (if only untracked alarms are
-        // ringing) the ringing alarms plus the next `duration` of untracked ones.
-        let windowStart = target?.start ?? (system.filter(\.isAlerting).compactMap(\.fireDate).min() ?? now)
-        let windowEnd = target?.end ?? now.addingTimeInterval(span)
+        // Pure decision (Shared/Core, unit-tested): the target sequence, or (if only untracked
+        // alarms are ringing) the ringing alarms plus the next `duration` of untracked ones.
+        let end = Reconciler.endPlan(ledger: ledger, system: system, now: now,
+                                     earlyWindow: Self.earlyDismissWindow, span: span)
+        let target = end.target
+        if end.isNoOp {
+            // Nothing ringing and nothing due within the hour: record nothing, so a stray press
+            // can never suppress a later morning.
+            log.log("I'M UP pressed with nothing ringing or due; nothing to end")
+            return true
+        }
         log.log("I'M UP pressed. Ending \(target.map { $0.isTest ? "quick test" : Self.dayTime($0.start, calendar: calendar) } ?? "untracked ringing alarms"); "
-                + "ringing now: \(system.filter(\.isAlerting).count)")
+                + "ringing now: \(end.stop.count)")
 
-        let known = ledger.allIDs
-        let orphanIDs = system.filter {
-            !known.contains($0.id) && ($0.isAlerting || ($0.fireDate.map { $0 >= windowStart && $0 <= windowEnd.addingTimeInterval(60) } ?? false))
-        }.map(\.id)
-        let targets = Set(target?.alarms.keys.map { $0 } ?? []).union(orphanIDs)
-
-        for a in system where a.isAlerting { try? manager.stop(id: a.id) }
+        let targets = end.cancel
+        for id in end.stop { try? manager.stop(id: id) }
         for id in targets { cancelQuietly(id) }
-        if let target {
-            ledger.dismiss(key: target.key, start: target.start, end: target.end)
-            ledger.occurrences[target.key] = nil
-        } else {
-            ledger.dismissedWindows.append(DismissedWindow(start: windowStart, end: windowEnd))
+        if let target { ledger.occurrences[target.key] = nil }
+        if let w = end.dismissWindow {
+            if let key = end.dismissKey {
+                ledger.dismiss(key: key, start: w.start, end: w.end)
+            } else {
+                ledger.dismissedWindows.append(w)
+            }
         }
         saveLedger()
 
@@ -592,6 +646,7 @@ final class AlarmEngine: ObservableObject {
         }
         refreshSystem(reason: "I'M UP")
         if left.isEmpty {
+            lastImUp = now   // set before the reconcile below suspends, so a quick second tap is a repeat
             log.log("I'M UP verified: \(targets.count) alarms removed, none left from this sequence")
             banner = target?.isTest == true ? "Quick test ended." : "Good morning. This morning's alarm is off."
         } else {
@@ -607,12 +662,16 @@ final class AlarmEngine: ObservableObject {
         log.log("EMERGENCY DISARM")
         paused = true
         defaults.set(true, forKey: Key.paused)
-        var cleared = 0
+        var cleared = Set<UUID>()
         for _ in 0..<2 {
-            for a in readSystem() ?? [] {
-                if a.isAlerting { try? manager.stop(id: a.id) }
-                cancelQuietly(a.id)
-                cleared += 1
+            // If AlarmKit can't be read, still cancel everything WakeLock knows about (ledger +
+            // last known list) rather than nothing.
+            let read = readSystem()
+            for a in read ?? systemAlarms where a.isAlerting { try? manager.stop(id: a.id) }
+            let ids = Set((read ?? systemAlarms).map(\.id)).union(read == nil ? ledger.allIDs : [])
+            for id in ids {
+                cancelQuietly(id)
+                cleared.insert(id)
             }
         }
         let dismissed = ledger.dismissed
@@ -624,7 +683,7 @@ final class AlarmEngine: ObservableObject {
         refreshSystem(reason: "emergency")
         let left = systemAlarms.count
         UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [Self.reminderID])
-        log.log("Emergency disarm finished: cleared \(cleared), remaining \(left)")
+        log.log("Emergency disarm finished: cleared \(cleared.count), remaining \(left)")
         banner = left == 0 ? "All WakeLock alarms removed. Arming is paused."
             : "\(left) alarms remain. Settings → WakeLock → turn Alarms off, or delete the app."
     }
@@ -657,20 +716,39 @@ final class AlarmEngine: ObservableObject {
         let start = Date().addingTimeInterval(15)
         let occ = Occurrence(start: start, end: start.addingTimeInterval(55), intervalSeconds: 5, scheduleIDs: [])
         var armed = ArmedOccurrence(key: "test-" + occ.key, start: occ.start, end: occ.end, isTest: true)
+        var ended = false
+        let wasPaused = paused   // a Quick test still works while arming is paused
         for (i, date) in occ.fireDates.enumerated() {
             let id = UUID()
             do {
                 _ = try await manager.schedule(id: id, configuration: configuration(id: id, index: i + 1, count: occ.count, fire: date))
+                // I'M UP (which removes the test from the ledger) or Emergency disarm may have
+                // run while we were awaiting: never resurrect a test that was just ended.
+                if (paused && !wasPaused) || (!armed.alarms.isEmpty && ledger.occurrences[armed.key] == nil) {
+                    cancelQuietly(id)
+                    armed.alarms.keys.forEach(cancelQuietly)
+                    ledger.occurrences[armed.key] = nil
+                    saveLedger()
+                    ended = true
+                    log.log("Quick test arming aborted: ended or disarmed meanwhile")
+                    break
+                }
                 armed.alarms[id] = date
                 ledger.occurrences[armed.key] = armed
                 saveLedger()
             } catch { log.log("Quick test schedule failed: \(error)"); break }
         }
-        ledger.occurrences[armed.key] = armed
-        saveLedger()
+        if !ended {
+            ledger.occurrences[armed.key] = armed
+            saveLedger()
+        }
         refreshSystem(reason: "quick test")
-        log.log("Quick test armed: \(armed.alarms.count)/\(occ.count), first at \(Self.clock(start))")
-        banner = "Quick test: \(armed.alarms.count) alarms from \(Self.clock(start)), 5 s apart. Press I'M UP to end."
+        if ended {
+            banner = "Quick test ended."
+        } else {
+            log.log("Quick test armed: \(armed.alarms.count)/\(occ.count), first at \(Self.clock(start))")
+            banner = "Quick test: \(armed.alarms.count) alarms from \(Self.clock(start)), 5 s apart. Press I'M UP to end."
+        }
         reconciling = false
         if reconcileAgain {
             reconcileAgain = false
@@ -682,13 +760,16 @@ final class AlarmEngine: ObservableObject {
 
     private func readSystem() -> [SystemAlarm]? {
         do {
-            return try manager.alarms.map { a in
+            let alarms: [SystemAlarm] = try manager.alarms.map { a in
                 var fire: Date?
                 if case .fixed(let d)? = a.schedule { fire = d }
                 return SystemAlarm(id: a.id, fireDate: fire, isAlerting: a.state == .alerting)
             }
+            if systemReadFailed { systemReadFailed = false }
+            return alarms
         } catch {
             log.log("Reading AlarmKit alarms failed: \(error)")
+            systemReadFailed = true
             return nil
         }
     }
@@ -716,12 +797,19 @@ final class AlarmEngine: ObservableObject {
         for a in alarms where a.isAlerting && lastStates[a.id] != true {
             log.log("[\(reason)] RINGING \(label(a.id))")
         }
+        // Tracked alarms that vanish before firing are logged individually up to a few, then as
+        // one summary line: a mass removal (720 alarms) would otherwise cost 720 file writes.
+        var removedEarly = 0
         for (id, wasAlerting) in lastStates where next[id] == nil {
             if wasAlerting {
                 log.log("[\(reason)] stopped \(label(id))")
             } else if let fire = ledgerDate(id), fire > now.addingTimeInterval(5) {
-                log.log("[\(reason)] removed before firing \(label(id))")
+                removedEarly += 1
+                if removedEarly <= 5 { log.log("[\(reason)] removed before firing \(label(id))") }
             }
+        }
+        if removedEarly > 5 {
+            log.log("[\(reason)] … \(removedEarly) tracked alarms in total removed before firing")
         }
         lastStates = next
     }
@@ -743,6 +831,24 @@ final class AlarmEngine: ObservableObject {
     private func cancelQuietly(_ id: UUID) {
         do { try manager.cancel(id: id) } catch {
             // Expected for alarms that already fired or were stopped.
+        }
+    }
+
+    private func endArmingTask() {
+        guard armingTask != .invalid else { return }
+        UIApplication.shared.endBackgroundTask(armingTask)
+        armingTask = .invalid
+    }
+
+    /// A learned iOS limit expires after a day even in a long-lived process, so one bad reading
+    /// can't shrink the horizon for ever (init only checks it at launch).
+    private func expireLearnedCapacity(now: Date) {
+        guard learnedCapacity != nil else { return }
+        let when = defaults.object(forKey: Key.capacityDate) as? Date
+        if when.map({ now.timeIntervalSince($0) >= 86_400 }) ?? true {
+            learnedCapacity = nil
+            defaults.removeObject(forKey: Key.capacity)
+            log.log("Learned iOS alarm limit expired; re-probing")
         }
     }
 

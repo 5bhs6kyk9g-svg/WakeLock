@@ -14,6 +14,17 @@ public struct ArmedOccurrence: Codable, Hashable, Sendable {
     public init(key: String, start: Date, end: Date, alarms: [UUID: Date] = [:], isTest: Bool = false) {
         self.key = key; self.start = start; self.end = end; self.alarms = alarms; self.isTest = isTest
     }
+
+    /// Tolerant decoding: a record missing `alarms` or `isTest` still loads, so one odd entry can
+    /// never make the whole ledger unreadable (which would turn every alarm into an orphan).
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        key = try c.decode(String.self, forKey: .key)
+        start = try c.decode(Date.self, forKey: .start)
+        end = try c.decode(Date.self, forKey: .end)
+        alarms = try c.decodeIfPresent([UUID: Date].self, forKey: .alarms) ?? [:]
+        isTest = try c.decodeIfPresent(Bool.self, forKey: .isTest) ?? false
+    }
 }
 
 /// A time window ended with I'M UP. Any sequence overlapping it is never (re-)armed, even if
@@ -218,4 +229,124 @@ public enum Reconciler {
 
     /// Fire dates compared at whole-second precision (robust to JSON round trips).
     public static func secondKey(_ date: Date) -> Int { Int(date.timeIntervalSince1970.rounded()) }
+
+    // MARK: - Ending a morning (I'M UP)
+
+    /// I'M UP repeated within this many seconds of a press that ended something, while nothing
+    /// is ringing, is treated as the same press (a double tap must not end a separate backup).
+    public static let repeatPressWindow: TimeInterval = 10
+
+    /// The one tracked sequence I'M UP would end right now: the one ringing, else the one
+    /// running, else the next one starting within `earlyWindow`. Never more than one.
+    public static func endTarget(ledger: Ledger, system: [SystemAlarm], now: Date,
+                                 earlyWindow: TimeInterval) -> ArmedOccurrence? {
+        let present = Set(system.map(\.id))
+        let alerting = Set(system.filter(\.isAlerting).map(\.id))
+        let live = ledger.occurrences.values.filter { $0.alarms.keys.contains(where: present.contains) }
+        if let ringing = live.filter({ $0.alarms.keys.contains(where: alerting.contains) }).min(by: { $0.start < $1.start }) {
+            return ringing
+        }
+        if let running = live.filter({ $0.start <= now && now <= $0.end.addingTimeInterval(30) }).min(by: { $0.start < $1.start }) {
+            return running
+        }
+        return live.filter { now < $0.start && now >= $0.start.addingTimeInterval(-earlyWindow) }
+            .min { $0.start < $1.start }
+    }
+
+    /// True if this I'M UP press should be ignored as a repeat of the previous one.
+    /// A press is never ignored while anything is ringing.
+    public static func isRepeatPress(lastEnded: Date?, now: Date, anyRinging: Bool,
+                                     window: TimeInterval = repeatPressWindow) -> Bool {
+        guard !anyRinging, let last = lastEnded else { return false }
+        return now >= last && now.timeIntervalSince(last) < window
+    }
+
+    /// What one I'M UP press does. Pure: the engine applies it.
+    public static func endPlan(ledger: Ledger, system: [SystemAlarm], now: Date,
+                               earlyWindow: TimeInterval, span: TimeInterval) -> EndPlan {
+        var plan = EndPlan()
+        let alerting = system.filter(\.isAlerting)
+        let target = endTarget(ledger: ledger, system: system, now: now, earlyWindow: earlyWindow)
+        plan.target = target
+        // Nothing tracked to end and nothing ringing: a no-op. In particular it records no
+        // dismissal window, so a stray press can never suppress a later morning.
+        if target == nil && alerting.isEmpty { return plan }
+
+        // The window this press ends: the target sequence, or (if only untracked alarms are
+        // ringing) the ringing alarms plus the next `span` of untracked ones.
+        let windowStart = target?.start ?? (alerting.compactMap(\.fireDate).min() ?? now)
+        let windowEnd = target?.end ?? now.addingTimeInterval(span)
+        let known = ledger.allIDs
+        let orphans = system.filter {
+            !known.contains($0.id)
+                && ($0.isAlerting || ($0.fireDate.map { $0 >= windowStart && $0 <= windowEnd.addingTimeInterval(60) } ?? false))
+        }.map(\.id)
+        plan.stop = Set(alerting.map(\.id))
+        plan.cancel = Set(target.map { Array($0.alarms.keys) } ?? []).union(orphans)
+        if let target {
+            // A Quick Test is just removed: recording its window would suppress any real
+            // morning that overlaps it.
+            if !target.isTest {
+                plan.dismissKey = target.key
+                plan.dismissWindow = DismissedWindow(start: target.start, end: target.end)
+            }
+        } else {
+            plan.dismissWindow = DismissedWindow(start: windowStart, end: windowEnd)
+        }
+        return plan
+    }
+
+    // MARK: - Coverage (how far ahead WakeLock is really armed)
+
+    /// The unbroken run of fully armed upcoming mornings, and the first one that is not.
+    /// Mornings already ended with I'M UP are skipped. Pass `system: []` when AlarmKit
+    /// permission is not granted: nothing can ring then.
+    public static func coverage(desired: [Occurrence], ledger: Ledger, system: [SystemAlarm], now: Date) -> Coverage {
+        var c = Coverage()
+        for occ in desired where occ.start > now && !ledger.isDismissed(occ) {
+            if health(of: occ, ledger: ledger, system: system, now: now).isComplete {
+                c.armedThrough = occ.start
+                c.armedCount += 1
+            } else {
+                c.firstGap = occ
+                break
+            }
+        }
+        return c
+    }
+}
+
+/// What one I'M UP press does.
+public struct EndPlan: Equatable, Sendable {
+    /// The tracked sequence being ended, if any.
+    public var target: ArmedOccurrence?
+    /// Alarms ringing now: stopped.
+    public var stop: Set<UUID> = []
+    /// Alarms to cancel: the target's, plus untracked ones in its window.
+    public var cancel: Set<UUID> = []
+    /// Ledger key recorded as dismissed (nil for a Quick Test or untracked alarms).
+    public var dismissKey: String?
+    /// Time window recorded as dismissed (never re-armed). Nil for a Quick Test or a no-op.
+    public var dismissWindow: DismissedWindow?
+
+    public init() {}
+
+    /// Nothing ringing and nothing tracked to end.
+    public var isNoOp: Bool { target == nil && stop.isEmpty && cancel.isEmpty && dismissWindow == nil }
+}
+
+/// How far ahead WakeLock is really armed (verified against AlarmKit).
+public struct Coverage: Equatable, Sendable {
+    /// Start of the last morning in the unbroken run of fully armed upcoming mornings.
+    /// Nil if the next morning is not fully armed.
+    public var armedThrough: Date?
+    /// How many upcoming mornings in a row are fully armed.
+    public var armedCount: Int = 0
+    /// The first upcoming morning that is not fully armed. It will not ring (or not fully)
+    /// unless WakeLock runs before it: app open, I'M UP or a background refresh.
+    public var firstGap: Occurrence?
+
+    public init(armedThrough: Date? = nil, armedCount: Int = 0, firstGap: Occurrence? = nil) {
+        self.armedThrough = armedThrough; self.armedCount = armedCount; self.firstGap = firstGap
+    }
 }

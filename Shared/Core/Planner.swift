@@ -40,7 +40,8 @@ public struct Occurrence: Hashable, Codable, Sendable, Identifiable {
 
 public enum Planner {
     /// Upcoming occurrences, in order, for the next `days` days (today included).
-    /// Occurrences still in progress at `now` are included; finished ones are not.
+    /// Occurrences still in progress at `now` are included (even one that started yesterday
+    /// and crosses midnight); finished ones are not.
     /// Overlapping or identical sequences from different schedules are merged into one,
     /// so two alarms at the same time can never produce duplicate AlarmKit alarms.
     public static func occurrences(for schedules: [WakeSchedule],
@@ -53,7 +54,9 @@ public enum Planner {
         let today = calendar.startOfDay(for: now)
 
         var windows: [(start: Date, end: Date, ids: [UUID])] = []
-        for offset in 0..<max(days, 1) {
+        // Offset -1 (yesterday) is included so a sequence that started before midnight and is
+        // still running stays planned (and can be topped up). Finished ones are dropped by `end >= now`.
+        for offset in -1..<max(days, 1) {
             guard let day = calendar.date(byAdding: .day, value: offset, to: today) else { continue }
             let weekday = Weekday(rawValue: calendar.component(.weekday, from: day))
             let stamp = DayStamp(day, calendar: calendar)

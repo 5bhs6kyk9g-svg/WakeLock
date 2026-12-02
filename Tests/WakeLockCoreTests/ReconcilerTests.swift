@@ -291,4 +291,308 @@ final class ReconcilerTests: XCTestCase {
         XCTAssertEqual(p.chosen.count, 2)
         XCTAssertEqual(p.toSchedule.reduce(0) { $0 + $1.missing.count }, 360)
     }
+
+    // MARK: RC reliability audit helpers
+
+    /// Adds every fire date of `o` (past ones too) to the ledger and AlarmKit state.
+    /// `ringing` marks the alarm at that index as alerting.
+    func arm(_ o: Occurrence, ledger: inout Ledger, system: inout [SystemAlarm],
+             isTest: Bool = false, ringing: Int? = nil) {
+        var armed = ArmedOccurrence(key: o.key, start: o.start, end: o.end, isTest: isTest)
+        for (i, d) in o.fireDates.enumerated() {
+            let id = UUID()
+            armed.alarms[id] = d
+            system.append(SystemAlarm(id: id, fireDate: d, isAlerting: i == ringing))
+        }
+        ledger.occurrences[o.key] = armed
+    }
+
+    // MARK: RC reliability audit: I'M UP target and end plan
+
+    func testEndTargetPrefersRingingOverEarlierRunning() {
+        var ledger = Ledger(), system: [SystemAlarm] = []
+        let running = occ(-100, count: 40)  // started first, not ringing at this instant
+        let ringing = occ(-20, count: 40)   // started later, ringing now
+        arm(running, ledger: &ledger, system: &system)
+        arm(ringing, ledger: &ledger, system: &system, ringing: 4)
+        let t = Reconciler.endTarget(ledger: ledger, system: system, now: now, earlyWindow: 3600)
+        XCTAssertEqual(t?.key, ringing.key)
+    }
+
+    func testEndTargetEarlyWindowBoundary() {
+        var ledger = Ledger(), system: [SystemAlarm] = []
+        let o = occ(3540) // starts in 59 min
+        arm(o, ledger: &ledger, system: &system)
+        XCTAssertEqual(Reconciler.endTarget(ledger: ledger, system: system, now: now, earlyWindow: 3600)?.key, o.key)
+        let tooEarly = now.addingTimeInterval(-120) // 61 min before
+        XCTAssertNil(Reconciler.endTarget(ledger: ledger, system: system, now: tooEarly, earlyWindow: 3600))
+    }
+
+    func testEndTargetIgnoresTrackedOccurrenceWithNoAlarmsLeftInAlarmKit() {
+        var ledger = Ledger(), system: [SystemAlarm] = []
+        let o = occ(600)
+        arm(o, ledger: &ledger, system: &system)
+        XCTAssertNil(Reconciler.endTarget(ledger: ledger, system: [], now: now, earlyWindow: 3600),
+                     "nothing in AlarmKit: there is nothing for I'M UP to end")
+    }
+
+    func testEndPlanEndsTheMorningAndRecordsItsWindow() {
+        var ledger = Ledger(), system: [SystemAlarm] = []
+        let today = occ(-12, count: 20), tomorrow = occ(90_000)
+        arm(today, ledger: &ledger, system: &system, ringing: 2)
+        arm(tomorrow, ledger: &ledger, system: &system)
+        let e = Reconciler.endPlan(ledger: ledger, system: system, now: now, earlyWindow: 3600, span: 1800)
+        XCTAssertEqual(e.target?.key, today.key)
+        XCTAssertEqual(e.cancel, Set(ledger.occurrences[today.key]!.alarms.keys))
+        XCTAssertEqual(e.stop.count, 1)
+        XCTAssertEqual(e.dismissKey, today.key)
+        XCTAssertEqual(e.dismissWindow, DismissedWindow(start: today.start, end: today.end))
+        XCTAssertTrue(e.cancel.isDisjoint(with: Set(ledger.occurrences[tomorrow.key]!.alarms.keys)), "tomorrow untouched")
+    }
+
+    func testEndPlanForQuickTestRecordsNoDismissal() {
+        var ledger = Ledger(), system: [SystemAlarm] = []
+        let test = occ(15, count: 12)
+        arm(test, ledger: &ledger, system: &system, isTest: true)
+        let e = Reconciler.endPlan(ledger: ledger, system: system, now: now, earlyWindow: 3600, span: 1800)
+        XCTAssertEqual(e.target?.key, test.key)
+        XCTAssertEqual(e.cancel.count, 12)
+        XCTAssertNil(e.dismissWindow, "a Quick test must not suppress a real morning that overlaps it")
+        XCTAssertNil(e.dismissKey)
+        // A real morning overlapping the test window is still armed afterwards.
+        var after = ledger
+        after.occurrences[test.key] = nil
+        let real = occ(30, count: 10)
+        XCTAssertFalse(Reconciler.plan(desired: [real], ledger: after, system: [], now: now, budget: 100).toSchedule.isEmpty)
+    }
+
+    func testEndPlanWithNothingToEndIsANoOp() {
+        // E.g. the second of two rapid taps: the first already removed this morning.
+        let later = occ(7200) // 2 h away: outside the early window
+        var ledger = Ledger(), system: [SystemAlarm] = []
+        arm(later, ledger: &ledger, system: &system)
+        let e = Reconciler.endPlan(ledger: ledger, system: system, now: now, earlyWindow: 3600, span: 1800)
+        XCTAssertTrue(e.isNoOp)
+        XCTAssertNil(e.dismissWindow, "a stray press must not record a window that hides a later morning")
+        XCTAssertTrue(e.cancel.isEmpty)
+    }
+
+    func testEndPlanForUntrackedRingingCoversItsWindowOnly() {
+        let ringing = SystemAlarm(id: UUID(), fireDate: now.addingTimeInterval(-2), isAlerting: true)
+        let soon = SystemAlarm(id: UUID(), fireDate: now.addingTimeInterval(60), isAlerting: false)
+        let farLater = SystemAlarm(id: UUID(), fireDate: now.addingTimeInterval(3600), isAlerting: false)
+        let e = Reconciler.endPlan(ledger: Ledger(), system: [ringing, soon, farLater], now: now, earlyWindow: 3600, span: 1800)
+        XCTAssertNil(e.target)
+        XCTAssertEqual(e.stop, [ringing.id])
+        XCTAssertEqual(e.cancel, [ringing.id, soon.id])
+        XCTAssertNil(e.dismissKey)
+        XCTAssertEqual(e.dismissWindow, DismissedWindow(start: ringing.fireDate!, end: now.addingTimeInterval(1800)))
+    }
+
+    func testRapidSecondTapIsIgnoredSoASeparateBackupSurvives() {
+        // 06:30 is ended; a separate backup starts 40 min later (inside the 1 h early window).
+        var ledger = Ledger(), system: [SystemAlarm] = []
+        let morning = occ(-60, count: 20)
+        let backup = occ(2400, count: 20)
+        arm(morning, ledger: &ledger, system: &system)
+        arm(backup, ledger: &ledger, system: &system)
+        // First press: ends the running morning, as the engine applies it.
+        let first = Reconciler.endPlan(ledger: ledger, system: system, now: now, earlyWindow: 3600, span: 1800)
+        XCTAssertEqual(first.target?.key, morning.key)
+        ledger.occurrences[morning.key] = nil
+        ledger.dismiss(key: morning.key, start: morning.start, end: morning.end)
+        system.removeAll { first.cancel.contains($0.id) }
+        // Without the repeat guard, a second press would pick the backup.
+        let tap2 = now.addingTimeInterval(1)
+        XCTAssertEqual(Reconciler.endTarget(ledger: ledger, system: system, now: tap2, earlyWindow: 3600)?.key, backup.key)
+        XCTAssertTrue(Reconciler.isRepeatPress(lastEnded: now, now: tap2, anyRinging: false))
+    }
+
+    func testRepeatPressGuardNeverBlocksARingingAlarm() {
+        XCTAssertFalse(Reconciler.isRepeatPress(lastEnded: now, now: now.addingTimeInterval(2), anyRinging: true))
+        XCTAssertFalse(Reconciler.isRepeatPress(lastEnded: now, now: now.addingTimeInterval(11), anyRinging: false))
+        XCTAssertFalse(Reconciler.isRepeatPress(lastEnded: nil, now: now, anyRinging: false))
+        XCTAssertFalse(Reconciler.isRepeatPress(lastEnded: now, now: now.addingTimeInterval(-5), anyRinging: false),
+                       "clock moved back: not a repeat")
+    }
+
+    func testArmingPassRacingImUpCannotResurrectTheMorning() {
+        // A plan computed before I'M UP still lists the morning; once its window is dismissed,
+        // the next plan (and the engine's in-flight abort check) treat it as ended.
+        let o = occ(-12, count: 20)
+        let before = Reconciler.plan(desired: [o], ledger: Ledger(), system: [], now: now, budget: 100)
+        XCTAssertFalse(before.toSchedule.isEmpty)
+        var ledger = Ledger()
+        ledger.dismiss(key: o.key, start: o.start, end: o.end)
+        XCTAssertTrue(ledger.isDismissed(o), "the engine checks this after every awaited schedule call")
+        let after = Reconciler.plan(desired: [o], ledger: ledger, system: [], now: now, budget: 100)
+        XCTAssertTrue(after.toSchedule.isEmpty)
+        XCTAssertTrue(after.chosen.isEmpty)
+    }
+
+    // MARK: RC reliability audit: coverage and permission
+
+    func testCoverageReportsArmedThroughAndFirstGap() {
+        let d1 = occ(3600), d2 = occ(90_000), d3 = occ(176_400)
+        var ledger = Ledger(), system: [SystemAlarm] = []
+        arm(d1, ledger: &ledger, system: &system)
+        arm(d2, ledger: &ledger, system: &system)
+        let c = Reconciler.coverage(desired: [d1, d2, d3], ledger: ledger, system: system, now: now)
+        XCTAssertEqual(c.armedCount, 2)
+        XCTAssertEqual(c.armedThrough, d2.start)
+        XCTAssertEqual(c.firstGap?.key, d3.key)
+    }
+
+    func testCoverageStopsAtAPartialMorning() {
+        let d1 = occ(3600, count: 10), d2 = occ(90_000)
+        var ledger = Ledger(), system: [SystemAlarm] = []
+        arm(d1, ledger: &ledger, system: &system)
+        arm(d2, ledger: &ledger, system: &system)
+        let missingOne = ledger.occurrences[d1.key]!.alarms.keys.first!
+        system.removeAll { $0.id == missingOne }
+        let c = Reconciler.coverage(desired: [d1, d2], ledger: ledger, system: system, now: now)
+        XCTAssertEqual(c.armedCount, 0)
+        XCTAssertNil(c.armedThrough)
+        XCTAssertEqual(c.firstGap?.key, d1.key, "a partial next morning is the gap, even if a later one is complete")
+    }
+
+    func testCoverageSkipsDismissedMornings() {
+        let d1 = occ(1800), d2 = occ(90_000)
+        var ledger = Ledger(), system: [SystemAlarm] = []
+        arm(d2, ledger: &ledger, system: &system)
+        ledger.dismiss(key: d1.key, start: d1.start, end: d1.end)
+        let c = Reconciler.coverage(desired: [d1, d2], ledger: ledger, system: system, now: now)
+        XCTAssertEqual(c.armedCount, 1)
+        XCTAssertNil(c.firstGap)
+    }
+
+    func testPermissionRevokedMeansNothingCountsAsArmed() {
+        // The engine passes `system: []` to health/coverage unless Alarms permission is granted.
+        let d1 = occ(3600)
+        var ledger = Ledger(), system: [SystemAlarm] = []
+        arm(d1, ledger: &ledger, system: &system)
+        XCTAssertTrue(Reconciler.health(of: d1, ledger: ledger, system: system, now: now).isComplete)
+        let revoked = Reconciler.health(of: d1, ledger: ledger, system: [], now: now)
+        XCTAssertFalse(revoked.isComplete)
+        XCTAssertTrue(revoked.isMissing)
+        XCTAssertEqual(Reconciler.coverage(desired: [d1], ledger: ledger, system: [], now: now).firstGap?.key, d1.key)
+    }
+
+    func testHealthCountsOnlyAlarmsStillToFire() {
+        let o = occ(-12, count: 10) // -12, -7, -2, +3 … +33
+        var ledger = Ledger(), system: [SystemAlarm] = []
+        arm(o, ledger: &ledger, system: &system)
+        let h = Reconciler.health(of: o, ledger: ledger, system: system, now: now)
+        XCTAssertEqual(h.expected, 7)
+        XCTAssertEqual(h.present, 7)
+        XCTAssertTrue(h.isComplete)
+        let finished = Reconciler.health(of: o, ledger: ledger, system: system, now: now.addingTimeInterval(60))
+        XCTAssertFalse(finished.isComplete, "a finished morning is never reported as armed")
+        XCTAssertFalse(finished.isMissing)
+    }
+
+    // MARK: RC reliability audit: duplicates, fired alarms, partial failure, budget
+
+    func testFiredAlarmsAreForgottenNotRecreated() {
+        let o = occ(-12, count: 10)
+        var ledger = Ledger(), system: [SystemAlarm] = []
+        arm(o, ledger: &ledger, system: &system)
+        system.removeAll { ($0.fireDate ?? now) <= now } // -12, -7, -2 fired and were stopped
+        let p = Reconciler.plan(desired: [o], ledger: ledger, system: system, now: now, budget: 100)
+        XCTAssertEqual(p.forget.count, 3)
+        XCTAssertTrue(p.toSchedule.isEmpty, "alarms that already rang never come back")
+        XCTAssertTrue(p.cancel.isEmpty)
+    }
+
+    func testDuplicateEntriesInAlarmKitListDoNotCauseRescheduling() {
+        let o = occ(3600)
+        var ledger = Ledger(), system: [SystemAlarm] = []
+        arm(o, ledger: &ledger, system: &system)
+        let p = Reconciler.plan(desired: [o], ledger: ledger, system: system + [system[0]], now: now, budget: 100)
+        XCTAssertTrue(p.isNoOp)
+    }
+
+    func testNextMorningOverALearnedLimitIsStillToppedUp() {
+        // iOS refused at 4 alarms (learned capacity 4). The next morning is partial (4/10) and
+        // is still chosen and topped up; the later one waits.
+        let d1 = occ(3600, count: 10), d2 = occ(90_000, count: 10)
+        var armed = ArmedOccurrence(key: d1.key, start: d1.start, end: d1.end)
+        var system: [SystemAlarm] = []
+        for d in d1.fireDates.prefix(4) { let id = UUID(); armed.alarms[id] = d; system.append(SystemAlarm(id: id, fireDate: d, isAlerting: false)) }
+        var ledger = Ledger(); ledger.occurrences[d1.key] = armed
+        let p = Reconciler.plan(desired: [d1, d2], ledger: ledger, system: system, now: now, budget: 4)
+        XCTAssertEqual(p.chosen.map(\.key), [d1.key])
+        XCTAssertEqual(p.beyondBudget.map(\.key), [d2.key])
+        XCTAssertEqual(p.toSchedule.first?.missing.count, 6)
+        XCTAssertTrue(p.cancel.isEmpty, "the partial next morning is never rolled back")
+    }
+
+    func testMergedBackToBackMorningUsesTheWholeBudget() {
+        let d1 = occ(3600, count: 720), d2 = occ(90_000, count: 720)
+        let p = Reconciler.plan(desired: [d1, d2], ledger: Ledger(), system: [], now: now, budget: 720)
+        XCTAssertEqual(p.chosen.map(\.key), [d1.key])
+        XCTAssertEqual(p.beyondBudget.map(\.key), [d2.key])
+    }
+
+    func testRunningMorningDoesNotCountAgainstTheBudget() {
+        let running = occ(-60, count: 360), d1 = occ(90_000, count: 360), d2 = occ(176_400, count: 360)
+        let p = Reconciler.plan(desired: [running, d1, d2], ledger: Ledger(), system: [], now: now, budget: 720)
+        XCTAssertEqual(p.chosen.map(\.key), [running.key, d1.key, d2.key])
+    }
+
+    func testPausedPlanCancelsFutureButKeepsTheRunningMorning() {
+        // Emergency disarm / pause = desired []. A running morning not ended with I'M UP is left
+        // to finish (the engine's disarm cancels it explicitly); future mornings are cancelled.
+        let running = occ(-12, count: 20), tomorrow = occ(90_000)
+        var ledger = Ledger(), system: [SystemAlarm] = []
+        arm(running, ledger: &ledger, system: &system)
+        arm(tomorrow, ledger: &ledger, system: &system)
+        let p = Reconciler.plan(desired: [], ledger: ledger, system: system, now: now, budget: 100)
+        XCTAssertEqual(p.dropKeys, [tomorrow.key])
+        XCTAssertEqual(p.cancel, Set(ledger.occurrences[tomorrow.key]!.alarms.keys))
+    }
+
+    // MARK: RC reliability audit: persistence and dismissal windows
+
+    func testLedgerWithDismissalsRoundTripsThroughJSON() throws {
+        var ledger = Ledger()
+        var system: [SystemAlarm] = []
+        arm(occ(3600), ledger: &ledger, system: &system)
+        arm(occ(60, count: 12), ledger: &ledger, system: &system, isTest: true)
+        let gone = occ(-600)
+        ledger.dismiss(key: gone.key, start: gone.start, end: gone.end)
+        ledger.dismissedWindows.append(DismissedWindow(start: now, end: now.addingTimeInterval(1800)))
+        let decoded = try JSONDecoder().decode(Ledger.self, from: JSONEncoder().encode(ledger))
+        XCTAssertEqual(decoded, ledger)
+        XCTAssertEqual(decoded.dismissedWindows.count, 2)
+        XCTAssertTrue(decoded.occurrences.values.contains { $0.isTest })
+    }
+
+    func testArmedOccurrenceJSONWithoutOptionalFieldsStillDecodes() throws {
+        // A record missing `isTest` / `alarms` must not make the whole ledger unreadable
+        // (that would turn every armed alarm into an orphan).
+        let json = #"{"occurrences":{"k":{"key":"k","start":0,"end":10}},"dismissed":{}}"#.data(using: .utf8)!
+        let ledger = try JSONDecoder().decode(Ledger.self, from: json)
+        XCTAssertEqual(ledger.occurrences["k"]?.isTest, false)
+        XCTAssertEqual(ledger.occurrences["k"]?.alarms.isEmpty, true)
+    }
+
+    func testPruneDismissedAlsoPrunesWindows() {
+        var l = Ledger()
+        l.dismissedWindows = [
+            DismissedWindow(start: now.addingTimeInterval(-200_000), end: now.addingTimeInterval(-190_000)),
+            DismissedWindow(start: now.addingTimeInterval(-1000), end: now.addingTimeInterval(-100)),
+        ]
+        l.pruneDismissed(now: now)
+        XCTAssertEqual(l.dismissedWindows.count, 1)
+        XCTAssertEqual(l.dismissedWindows.first?.end, now.addingTimeInterval(-100))
+    }
+
+    func testDismissedWindowTouchingEdgesCountsAsOverlap() {
+        var l = Ledger()
+        l.dismissedWindows = [DismissedWindow(start: now, end: now.addingTimeInterval(100))]
+        XCTAssertTrue(l.isDismissed(key: "x", start: now.addingTimeInterval(100), end: now.addingTimeInterval(200)))
+        XCTAssertTrue(l.isDismissed(key: "y", start: now.addingTimeInterval(-50), end: now))
+        XCTAssertFalse(l.isDismissed(key: "z", start: now.addingTimeInterval(101), end: now.addingTimeInterval(200)))
+    }
 }

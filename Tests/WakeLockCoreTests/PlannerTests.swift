@@ -240,4 +240,215 @@ final class PlannerTests: XCTestCase {
         XCTAssertEqual(SequenceSettings.legacyDefaults, SequenceSettings(intervalSeconds: 5, durationMinutes: 30, armAhead: 3))
         XCTAssertNotEqual(SequenceSettings.legacyDefaults, SequenceSettings())
     }
+
+    // MARK: RC reliability audit: schedules
+
+    func testSequenceCrossingMidnightStaysPlannedAfterMidnight() {
+        // 23:50 for 30 min runs until 00:19:55. At 00:05 it is still running and must stay
+        // planned (so it can be topped up and I'M UP/health still see it).
+        let c = cal("Australia/Sydney")
+        let now = date("2026-12-02 00:05:00", c)
+        let s = WakeSchedule(hour: 23, minute: 50, days: Weekday.everyDay)
+        let occ = Planner.occurrences(for: [s], settings: defaults, now: now, calendar: c, days: 2)
+        XCTAssertEqual(occ.map { local($0.start, c) }, [
+            "2026-12-01 23:50:00 Tue", "2026-12-02 23:50:00 Wed", "2026-12-03 23:50:00 Thu",
+        ])
+        XCTAssertEqual(local(occ[0].end, c), "2026-12-02 00:19:55 Wed")
+        XCTAssertEqual(occ[0].count, 360)
+    }
+
+    func testFinishedSequenceFromYesterdayIsNotPlanned() {
+        let c = cal("Australia/Sydney")
+        let now = date("2026-12-02 00:25:00", c) // yesterday's 23:50 ended at 00:19:55
+        let s = WakeSchedule(hour: 23, minute: 50, days: Weekday.everyDay)
+        let occ = Planner.occurrences(for: [s], settings: defaults, now: now, calendar: c, days: 1)
+        XCTAssertEqual(occ.map { local($0.start, c) }, ["2026-12-02 23:50:00 Wed"])
+    }
+
+    func testWeekdaysOnlySkipsTheWeekend() {
+        let c = cal("Australia/Sydney")
+        let now = date("2026-12-04 07:30:00", c) // Friday, after the alarm
+        let s = WakeSchedule(hour: 6, minute: 0, days: Weekday.weekdays)
+        let occ = Planner.occurrences(for: [s], settings: defaults, now: now, calendar: c, days: 4)
+        XCTAssertEqual(occ.map { local($0.start, c) }, ["2026-12-07 06:00:00 Mon"])
+    }
+
+    func testWeekendOnlySkipsWeekdays() {
+        let c = cal("Australia/Sydney")
+        let now = date("2026-12-07 07:30:00", c) // Monday
+        let s = WakeSchedule(hour: 9, minute: 0, days: Weekday.weekend)
+        let occ = Planner.occurrences(for: [s], settings: defaults, now: now, calendar: c, days: 8)
+        XCTAssertEqual(occ.map { local($0.start, c) }, ["2026-12-12 09:00:00 Sat", "2026-12-13 09:00:00 Sun"])
+    }
+
+    func testOneOffNeverRepeats() {
+        let c = cal("Australia/Sydney")
+        let now = date("2026-12-01 22:00:00", c)
+        let s = WakeSchedule(hour: 6, minute: 15, days: [], oneOffDay: DayStamp(year: 2026, month: 12, day: 2))
+        XCTAssertEqual(Planner.occurrences(for: [s], settings: defaults, now: now, calendar: c, days: 14).count, 1)
+    }
+
+    func testOneOffAtExactlyNowMovesToTomorrow() {
+        let c = cal("Australia/Sydney")
+        let now = date("2026-12-01 06:00:00", c)
+        XCTAssertEqual(WakeSchedule.nextOneOffDay(hour: 6, minute: 0, now: now, calendar: c),
+                       DayStamp(year: 2026, month: 12, day: 2))
+        let after = date("2026-12-01 07:00:00", c)
+        XCTAssertEqual(WakeSchedule.nextOneOffDay(hour: 6, minute: 0, now: after, calendar: c),
+                       DayStamp(year: 2026, month: 12, day: 2))
+    }
+
+    func testOneOffAcrossMonthAndYearEnd() {
+        let c = cal("Australia/Sydney")
+        let now = date("2026-12-31 23:00:00", c)
+        XCTAssertEqual(WakeSchedule.nextOneOffDay(hour: 6, minute: 0, now: now, calendar: c),
+                       DayStamp(year: 2027, month: 1, day: 1))
+    }
+
+    // MARK: RC reliability audit: overlapping schedules
+
+    func testBackToBackSchedulesMergeIntoOneLongMorning() {
+        // 06:30 ends 06:59:55; 07:00 starts exactly one interval later, so it is merged.
+        // Documented behaviour: one I'M UP ends both. A merged morning can exceed the
+        // 360-per-sequence cap (720 here), which uses the whole 720 budget.
+        let c = cal("Australia/Sydney")
+        let now = date("2026-12-01 20:00:00", c)
+        let a = WakeSchedule(hour: 6, minute: 30, days: Weekday.everyDay)
+        let b = WakeSchedule(hour: 7, minute: 0, days: Weekday.everyDay)
+        let occ = Planner.occurrences(for: [a, b], settings: defaults, now: now, calendar: c, days: 2)
+        XCTAssertEqual(occ.count, 1)
+        XCTAssertEqual(local(occ[0].end, c), "2026-12-02 07:29:55 Wed")
+        XCTAssertEqual(occ[0].count, 720)
+        XCTAssertEqual(Set(occ[0].scheduleIDs), [a.id, b.id])
+    }
+
+    func testScheduleStartingMoreThanOneIntervalLaterStaysSeparate() {
+        let c = cal("Australia/Sydney")
+        let now = date("2026-12-01 20:00:00", c)
+        let a = WakeSchedule(hour: 6, minute: 30, days: Weekday.everyDay)
+        let b = WakeSchedule(hour: 7, minute: 1, days: Weekday.everyDay)
+        let occ = Planner.occurrences(for: [a, b], settings: defaults, now: now, calendar: c, days: 2)
+        XCTAssertEqual(occ.map { local($0.start, c) }, ["2026-12-02 06:30:00 Wed", "2026-12-02 07:01:00 Wed"])
+        XCTAssertTrue(Set(occ[0].fireDates).isDisjoint(with: Set(occ[1].fireDates)))
+    }
+
+    func testOverlapOnlyOnSharedDays() {
+        // Daily 06:30 + Mon/Wed 06:40: merged on Wednesday only.
+        let c = cal("Australia/Sydney")
+        let now = date("2026-12-01 20:00:00", c) // Tuesday
+        let a = WakeSchedule(hour: 6, minute: 30, days: Weekday.everyDay)
+        let b = WakeSchedule(hour: 6, minute: 40, days: [.monday, .wednesday])
+        let occ = Planner.occurrences(for: [a, b], settings: defaults, now: now, calendar: c, days: 3)
+        XCTAssertEqual(occ.map(\.count), [480, 360]) // Wed 06:30–07:09:55, Thu 06:30–06:59:55
+        XCTAssertEqual(occ[0].scheduleIDs.count, 2)
+        XCTAssertEqual(occ[1].scheduleIDs, [a.id])
+    }
+
+    // MARK: RC reliability audit: editing
+
+    func testEditingTheTimeGivesNewKeysAndDates() {
+        let c = cal("Australia/Sydney")
+        let now = date("2026-12-01 20:00:00", c)
+        var s = WakeSchedule(hour: 6, minute: 30, days: Weekday.everyDay)
+        let before = Planner.occurrences(for: [s], settings: defaults, now: now, calendar: c, days: 2)
+        s.minute = 45
+        let after = Planner.occurrences(for: [s], settings: defaults, now: now, calendar: c, days: 2)
+        XCTAssertEqual(local(after[0].start, c), "2026-12-02 06:45:00 Wed")
+        XCTAssertNotEqual(before[0].key, after[0].key)
+        XCTAssertEqual(after[0].start.timeIntervalSince(before[0].start), 15 * 60)
+    }
+
+    func testEditingOnlyTheLabelKeepsKeys() {
+        let c = cal("Australia/Sydney")
+        let now = date("2026-12-01 20:00:00", c)
+        var s = WakeSchedule(hour: 6, minute: 30, days: Weekday.everyDay)
+        let before = Planner.occurrences(for: [s], settings: defaults, now: now, calendar: c, days: 3).map(\.key)
+        s.label = "Gym"
+        XCTAssertEqual(Planner.occurrences(for: [s], settings: defaults, now: now, calendar: c, days: 3).map(\.key), before,
+                       "a label-only edit must not re-arm anything")
+    }
+
+    // MARK: RC reliability audit: DST (US rules) and time zones
+
+    func testUSSpringForwardWakeTimeInsideTheGap() {
+        // New York: 8 Mar 2026, 02:00 EST → 03:00 EDT. 02:30 doesn't exist; resolves to 03:00.
+        let c = cal("America/New_York")
+        let now = date("2026-03-07 20:00:00", c)
+        let s = WakeSchedule(hour: 2, minute: 30, days: Weekday.everyDay)
+        let occ = Planner.occurrences(for: [s], settings: defaults, now: now, calendar: c, days: 2)
+        XCTAssertEqual(occ.count, 1)
+        XCTAssertEqual(local(occ[0].start, c), "2026-03-08 03:00:00 Sun")
+        XCTAssertEqual(occ[0].count, 360)
+    }
+
+    func testUSFallBackRepeatedHourRingsOnce() {
+        // New York: 1 Nov 2026, 02:00 EDT → 01:00 EST. 01:30 happens twice; only the first (EDT).
+        let c = cal("America/New_York")
+        let now = date("2026-10-31 20:00:00", c)
+        let s = WakeSchedule(hour: 1, minute: 30, days: Weekday.everyDay)
+        let occ = Planner.occurrences(for: [s], settings: defaults, now: now, calendar: c, days: 2)
+        XCTAssertEqual(occ.count, 1)
+        XCTAssertEqual(occ[0].start, ISO8601DateFormatter().date(from: "2026-11-01T05:30:00Z"))
+    }
+
+    func testSequenceSpanningSpringForwardKeepsAbsoluteSpacing() {
+        // 01:45 EST for 30 real minutes ends at 03:14:55 EDT: spacing stays 5 s across the jump.
+        let c = cal("America/New_York")
+        let now = date("2026-03-07 20:00:00", c)
+        let s = WakeSchedule(hour: 1, minute: 45, days: Weekday.everyDay)
+        let occ = Planner.occurrences(for: [s], settings: defaults, now: now, calendar: c, days: 2)
+        XCTAssertEqual(occ.count, 1)
+        XCTAssertEqual(occ[0].count, 360)
+        XCTAssertEqual(local(occ[0].end, c), "2026-03-08 03:14:55 Sun")
+        let gaps = Set(zip(occ[0].fireDates, occ[0].fireDates.dropFirst()).map { $1.timeIntervalSince($0) })
+        XCTAssertEqual(gaps, [5])
+    }
+
+    func testSequenceSpanningFallBackLastsThirtyRealMinutes() {
+        // 01:45 EDT + 30 real minutes = 01:14:55 EST (the clock went back an hour).
+        let c = cal("America/New_York")
+        let now = date("2026-10-31 20:00:00", c)
+        let s = WakeSchedule(hour: 1, minute: 45, days: Weekday.everyDay)
+        let occ = Planner.occurrences(for: [s], settings: defaults, now: now, calendar: c, days: 2)
+        XCTAssertEqual(occ.count, 1)
+        XCTAssertEqual(occ[0].count, 360)
+        XCTAssertEqual(occ[0].end.timeIntervalSince(occ[0].start), 1795)
+        XCTAssertEqual(local(occ[0].end, c), "2026-11-01 01:14:55 Sun")
+    }
+
+    func testTravelToAnotherZoneKeepsLocalWakeTime() {
+        // Sydney (UTC+11) → Tokyo (UTC+9): 06:30 local is 2 h later in absolute time.
+        let syd = cal("Australia/Sydney"), tyo = cal("Asia/Tokyo")
+        let now = date("2026-12-01 20:00:00", syd)
+        let s = WakeSchedule(hour: 6, minute: 30, days: Weekday.everyDay)
+        let a = Planner.occurrences(for: [s], settings: defaults, now: now, calendar: syd, days: 2)
+        let b = Planner.occurrences(for: [s], settings: defaults, now: now, calendar: tyo, days: 2)
+        XCTAssertEqual(local(b[0].start, tyo), "2026-12-02 06:30:00 Wed")
+        XCTAssertEqual(b[0].start.timeIntervalSince(a[0].start), 7200)
+        XCTAssertNotEqual(a[0].key, b[0].key)
+    }
+
+    // MARK: RC reliability audit: settings, budget and persistence
+
+    func testAlarmCountForEveryDurationOptionAt5s() {
+        let counts = SequenceSettings.durationOptions.map { SequenceSettings(intervalSeconds: 5, durationMinutes: $0).alarmCount }
+        XCTAssertEqual(counts, [60, 120, 180, 240, 360])
+    }
+
+    func testOneMorningAheadBudgetIsOneSequence() {
+        XCTAssertEqual(SequenceSettings(intervalSeconds: 5, durationMinutes: 30, armAhead: 1).horizonBudget, 360)
+        XCTAssertEqual(SequenceSettings(intervalSeconds: 10, durationMinutes: 30, armAhead: 2).horizonBudget, 360)
+    }
+
+    func testScheduleAndSettingsRoundTripThroughJSON() throws {
+        let schedules = [
+            WakeSchedule(hour: 6, minute: 30, days: Weekday.weekdays, label: "Work"),
+            WakeSchedule(hour: 9, minute: 5, days: [], oneOffDay: DayStamp(year: 2027, month: 1, day: 2), isEnabled: false),
+        ]
+        let decoded = try JSONDecoder().decode([WakeSchedule].self, from: JSONEncoder().encode(schedules))
+        XCTAssertEqual(decoded, schedules)
+        XCTAssertTrue(decoded[1].isOneOff)
+        let settings = SequenceSettings(intervalSeconds: 10, durationMinutes: 20, armAhead: 1)
+        XCTAssertEqual(try JSONDecoder().decode(SequenceSettings.self, from: JSONEncoder().encode(settings)), settings)
+    }
 }

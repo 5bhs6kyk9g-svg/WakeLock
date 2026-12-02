@@ -57,11 +57,17 @@ final class DiagnosticLog: @unchecked Sendable {
         log("Log cleared")
     }
 
-    static func timestamp(_ date: Date) -> String {
+    /// Created once: building a DateFormatter per log line is a measurable main-thread cost while
+    /// arming hundreds of alarms. DateFormatter is thread-safe on iOS 7+ for formatting.
+    private static let timestampFormatter: DateFormatter = {
         let f = DateFormatter()
         f.locale = Locale(identifier: "en_US_POSIX")
         f.dateFormat = "yyyy-MM-dd HH:mm:ss.SSS"
-        return f.string(from: date)
+        return f
+    }()
+
+    static func timestamp(_ date: Date) -> String {
+        timestampFormatter.string(from: date)
     }
 
     static func clock(_ date: Date) -> String {
