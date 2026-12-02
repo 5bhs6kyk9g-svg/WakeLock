@@ -141,7 +141,7 @@ Detail is in `docs/DEVICE_TEST_PLAN.md` and `docs/RELIABILITY_AUDIT_RC.md` §6.
 ## 8. Commercial
 See `docs/COMMERCIAL.md`. The recommendation:
 - **Target:** Apple Watch owners aged 25–45 who share a bed.
-- **Price:** free download, 7-morning trial, then a one-time **US$9.99 / A$14.99** unlock. No subscription.
+- **Price (owner decision 2 Dec, proposed, pending approval):** subscription. Annual **A$49.99/yr** with a 3-day free trial (the default). Monthly **A$9.99/mo**. Exit offer: **A$29.99 for the first year**. The earlier lifetime recommendation is withdrawn.
 - **Not built:** payments, accounts and analytics. That needs your approval.
 
 ## 9. Since the last handover (2 Dec, part 2)
@@ -154,14 +154,14 @@ See `docs/COMMERCIAL.md`. The recommendation:
   - I'M UP also ends a re-keyed copy of the same morning
   - the stale project generator now refuses to run
 - **StoreKit 2:** prepared on **`design/signature-store`**, OFF (`Store.isEnabled = false`), and deliberately **not merged** into the RC until the RC compiles. It's kept up to date with the RC.
-  - Design: a "7-Day Trial" at $0 (non-consumable; the Apple-sanctioned form), then a $9.99 lifetime unlock.
+  - ⚠️ That branch was built for a cancelled **lifetime** model. See `docs/MONETISATION_FLAG.md` on that branch. It must be rebuilt as auto-renewable subscriptions after pricing approval. Do not merge it.
   - Restore via `AppStore.sync`, with entitlements from verified `currentEntitlements`.
   - When locked, only *new* mornings stop arming. Full design: `docs/MONETISATION.md` on that branch.
 
 ## 10. Needs your approval or input
 1. **Deploy the ikarus.online pages** and create `wakelock@ikarus.online` (see `site/README.md`).
 2. **StoreKit:**
-   - Approve the paywall design, the trial form (7 days rather than 7 mornings, for the reasons in `MONETISATION.md`) and Family Sharing on for the lifetime unlock.
+   - Approve the subscription prices and the paywall funnel (Figma page 09, section 6). Then the StoreKit layer gets rebuilt as a subscription group.
    - Then activate, following that doc's checklist.
 3. **Known limit:** the pending-alarm budget counts alarms, not days. With two separate alarms per day, only the next day is armed ahead, and the Home "Armed through …" line shows it. Changing this is possible, but it costs more pending alarms.
 4. **Merging:** after the device tests pass, merge `design/signature` → `main` and tag it. Fallback: `release/v1.0-overnight-pass`.

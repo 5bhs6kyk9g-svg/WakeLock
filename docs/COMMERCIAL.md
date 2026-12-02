@@ -1,3 +1,5 @@
+> **OWNER DECISION (2 Dec 2026):** WakeLock is a subscription business. Proposed: A$49.99/yr with a 3-day trial (default), A$9.99/mo, and an exit offer of A$29.99 for the first year. The one-time-unlock recommendation below is **superseded**; the competitor research still stands.
+
 # WakeLock: Commercial Recommendation
 
 *Prepared 2 Dec 2026. **[F]** = sourced fact (URL given). **[J]** = our judgement. Prices change by region and A/B test, so check them in the App Store before quoting them.*
