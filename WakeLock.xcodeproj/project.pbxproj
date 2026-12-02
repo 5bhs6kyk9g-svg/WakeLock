@@ -14,12 +14,15 @@
 		2828DC67A34FEDA2151E41DB /* HomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6FAAF08A519189A68E305137 /* HomeView.swift */; };
 		293EA51414752448085D1447 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1776477A3C2E149E490DE30 /* SettingsView.swift */; };
 		2E3820010120CC402CBE1E44 /* Planner.swift in Sources */ = {isa = PBXBuildFile; fileRef = DE39B301074904166DC25625 /* Planner.swift */; };
+		3143363622CD3DBDA947ABF6 /* Entitlement.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0C9AE285CECBAA6574F05D7 /* Entitlement.swift */; };
+		3BB151B91C94B9DA564EFA9F /* PaywallView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0ADC30E6F46AC9EA6568AEF9 /* PaywallView.swift */; };
 		42FC6213A91FC0D316C4D1EA /* StopWakeAlarmIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3E0073F7B96BC377FBB64E33 /* StopWakeAlarmIntent.swift */; };
 		447B70AB4DA62405F879E607 /* WakeMetadata.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8E9DB85FEA6D7602F3521835 /* WakeMetadata.swift */; };
 		4663F3ACAD6A1BBF7433EBF6 /* DesignSystem.swift in Sources */ = {isa = PBXBuildFile; fileRef = B3D017E9BD525935BE3FA7D8 /* DesignSystem.swift */; };
 		487D2CB06D5F7CDD623E79D7 /* OpenWakeLockIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = F78A32132752C8952D0E5F56 /* OpenWakeLockIntent.swift */; };
 		49F4B1CE9A2B91DFFEB54452 /* OpenWakeLockIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = F78A32132752C8952D0E5F56 /* OpenWakeLockIntent.swift */; };
 		55095311EDEAC9DD80B66F4B /* silence.caf in Resources */ = {isa = PBXBuildFile; fileRef = 6B65D1DCFF509FC59D358F6A /* silence.caf */; };
+		5EF566138B01422175C0A546 /* Store.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5EC304E62AF4AEFCBDB2BC01 /* Store.swift */; };
 		7CCD438538D953B88FE73A8B /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 4CDAD3CCCE4EB10AEEFA1145 /* PrivacyInfo.xcprivacy */; };
 		804918442CD231AE61920E75 /* WakeModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 41C11829165B8EF42B01DE19 /* WakeModels.swift */; };
 		896466CC3BC63C36555B7258 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = EE4B1540286123A4DA229A7D /* Assets.xcassets */; };
@@ -64,6 +67,7 @@
 /* Begin PBXFileReference section */
 		00F5B4585FA7BC343F504FF9 /* Info.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		0261F694D0618A1A34728217 /* DiagnosticLog.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = DiagnosticLog.swift; sourceTree = "<group>"; };
+		0ADC30E6F46AC9EA6568AEF9 /* PaywallView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PaywallView.swift; sourceTree = "<group>"; };
 		33596BCDDFB6E482461EBB5E /* ReadinessView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ReadinessView.swift; sourceTree = "<group>"; };
 		35552D7EADE7DDDEC6F33AB0 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; includeInIndex = 1; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		384188DA97D81ED623EE7B37 /* WakeLockWidget.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = WakeLockWidget.swift; sourceTree = "<group>"; };
@@ -75,9 +79,11 @@
 		41C11829165B8EF42B01DE19 /* WakeModels.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = WakeModels.swift; sourceTree = "<group>"; };
 		4CDAD3CCCE4EB10AEEFA1145 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; includeInIndex = 1; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		56C1F3345C7462E6BEC11630 /* Info.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		5EC304E62AF4AEFCBDB2BC01 /* Store.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Store.swift; sourceTree = "<group>"; };
 		6B65D1DCFF509FC59D358F6A /* silence.caf */ = {isa = PBXFileReference; includeInIndex = 1; path = silence.caf; sourceTree = "<group>"; };
 		6FAAF08A519189A68E305137 /* HomeView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = HomeView.swift; sourceTree = "<group>"; };
 		7D5C12991C174ED35A10F937 /* WakeLockApp.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = WakeLockApp.swift; sourceTree = "<group>"; };
+		8A210DAAAAB37E918E4C4DCD /* WakeLock.storekit */ = {isa = PBXFileReference; includeInIndex = 1; path = WakeLock.storekit; sourceTree = "<group>"; };
 		8E9DB85FEA6D7602F3521835 /* WakeMetadata.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = WakeMetadata.swift; sourceTree = "<group>"; };
 		91EC4ACAAC22D2A2A9060526 /* WakeLockWidget.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = WakeLockWidget.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		95C7221D2CCB0933D1EEA0BA /* FlowComponents.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = FlowComponents.swift; sourceTree = "<group>"; };
@@ -89,6 +95,7 @@
 		CFDB1DC4E4F96215FE167716 /* Reconciler.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Reconciler.swift; sourceTree = "<group>"; };
 		DE39B301074904166DC25625 /* Planner.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Planner.swift; sourceTree = "<group>"; };
 		EE4B1540286123A4DA229A7D /* Assets.xcassets */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		F0C9AE285CECBAA6574F05D7 /* Entitlement.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Entitlement.swift; sourceTree = "<group>"; };
 		F78A32132752C8952D0E5F56 /* OpenWakeLockIntent.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = OpenWakeLockIntent.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -158,6 +165,7 @@
 				41C11829165B8EF42B01DE19 /* WakeModels.swift */,
 				DE39B301074904166DC25625 /* Planner.swift */,
 				CFDB1DC4E4F96215FE167716 /* Reconciler.swift */,
+				F0C9AE285CECBAA6574F05D7 /* Entitlement.swift */,
 			);
 			name = Core;
 			path = Core;
@@ -190,6 +198,16 @@
 			path = Views;
 			sourceTree = "<group>";
 		};
+		B86EABC32C8F954A82CF786B /* Store */ = {
+			isa = PBXGroup;
+			children = (
+				5EC304E62AF4AEFCBDB2BC01 /* Store.swift */,
+				0ADC30E6F46AC9EA6568AEF9 /* PaywallView.swift */,
+			);
+			name = Store;
+			path = Store;
+			sourceTree = "<group>";
+		};
 		D2DF1300D80CE7B188096E60 /* WakeLock */ = {
 			isa = PBXGroup;
 			children = (
@@ -201,6 +219,8 @@
 				B33F67C0D526C57BC740557E /* Views */,
 				EE4B1540286123A4DA229A7D /* Assets.xcassets */,
 				4CDAD3CCCE4EB10AEEFA1145 /* PrivacyInfo.xcprivacy */,
+				B86EABC32C8F954A82CF786B /* Store */,
+				8A210DAAAAB37E918E4C4DCD /* WakeLock.storekit */,
 			);
 			name = WakeLock;
 			path = WakeLock;
@@ -335,6 +355,9 @@
 				F2C307B50CA9A8FA2B84D67A /* OnboardingView.swift in Sources */,
 				B075BE9B8DF2C8102329D220 /* FlowComponents.swift in Sources */,
 				487D2CB06D5F7CDD623E79D7 /* OpenWakeLockIntent.swift in Sources */,
+				3143363622CD3DBDA947ABF6 /* Entitlement.swift in Sources */,
+				5EF566138B01422175C0A546 /* Store.swift in Sources */,
+				3BB151B91C94B9DA564EFA9F /* PaywallView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

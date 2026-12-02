@@ -1,0 +1,58 @@
+{
+  "identifier" : "7A4FCA01",
+  "nonRenewingSubscriptions" : [
+
+  ],
+  "products" : [
+    {
+      "displayPrice" : "9.99",
+      "familyShareable" : true,
+      "internalID" : "74FCA0001",
+      "localizations" : [
+        {
+          "description" : "Unlock WakeLock for life. One payment, no subscription.",
+          "displayName" : "WakeLock Lifetime",
+          "locale" : "en_US"
+        }
+      ],
+      "productID" : "com.wakelock.app74fca0.lifetime",
+      "referenceName" : "Lifetime Unlock",
+      "type" : "NonConsumable"
+    },
+    {
+      "displayPrice" : "0.0",
+      "familyShareable" : false,
+      "internalID" : "74FCA0002",
+      "localizations" : [
+        {
+          "description" : "Try WakeLock free for 7 days. Nothing is charged.",
+          "displayName" : "7-Day Trial",
+          "locale" : "en_US"
+        }
+      ],
+      "productID" : "com.wakelock.app74fca0.trial7d",
+      "referenceName" : "7-Day Trial",
+      "type" : "NonConsumable"
+    }
+  ],
+  "settings" : {
+    "_askToBuyEnabled" : false,
+    "_billingGracePeriodEnabled" : false,
+    "_billingIssuesEnabled" : false,
+    "_disableDialogs" : false,
+    "_failTransactionsEnabled" : false,
+    "_locale" : "en_US",
+    "_storefront" : "USA",
+    "_storeKitErrors" : [
+
+    ],
+    "_timeRate" : 0
+  },
+  "subscriptionGroups" : [
+
+  ],
+  "version" : {
+    "major" : 4,
+    "minor" : 0
+  }
+}
