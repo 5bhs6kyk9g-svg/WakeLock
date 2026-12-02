@@ -63,12 +63,36 @@ public struct WakeSchedule: Codable, Identifiable, Hashable, Sendable {
     public var oneOffDay: DayStamp?
     public var isEnabled: Bool
     public var label: String
+    /// How the sequence ends: I'M UP in the app, or proof at the paired Mac (Desk Lock).
+    public var endMode: EndMode
+
+    public enum EndMode: String, Codable, Hashable, Sendable, CaseIterable {
+        case wake       // I'M UP in the app
+        case desk       // Desk Lock: code / QR from the paired Mac, or verified Mac presence
+    }
 
     public init(id: UUID = UUID(), hour: Int, minute: Int, days: Set<Weekday>,
-                oneOffDay: DayStamp? = nil, isEnabled: Bool = true, label: String = "") {
+                oneOffDay: DayStamp? = nil, isEnabled: Bool = true, label: String = "", endMode: EndMode = .wake) {
         self.id = id; self.hour = hour; self.minute = minute; self.days = days
-        self.oneOffDay = oneOffDay; self.isEnabled = isEnabled; self.label = label
+        self.oneOffDay = oneOffDay; self.isEnabled = isEnabled; self.label = label; self.endMode = endMode
     }
+
+    private enum CodingKeys: String, CodingKey { case id, hour, minute, days, oneOffDay, isEnabled, label, endMode }
+
+    /// Schedules saved before Desk Lock existed decode as `.wake`.
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(UUID.self, forKey: .id)
+        hour = try c.decode(Int.self, forKey: .hour)
+        minute = try c.decode(Int.self, forKey: .minute)
+        days = try c.decode(Set<Weekday>.self, forKey: .days)
+        oneOffDay = try c.decodeIfPresent(DayStamp.self, forKey: .oneOffDay)
+        isEnabled = try c.decode(Bool.self, forKey: .isEnabled)
+        label = try c.decodeIfPresent(String.self, forKey: .label) ?? ""
+        endMode = try c.decodeIfPresent(EndMode.self, forKey: .endMode) ?? .wake
+    }
+
+    public var isDesk: Bool { endMode == .desk }
 
     public var isOneOff: Bool { days.isEmpty }
     public var repeatDescription: String { Weekday.describe(days) }

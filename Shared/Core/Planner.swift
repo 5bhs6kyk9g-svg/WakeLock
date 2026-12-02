@@ -14,12 +14,15 @@ public struct Occurrence: Hashable, Codable, Sendable, Identifiable {
     public let start: Date
     public let fireDates: [Date]
     public let scheduleIDs: [UUID]
+    /// Desk Lock: ends only with proof at the paired Mac (or emergency override). An occurrence
+    /// merged from a wake and a desk schedule is Desk Lock (the stricter rule wins).
+    public let deskLock: Bool
 
     public var id: String { key }
     public var end: Date { fireDates.last ?? start }
     public var count: Int { fireDates.count }
 
-    public init(start: Date, end: Date, intervalSeconds: Int, scheduleIDs: [UUID]) {
+    public init(start: Date, end: Date, intervalSeconds: Int, scheduleIDs: [UUID], deskLock: Bool = false) {
         let interval = TimeInterval(max(intervalSeconds, 1))
         var dates: [Date] = []
         var t = start
@@ -30,11 +33,14 @@ public struct Occurrence: Hashable, Codable, Sendable, Identifiable {
         self.start = start
         self.fireDates = dates
         self.scheduleIDs = scheduleIDs
-        self.key = Occurrence.makeKey(start: start, intervalSeconds: intervalSeconds, count: dates.count)
+        self.deskLock = deskLock
+        self.key = Occurrence.makeKey(start: start, intervalSeconds: intervalSeconds, count: dates.count, deskLock: deskLock)
     }
 
-    public static func makeKey(start: Date, intervalSeconds: Int, count: Int) -> String {
-        "\(Int(start.timeIntervalSince1970.rounded()))-\(intervalSeconds)s-x\(count)"
+    /// Wake keys are unchanged from v1.0; Desk Lock keys get a "-desk" suffix, so switching a
+    /// schedule's mode re-arms it with the right alarm text.
+    public static func makeKey(start: Date, intervalSeconds: Int, count: Int, deskLock: Bool = false) -> String {
+        "\(Int(start.timeIntervalSince1970.rounded()))-\(intervalSeconds)s-x\(count)" + (deskLock ? "-desk" : "")
     }
 }
 
@@ -52,7 +58,7 @@ public enum Planner {
         let span = TimeInterval((settings.alarmCount - 1) * interval)
         let today = calendar.startOfDay(for: now)
 
-        var windows: [(start: Date, end: Date, ids: [UUID])] = []
+        var windows: [(start: Date, end: Date, ids: [UUID], desk: Bool)] = []
         for offset in 0..<max(days, 1) {
             guard let day = calendar.date(byAdding: .day, value: offset, to: today) else { continue }
             let weekday = Weekday(rawValue: calendar.component(.weekday, from: day))
@@ -63,22 +69,23 @@ public enum Planner {
                 else { continue }
                 let end = start.addingTimeInterval(span)
                 guard end >= now else { continue }
-                windows.append((start, end, [s.id]))
+                windows.append((start, end, [s.id], s.isDesk))
             }
         }
 
         windows.sort { $0.start < $1.start }
-        var merged: [(start: Date, end: Date, ids: [UUID])] = []
+        var merged: [(start: Date, end: Date, ids: [UUID], desk: Bool)] = []
         for w in windows {
             if var last = merged.last, w.start <= last.end.addingTimeInterval(TimeInterval(interval)) {
                 last.end = max(last.end, w.end)
                 last.ids += w.ids.filter { !last.ids.contains($0) }
+                last.desk = last.desk || w.desk
                 merged[merged.count - 1] = last
             } else {
                 merged.append(w)
             }
         }
-        return merged.map { Occurrence(start: $0.start, end: $0.end, intervalSeconds: interval, scheduleIDs: $0.ids) }
+        return merged.map { Occurrence(start: $0.start, end: $0.end, intervalSeconds: interval, scheduleIDs: $0.ids, deskLock: $0.desk) }
     }
 
     /// hour:minute on `day` in the calendar's time zone. A time skipped by a daylight-saving

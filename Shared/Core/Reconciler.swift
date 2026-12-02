@@ -10,9 +10,29 @@ public struct ArmedOccurrence: Codable, Hashable, Sendable {
     /// AlarmKit alarm ID → its fire date.
     public var alarms: [UUID: Date]
     public var isTest: Bool
+    /// Ends only with Desk Lock proof (or emergency override).
+    public var deskLock: Bool
+    /// Schedule names, for the Mac's code screen and attendance history.
+    public var label: String
 
-    public init(key: String, start: Date, end: Date, alarms: [UUID: Date] = [:], isTest: Bool = false) {
+    public init(key: String, start: Date, end: Date, alarms: [UUID: Date] = [:], isTest: Bool = false,
+                deskLock: Bool = false, label: String = "") {
         self.key = key; self.start = start; self.end = end; self.alarms = alarms; self.isTest = isTest
+        self.deskLock = deskLock; self.label = label
+    }
+
+    private enum CodingKeys: String, CodingKey { case key, start, end, alarms, isTest, deskLock, label }
+
+    /// Ledgers written by v1.0 have no deskLock/label: they decode as wake sequences.
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        key = try c.decode(String.self, forKey: .key)
+        start = try c.decode(Date.self, forKey: .start)
+        end = try c.decode(Date.self, forKey: .end)
+        alarms = try c.decode([UUID: Date].self, forKey: .alarms)
+        isTest = try c.decodeIfPresent(Bool.self, forKey: .isTest) ?? false
+        deskLock = try c.decodeIfPresent(Bool.self, forKey: .deskLock) ?? false
+        label = try c.decodeIfPresent(String.self, forKey: .label) ?? ""
     }
 }
 
