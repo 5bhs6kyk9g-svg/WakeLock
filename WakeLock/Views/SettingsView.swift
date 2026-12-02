@@ -491,10 +491,6 @@ struct AboutView: View {
                 .padding(.horizontal, 4)
 
                 SettingsGroup(title: "Advanced") {
-                    NavigationLink { SoundPicker() } label: {
-                        SettingsRow(title: "Silent sound", value: engine.sound.label)
-                    }
-                    .buttonStyle(.plain)
                     Button {
                         Task {
                             await engine.runQuickTest()
@@ -539,36 +535,6 @@ struct AboutView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(Color.bgBase, for: .navigationBar)
         .wlScreen()
-    }
-}
-
-private struct SoundPicker: View {
-    @EnvironmentObject private var engine: AlarmEngine
-
-    var body: some View {
-        Form {
-            Section {
-                ForEach(SoundOption.allCases) { s in
-                    Button {
-                        engine.setSound(s)
-                    } label: {
-                        HStack {
-                            Text(s.label).foregroundStyle(Color.textPrimary)
-                            Spacer()
-                            if s == engine.sound { Image(systemName: "checkmark").foregroundStyle(Color.ember) }
-                        }
-                    }
-                    .disabled(!s.isBundled)
-                    .listRowBackground(Color.bgRaised)
-                }
-            } footer: {
-                Text("Every option is silent or near-silent. There is no audible option, and WakeLock refuses to arm if the file is missing rather than fall back to the loud system sound. “Silent (recommended)” is the one verified on your iPhone and Watch.")
-            }
-        }
-        .scrollContentBackground(.hidden)
-        .background(Color.bgBase.ignoresSafeArea())
-        .navigationTitle("Silent Sound")
-        .preferredColorScheme(.dark)
     }
 }
 

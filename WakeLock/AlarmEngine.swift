@@ -108,6 +108,12 @@ final class AlarmEngine: ObservableObject {
         schedules = d.data(forKey: Key.schedules).flatMap { try? JSONDecoder().decode([WakeSchedule].self, from: $0) } ?? []
         settings = d.data(forKey: Key.settings).flatMap { try? JSONDecoder().decode(SequenceSettings.self, from: $0) } ?? SequenceSettings()
         sound = d.string(forKey: Key.sound).flatMap(SoundOption.init(rawValue:)) ?? .default
+        // Only silence.caf ships now. Mornings armed earlier with a removed test sound would
+        // name a file that is no longer in the bundle, so re-arm future mornings once.
+        if let raw = d.string(forKey: Key.sound), raw != SoundOption.silence.rawValue {
+            pendingRearm = true
+            d.set(SoundOption.silence.rawValue, forKey: Key.sound)
+        }
         paused = d.bool(forKey: Key.paused)
         // A learned iOS limit is re-probed after a day, so one bad reading can't shrink the
         // horizon for ever.

@@ -9,13 +9,11 @@
 /* Begin PBXBuildFile section */
 		01E2BBEAA56CE7AE23AE0F30 /* StopWakeAlarmIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3E0073F7B96BC377FBB64E33 /* StopWakeAlarmIntent.swift */; };
 		07B60F64F410DB2B6AA47707 /* WakeLockWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = 384188DA97D81ED623EE7B37 /* WakeLockWidget.swift */; };
-		120E8B4F547F1408C31D24C5 /* silence_6s.caf in Resources */ = {isa = PBXBuildFile; fileRef = 845E8126296A2FF6C87A2EB1 /* silence_6s.caf */; };
 		13BDD53A0A1A03F9231ED127 /* EngineUI.swift in Sources */ = {isa = PBXBuildFile; fileRef = 396626494B7818B31B734727 /* EngineUI.swift */; };
 		1ACE869FD9E889C575C79E7D /* AlarmEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B4DE3DB5D640C018D51960D /* AlarmEngine.swift */; };
 		2828DC67A34FEDA2151E41DB /* HomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6FAAF08A519189A68E305137 /* HomeView.swift */; };
 		293EA51414752448085D1447 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1776477A3C2E149E490DE30 /* SettingsView.swift */; };
 		2E3820010120CC402CBE1E44 /* Planner.swift in Sources */ = {isa = PBXBuildFile; fileRef = DE39B301074904166DC25625 /* Planner.swift */; };
-		4294B8EDCD068766EFF83FD0 /* dither_lsb.caf in Resources */ = {isa = PBXBuildFile; fileRef = C19F1DDC27DABF781A8312F2 /* dither_lsb.caf */; };
 		42FC6213A91FC0D316C4D1EA /* StopWakeAlarmIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3E0073F7B96BC377FBB64E33 /* StopWakeAlarmIntent.swift */; };
 		447B70AB4DA62405F879E607 /* WakeMetadata.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8E9DB85FEA6D7602F3521835 /* WakeMetadata.swift */; };
 		4663F3ACAD6A1BBF7433EBF6 /* DesignSystem.swift in Sources */ = {isa = PBXBuildFile; fileRef = B3D017E9BD525935BE3FA7D8 /* DesignSystem.swift */; };
@@ -24,7 +22,6 @@
 		804918442CD231AE61920E75 /* WakeModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 41C11829165B8EF42B01DE19 /* WakeModels.swift */; };
 		896466CC3BC63C36555B7258 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = EE4B1540286123A4DA229A7D /* Assets.xcassets */; };
 		9D667615204B5957D8D00DAB /* WakeLockApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7D5C12991C174ED35A10F937 /* WakeLockApp.swift */; };
-		A3793A98E078E0A2E09D14A7 /* noise_-60dBFS.caf in Resources */ = {isa = PBXBuildFile; fileRef = BF2877564160F046B2DB7E2E /* noise_-60dBFS.caf */; };
 		AB0260076AE40FB98C2B53DC /* WakeMetadata.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8E9DB85FEA6D7602F3521835 /* WakeMetadata.swift */; };
 		B075BE9B8DF2C8102329D220 /* FlowComponents.swift in Sources */ = {isa = PBXBuildFile; fileRef = 95C7221D2CCB0933D1EEA0BA /* FlowComponents.swift */; };
 		B5450D8B5DF2119A09CD9F6B /* SoundOption.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2DD0362F7E868D47B2F1572 /* SoundOption.swift */; };
@@ -34,10 +31,8 @@
 		DF48A052D8993B03602C36BB /* DiagnosticLog.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0261F694D0618A1A34728217 /* DiagnosticLog.swift */; };
 		E1E7BE0E26D93D79E0C56100 /* DiagnosticLog.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0261F694D0618A1A34728217 /* DiagnosticLog.swift */; };
 		E6F6F99DB49A913BDA090B55 /* ScheduleEditorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3865BF5AC68E8C559CD5A67F /* ScheduleEditorView.swift */; };
-		E96CACC9070B267F199ECF12 /* subbass_30Hz_-30dBFS.caf in Resources */ = {isa = PBXBuildFile; fileRef = 45526C70F92E2B716F935CA7 /* subbass_30Hz_-30dBFS.caf */; };
 		E9EA4DA43C195196EF714218 /* WakeLockWidget.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 91EC4ACAAC22D2A2A9060526 /* WakeLockWidget.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		F2C307B50CA9A8FA2B84D67A /* OnboardingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 40B598F95B7E8D7366FDBD37 /* OnboardingView.swift */; };
-		FF40A88958E6F6A8C9DC389F /* silence.wav in Resources */ = {isa = PBXBuildFile; fileRef = 67BFD6314C10369028A7A4BF /* silence.wav */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -76,14 +71,11 @@
 		3F857627F1C8CB8E5B26382D /* WakeLock.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = WakeLock.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		40B598F95B7E8D7366FDBD37 /* OnboardingView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = OnboardingView.swift; sourceTree = "<group>"; };
 		41C11829165B8EF42B01DE19 /* WakeModels.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = WakeModels.swift; sourceTree = "<group>"; };
-		45526C70F92E2B716F935CA7 /* subbass_30Hz_-30dBFS.caf */ = {isa = PBXFileReference; includeInIndex = 1; path = "subbass_30Hz_-30dBFS.caf"; sourceTree = "<group>"; };
 		4CDAD3CCCE4EB10AEEFA1145 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; includeInIndex = 1; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		56C1F3345C7462E6BEC11630 /* Info.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
-		67BFD6314C10369028A7A4BF /* silence.wav */ = {isa = PBXFileReference; includeInIndex = 1; path = silence.wav; sourceTree = "<group>"; };
 		6B65D1DCFF509FC59D358F6A /* silence.caf */ = {isa = PBXFileReference; includeInIndex = 1; path = silence.caf; sourceTree = "<group>"; };
 		6FAAF08A519189A68E305137 /* HomeView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = HomeView.swift; sourceTree = "<group>"; };
 		7D5C12991C174ED35A10F937 /* WakeLockApp.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = WakeLockApp.swift; sourceTree = "<group>"; };
-		845E8126296A2FF6C87A2EB1 /* silence_6s.caf */ = {isa = PBXFileReference; includeInIndex = 1; path = silence_6s.caf; sourceTree = "<group>"; };
 		8E9DB85FEA6D7602F3521835 /* WakeMetadata.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = WakeMetadata.swift; sourceTree = "<group>"; };
 		91EC4ACAAC22D2A2A9060526 /* WakeLockWidget.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = WakeLockWidget.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		95C7221D2CCB0933D1EEA0BA /* FlowComponents.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = FlowComponents.swift; sourceTree = "<group>"; };
@@ -92,8 +84,6 @@
 		B2DD0362F7E868D47B2F1572 /* SoundOption.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SoundOption.swift; sourceTree = "<group>"; };
 		B3D017E9BD525935BE3FA7D8 /* DesignSystem.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = DesignSystem.swift; sourceTree = "<group>"; };
 		B68987C164554C41911AF297 /* Signing.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = Signing.xcconfig; path = Config/Signing.xcconfig; sourceTree = "<group>"; };
-		BF2877564160F046B2DB7E2E /* noise_-60dBFS.caf */ = {isa = PBXFileReference; includeInIndex = 1; path = "noise_-60dBFS.caf"; sourceTree = "<group>"; };
-		C19F1DDC27DABF781A8312F2 /* dither_lsb.caf */ = {isa = PBXFileReference; includeInIndex = 1; path = dither_lsb.caf; sourceTree = "<group>"; };
 		CFDB1DC4E4F96215FE167716 /* Reconciler.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Reconciler.swift; sourceTree = "<group>"; };
 		DE39B301074904166DC25625 /* Planner.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Planner.swift; sourceTree = "<group>"; };
 		EE4B1540286123A4DA229A7D /* Assets.xcassets */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
@@ -140,12 +130,7 @@
 		4E947CC6D6707896A2F6FE29 /* Sounds */ = {
 			isa = PBXGroup;
 			children = (
-				C19F1DDC27DABF781A8312F2 /* dither_lsb.caf */,
-				BF2877564160F046B2DB7E2E /* noise_-60dBFS.caf */,
 				6B65D1DCFF509FC59D358F6A /* silence.caf */,
-				67BFD6314C10369028A7A4BF /* silence.wav */,
-				45526C70F92E2B716F935CA7 /* subbass_30Hz_-30dBFS.caf */,
-				845E8126296A2FF6C87A2EB1 /* silence_6s.caf */,
 			);
 			name = Sounds;
 			path = Sounds;
@@ -307,13 +292,8 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				4294B8EDCD068766EFF83FD0 /* dither_lsb.caf in Resources */,
-				A3793A98E078E0A2E09D14A7 /* noise_-60dBFS.caf in Resources */,
 				55095311EDEAC9DD80B66F4B /* silence.caf in Resources */,
-				FF40A88958E6F6A8C9DC389F /* silence.wav in Resources */,
-				E96CACC9070B267F199ECF12 /* subbass_30Hz_-30dBFS.caf in Resources */,
 				896466CC3BC63C36555B7258 /* Assets.xcassets in Resources */,
-				120E8B4F547F1408C31D24C5 /* silence_6s.caf in Resources */,
 				7CCD438538D953B88FE73A8B /* PrivacyInfo.xcprivacy in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
