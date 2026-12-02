@@ -1,5 +1,6 @@
-// Settings (Figma: Settings 01 Settings, 02 Vibration, 04–06 Emergency disarm), plus the
-// developer tools (silent sound, quick test, verify, diagnostics) under About › Advanced.
+// Settings (Figma: Settings 01 Settings 18:2496, 02 Vibration 18:2580, 04–06 Emergency disarm
+// 18:3089 / 18:3139 / 18:3189), plus the developer tools (silent sound, quick test, verify,
+// diagnostics, replay intro) under About › Advanced.
 import SwiftUI
 import AlarmKit
 import UserNotifications
@@ -7,6 +8,7 @@ import UserNotifications
 struct SettingsView: View {
     @EnvironmentObject private var engine: AlarmEngine
     @Environment(\.dismiss) private var dismiss
+    @AppStorage(WatchChecks.storageKey) private var watchChecks = ""
     @State private var showVibration = false
     @State private var showReadiness = false
     @State private var showDisarm = false
@@ -21,6 +23,7 @@ struct SettingsView: View {
                 Text("If WakeLock ever won't open: Settings › Apps › WakeLock › turn off Alarms, or delete the app. Both remove every WakeLock alarm.")
                     .font(.footnote)
                     .foregroundStyle(Color.textTertiary)
+                    .fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, 4)
             }
             .padding(.horizontal, WL.buttonMargin)
@@ -52,6 +55,7 @@ struct SettingsView: View {
                 SettingsRow(title: "Vibration", value: "\(WakeText.seconds(s.intervalSeconds)) · \(s.durationMinutes) min")
             }
             .buttonStyle(.plain)
+            .accessibilityHint("Interval, duration and mornings kept armed.")
             Menu {
                 Picker("Mornings kept armed", selection: armAheadBinding) {
                     ForEach(SequenceSettings.armAheadOptions, id: \.self) { n in
@@ -61,7 +65,8 @@ struct SettingsView: View {
             } label: {
                 SettingsRow(title: "Mornings kept armed", value: "\(s.armAhead)")
             }
-            .accessibilityLabel("Mornings kept armed, \(s.armAhead)")
+            .accessibilityLabel("Mornings kept armed")
+            .accessibilityValue(WakeText.mornings(s.armAhead))
         }
     }
 
@@ -78,12 +83,13 @@ struct SettingsView: View {
                 SettingsRow(title: "Quick test alarm", value: "15 s")
             }
             .buttonStyle(.plain)
-            .accessibilityHint("Arms 12 silent pulses starting in 15 seconds, then returns to Home so you can end them.")
+            .accessibilityHint("Arms 12 silent pulses starting in 15 seconds, then returns to Home so you can end them with I'M UP.")
         }
     }
 
     private var setup: some View {
-        SettingsGroup(title: "Setup") {
+        let watchDone = WatchChecks.allRequiredDone(watchChecks)
+        return SettingsGroup(title: "Setup") {
             Button {
                 if engine.authorization == .notDetermined {
                     Task { await engine.requestAlarmsPermission() }
@@ -95,6 +101,7 @@ struct SettingsView: View {
                             valueColor: engine.authorization == .denied ? .statusCritical : .textSecondary)
             }
             .buttonStyle(.plain)
+            .accessibilityHint(Text(verbatim: engine.authorization == .notDetermined ? "Asks iOS for permission." : "Opens WakeLock in the Settings app."))
             Button {
                 if engine.notificationStatus == .notDetermined {
                     Task { await engine.requestNotificationPermission() }
@@ -106,8 +113,10 @@ struct SettingsView: View {
                             valueColor: engine.notificationStatus == .denied ? .statusWarning : .textSecondary)
             }
             .buttonStyle(.plain)
+            .accessibilityHint(Text(verbatim: engine.notificationStatus == .notDetermined ? "Asks iOS for permission." : "Opens WakeLock in the Settings app."))
             NavigationLink { WatchNotReadyView() } label: {
-                SettingsRow(title: "Apple Watch setup", value: "Check")
+                SettingsRow(title: "Apple Watch setup", value: watchDone ? "Checked" : "Check",
+                            valueColor: watchDone ? .textSecondary : .statusWarning)
             }
             .buttonStyle(.plain)
         }
@@ -120,11 +129,13 @@ struct SettingsView: View {
                     SettingsRow(title: "Resume arming", titleColor: .ember, showsChevron: false)
                 }
                 .buttonStyle(.plain)
+                .accessibilityHint("Arming is paused by Emergency disarm. This arms your alarms again.")
             }
             Button { showDisarm = true } label: {
                 SettingsRow(title: "Emergency disarm", titleColor: .statusCritical, showsChevron: false)
             }
             .buttonStyle(.plain)
+            .accessibilityHint("Explains what happens, then asks you to hold to confirm.")
             NavigationLink { AboutView() } label: {
                 SettingsRow(title: "About WakeLock", value: Bundle.main.shortVersion)
             }
@@ -157,7 +168,8 @@ struct VibrationView: View {
     @EnvironmentObject private var engine: AlarmEngine
     @Environment(\.dismiss) private var dismiss
     @State private var interval = 5
-    @State private var duration = 15
+    @State private var duration = 30
+    @State private var armAhead = 2
     @State private var loaded = false
 
     var body: some View {
@@ -170,6 +182,7 @@ struct VibrationView: View {
                     preview.padding(.top, 16)
                     intervalPicker.padding(.top, 32)
                     durationPicker.padding(.top, 32)
+                    morningsPicker.padding(.top, 32)
                     notes.padding(.top, 28)
                 }
                 .padding(.horizontal, WL.margin)
@@ -181,11 +194,20 @@ struct VibrationView: View {
             guard !loaded else { return }
             interval = engine.settings.intervalSeconds
             duration = engine.settings.durationMinutes
+            armAhead = engine.settings.armAhead
             loaded = true
         }
+        .sensoryFeedback(.selection, trigger: interval)
+        .sensoryFeedback(.selection, trigger: duration)
+        .sensoryFeedback(.selection, trigger: armAhead)
     }
 
-    private var previewPulses: Int { max(120 / max(interval, 1), 1) }
+    private var draft: SequenceSettings {
+        SequenceSettings(intervalSeconds: interval, durationMinutes: duration, armAhead: armAhead)
+    }
+
+    /// Pulses in the first two minutes (or the whole sequence, if shorter).
+    private var previewPulses: Int { max(min(120, duration * 60) / max(interval, 1), 1) }
 
     private var preview: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -202,12 +224,10 @@ struct VibrationView: View {
             Eyebrow(text: "Interval")
             FlowLayout(spacing: 8) {
                 ForEach(SequenceSettings.intervalOptions, id: \.self) { option in
-                    Button { interval = option } label: {
-                        SegmentChip(title: WakeText.seconds(option), selected: option == interval)
+                    SegmentButton(title: WakeText.seconds(option), selected: option == interval,
+                                  accessibilityText: "Every \(WakeText.seconds(option))") {
+                        interval = option
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Every \(WakeText.seconds(option))")
-                    .accessibilityAddTraits(option == interval ? .isSelected : [])
                 }
             }
         }
@@ -223,9 +243,10 @@ struct VibrationView: View {
                 Eyebrow(text: "Duration")
                 Spacer()
                 Text("\(duration) min")
-                    .font(.title3.weight(.semibold))
+                    .font(.headline)
                     .monospacedDigit()
                     .foregroundStyle(Color.textPrimary)
+                    .accessibilityHidden(true)
             }
             Slider(value: index, in: 0...Double(max(options.count - 1, 1)), step: 1)
                 .tint(Color.textPrimary)
@@ -236,14 +257,28 @@ struct VibrationView: View {
                 Spacer()
                 Text("\(options.last ?? 30) min")
             }
-            .font(.footnote)
+            .font(.caption.weight(.medium))
             .foregroundStyle(Color.textTertiary)
             .accessibilityHidden(true)
         }
     }
 
+    private var morningsPicker: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Eyebrow(text: "Mornings kept armed")
+            FlowLayout(spacing: 8) {
+                ForEach(SequenceSettings.armAheadOptions, id: \.self) { n in
+                    SegmentButton(title: WakeText.mornings(n), selected: n == armAhead) { armAhead = n }
+                }
+            }
+            Text("Up to \(draft.horizonBudget) alarms held by iOS at once. Opening WakeLock tops them up.")
+                .font(.footnote)
+                .foregroundStyle(Color.textTertiary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
     private var notes: some View {
-        let draft = SequenceSettings(intervalSeconds: interval, durationMinutes: duration, armAhead: engine.settings.armAhead)
         let ends: String
         if let next = engine.nextOccurrence(now: Date()) {
             ends = "Ends at \(ClockFormat.short(next.start.addingTimeInterval(TimeInterval(duration * 60)))) unless you're up sooner."
@@ -254,9 +289,15 @@ struct VibrationView: View {
             Text("\(draft.alarmCount) pulses. \(ends)")
                 .font(.subheadline)
                 .foregroundStyle(Color.textSecondary)
-            Text("At 5 s the pulses stack on Apple Watch into one continuous vibration, so stopping one there doesn't end the morning.")
-                .font(.footnote)
-                .foregroundStyle(Color.textTertiary)
+            if interval == SequenceSettings.minimumInterval {
+                Text("At \(interval) s the pulses stack on Apple Watch into one continuous vibration, so stopping one there doesn't end the morning.")
+                    .font(.footnote)
+                    .foregroundStyle(Color.textTertiary)
+            } else {
+                Text("Longer gaps are gentler, but each pulse you stop on the Watch buys \(WakeText.seconds(interval)) of quiet.")
+                    .font(.footnote)
+                    .foregroundStyle(Color.textTertiary)
+            }
             Text("Tip: turn on Prominent Haptic on your Watch for stronger pulses.")
                 .font(.footnote)
                 .foregroundStyle(Color.textTertiary)
@@ -268,6 +309,7 @@ struct VibrationView: View {
         var s = engine.settings
         s.intervalSeconds = interval
         s.durationMinutes = duration
+        s.armAhead = armAhead
         engine.updateSettings(s)
         dismiss()
     }
@@ -279,45 +321,56 @@ struct EmergencyDisarmView: View {
     let onBackHome: () -> Void
     @EnvironmentObject private var engine: AlarmEngine
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var disarmedAt: Date?
     @State private var cleared = 0
     @State private var working = false
+
+    /// About two seconds: long enough not to happen by accident, short enough for a real emergency.
+    private let holdSeconds: Double = 2
 
     init(onBackHome: @escaping () -> Void) {
         self.onBackHome = onBackHome
     }
 
     var body: some View {
-        Group {
+        ZStack {
             if let at = disarmedAt {
                 disarmed(at: at)
+                    .transition(.opacity)
             } else {
                 confirm
+                    .transition(.opacity)
             }
         }
         .wlSheet()
         .interactiveDismissDisabled(working)
         .overlay(alignment: .bottom) { BannerView() }
+        .sensoryFeedback(.warning, trigger: disarmedAt)
     }
 
     private var armedMornings: Int { engine.horizon.filter { $0.end > Date() }.count }
 
     private var confirm: some View {
         let next = engine.nextOccurrence(now: Date())
+        let mornings = armedMornings
+        let scope = mornings > 0
+            ? "removes the pulses scheduled for the next \(WakeText.mornings(mornings))"
+            : "removes every WakeLock alarm"
         return ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                GlyphCircle(icon: "hand.raised", tint: .statusCritical, filled: true)
+                GlyphCircle(icon: "hand.raised.fill", tint: .statusCritical, filled: true)
                     .padding(.top, 40)
                 ScreenTitle(text: "Emergency disarm").padding(.top, 16)
-                Text("This removes every WakeLock alarm, including the pulses armed for the next \(WakeText.mornings(max(armedMornings, 1))), and pauses arming. WakeLock won't wake you until you resume arming.")
+                Text("This \(scope) and pauses arming. WakeLock won't wake you until you resume arming.")
                     .font(.body)
                     .foregroundStyle(Color.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.top, 16)
                 VStack(alignment: .leading, spacing: 12) {
                     IconLine(icon: "xmark", text: next.map { "Nothing pulses \(WakeText.dayTime($0.start))" } ?? "Nothing pulses until you resume")
-                    IconLine(icon: "checkmark", text: "Your alarms are kept")
-                    IconLine(icon: "arrow.triangle.2.circlepath", text: "Resume arming from Home to lock in again")
+                    IconLine(icon: "checkmark", text: "Your alarms are kept, just not armed")
+                    IconLine(icon: "arrow.triangle.2.circlepath", text: "Resume arming to lock in again")
                 }
                 .padding(.top, 20)
             }
@@ -326,13 +379,14 @@ struct EmergencyDisarmView: View {
         }
         .safeAreaInset(edge: .bottom) {
             VStack(spacing: 12) {
-                HoldToConfirm(title: "Hold to disarm", duration: 3) { disarm() }
+                HoldToConfirm(title: "Hold to disarm", duration: holdSeconds) { disarm() }
                     .disabled(working)
                 Button("Keep my alarms") { dismiss() }
                     .buttonStyle(WLButtonStyle(kind: .outline))
                     .disabled(working)
             }
             .padding(.horizontal, WL.buttonMargin)
+            .padding(.top, 12)
             .padding(.bottom, 8)
             .background(Color.bgRaised)
         }
@@ -346,7 +400,7 @@ struct EmergencyDisarmView: View {
                     .padding(.top, 12)
                 GlyphCircle(icon: "lock.open", tint: .textSecondary)
                     .padding(.top, 72)
-                HeroText(text: "Disarmed.", size: 44)
+                HeroText(text: "Disarmed.", size: 48)
                     .padding(.top, 16)
                     .accessibilityAddTraits(.isHeader)
                 Text("No WakeLock alarm will ring and nothing is scheduled. Your alarms are saved; arming stays paused until you resume it.")
@@ -360,12 +414,28 @@ struct EmergencyDisarmView: View {
                     .padding(.top, 16)
             }
             .padding(.horizontal, WL.margin)
+            .padding(.bottom, 24)
         }
         .safeAreaInset(edge: .bottom) {
-            Button("Back home") { onBackHome() }
-                .buttonStyle(WLButtonStyle(kind: .secondary))
-                .padding(.horizontal, WL.buttonMargin)
-                .padding(.bottom, 8)
+            VStack(spacing: 12) {
+                Button { resume() } label: {
+                    if working {
+                        ProgressView().tint(Color.textPrimary)
+                    } else {
+                        Text("Resume arming")
+                    }
+                }
+                .buttonStyle(WLButtonStyle(kind: .outline))
+                .disabled(working)
+                .accessibilityHint("Arms your alarms again and returns to Home.")
+                Button("Back to Home") { onBackHome() }
+                    .buttonStyle(WLButtonStyle(kind: .secondary))
+                    .disabled(working)
+            }
+            .padding(.horizontal, WL.buttonMargin)
+            .padding(.top, 12)
+            .padding(.bottom, 8)
+            .background(Color.bgRaised)
         }
     }
 
@@ -376,8 +446,18 @@ struct EmergencyDisarmView: View {
         Task {
             await engine.emergencyDisarm()
             cleared = mornings
-            disarmedAt = Date()
             working = false
+            withAnimation(reduceMotion ? nil : Animation.easeOut(duration: 0.35)) { disarmedAt = Date() }
+        }
+    }
+
+    private func resume() {
+        guard !working else { return }
+        working = true
+        Task {
+            await engine.resumeArming()
+            working = false
+            onBackHome()
         }
     }
 }
@@ -416,10 +496,18 @@ struct AboutView: View {
                         SettingsRow(title: "Silent sound", value: engine.sound.label)
                     }
                     .buttonStyle(.plain)
-                    Button { Task { await engine.runQuickTest() } } label: {
+                    Button {
+                        Task {
+                            await engine.runQuickTest()
+                            if engine.activeOccurrence(now: Date())?.isTest ?? false {
+                                engine.banner = "Test armed: 12 pulses from 15 s. End it with I'M UP on Home."
+                            }
+                        }
+                    } label: {
                         SettingsRow(title: "Run quick test", showsChevron: false)
                     }
                     .buttonStyle(.plain)
+                    .accessibilityHint("Arms 12 silent pulses starting in 15 seconds.")
                     Button {
                         verifying = true
                         Task {
