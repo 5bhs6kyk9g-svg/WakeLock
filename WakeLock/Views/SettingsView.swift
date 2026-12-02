@@ -12,6 +12,7 @@ struct SettingsView: View {
             Form {
                 vibration
                 upcoming
+                DeskSettingsSection()
                 permissions
                 safety
                 advanced

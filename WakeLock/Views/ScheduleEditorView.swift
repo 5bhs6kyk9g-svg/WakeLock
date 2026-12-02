@@ -77,7 +77,25 @@ struct ScheduleEditorView: View {
                 }
 
                 Section {
-                    TextField("Label (optional)", text: $draft.label)
+                    TextField(draft.isDesk ? "Name, e.g. Morning deep work" : "Label (optional)", text: $draft.label)
+                }
+
+                Section {
+                    Picker("Ends with", selection: $draft.endMode) {
+                        Text("I'M UP").tag(WakeSchedule.EndMode.wake)
+                        Text("Desk Lock").tag(WakeSchedule.EndMode.desk)
+                    }
+                    .pickerStyle(.segmented)
+                    .listRowBackground(Color.clear)
+                    .listRowInsets(EdgeInsets())
+                } header: {
+                    Text("Ends with")
+                } footer: {
+                    Text(draft.isDesk
+                         ? (engine.pairings.isEmpty
+                            ? "Desk Lock ends only at your Mac. No Mac is paired yet: pair one in Settings → Desk Lock."
+                            : "Ends only when you scan or type the code on your Mac, or your Mac confirms you're there. Emergency override is always available.")
+                         : "Ends when you press I'M UP in WakeLock.")
                 }
 
                 if !isNew {

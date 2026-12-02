@@ -8,6 +8,8 @@
 //    time-zone change and background refresh tops it up (Reconciler in Shared/Core).
 //  - Nothing at wake-up time depends on WakeLock running: all alarms are already in AlarmKit.
 //  - Only I'M UP (or Emergency disarm) inside this app on the iPhone ends a sequence.
+//    Desk Lock sequences instead end only with proof from the paired Mac (AlarmEngine+Desk.swift)
+//    or the emergency override; I'M UP refuses them.
 //  - Silent only: alarms are never scheduled unless the silent sound file is in the bundle.
 import Foundation
 import UIKit
@@ -64,14 +66,18 @@ final class AlarmEngine: ObservableObject {
     @Published private(set) var lastReconcile: Date?
     @Published private(set) var lastReconcileSummary = ""
     @Published var banner: String?
+    // Desk Lock (AlarmEngine+Desk.swift)
+    @Published var pairings: [DeskPairing] = DeskKeychain.load()
+    @Published var attendance: [AttendanceRecord] = AttendanceStore.load()
+    @Published var deskLink: DeskLinkState = .idle
 
-    private let manager = AlarmManager.shared
-    private let log = DiagnosticLog.shared
+    let manager = AlarmManager.shared
+    let log = DiagnosticLog.shared
     private let defaults = UserDefaults.standard
     private let ledgerURL: URL
-    private var calendar: Calendar { Calendar.autoupdatingCurrent }
-    private var reconciling = false
-    private var reconcileAgain = false
+    var calendar: Calendar { Calendar.autoupdatingCurrent }
+    var reconciling = false
+    var reconcileAgain = false
     private var pendingRearm = false
     private var started = false
     private var lastStates: [UUID: Bool] = [:]     // id → isAlerting
@@ -321,6 +327,7 @@ final class AlarmEngine: ObservableObject {
         let now = Date()
         authorization = manager.authorizationState
         disableFinishedOneOffs(now: now)
+        recordMissedDeskSessions(now: now)
         ledger.pruneDismissed(now: now)
         planned = Planner.occurrences(for: schedules, settings: settings, now: now, calendar: calendar,
                                       days: max(8, settings.armAhead + 2))
@@ -412,14 +419,15 @@ final class AlarmEngine: ObservableObject {
         var failures = 0
         outer: for req in requests {
             let occ = req.occurrence
-            var armed = ledger.occurrences[occ.key] ?? ArmedOccurrence(key: occ.key, start: occ.start, end: occ.end)
+            var armed = ledger.occurrences[occ.key]
+                ?? ArmedOccurrence(key: occ.key, start: occ.start, end: occ.end, deskLock: occ.deskLock, label: sessionLabel(occ))
             let indexByDate = Dictionary(occ.fireDates.enumerated().map { (Reconciler.secondKey($1), $0 + 1) },
                                          uniquingKeysWith: { a, _ in a })
             for date in req.missing {
                 let index = indexByDate[Reconciler.secondKey(date)] ?? 0
                 let id = UUID()
                 do {
-                    _ = try await manager.schedule(id: id, configuration: configuration(id: id, index: index, count: occ.count, fire: date))
+                    _ = try await manager.schedule(id: id, configuration: configuration(id: id, index: index, count: occ.count, fire: date, desk: occ.deskLock))
                     // I'M UP or Emergency disarm may have run while we were awaiting: never
                     // resurrect a morning that was just ended or disarmed.
                     if paused || ledger.isDismissed(occ) {
@@ -476,12 +484,19 @@ final class AlarmEngine: ObservableObject {
         return scheduled
     }
 
-    private func configuration(id: UUID, index: Int, count: Int, fire: Date) -> AlarmManager.AlarmConfiguration<WakeMetadata> {
+    private func configuration(id: UUID, index: Int, count: Int, fire: Date, desk: Bool = false) -> AlarmManager.AlarmConfiguration<WakeMetadata> {
         // iOS 26.1+ draws its own stop control and ignores `stopButton`; this initializer is the one
-        // available on the 26.0 deployment target.
-        let alert = AlarmPresentation.Alert(
-            title: LocalizedStringResource(stringLiteral: "WakeLock \(index)/\(count) · end it on iPhone"),
-            stopButton: AlarmButton(text: "Stop", textColor: .white, systemImageName: "stop.fill"))
+        // available on the 26.0 deployment target. Desk Lock alarms add an "At desk" button whose
+        // intent asks the paired Mac (DeskCheckIntent); the sound and schedule are identical.
+        let alert = desk
+            ? AlarmPresentation.Alert(
+                title: LocalizedStringResource(stringLiteral: "Desk Lock \(index)/\(count) · scan your Mac to end"),
+                stopButton: AlarmButton(text: "Stop", textColor: .white, systemImageName: "stop.fill"),
+                secondaryButton: AlarmButton(text: "At desk", textColor: .white, systemImageName: "desktopcomputer"),
+                secondaryButtonBehavior: .custom)
+            : AlarmPresentation.Alert(
+                title: LocalizedStringResource(stringLiteral: "WakeLock \(index)/\(count) · end it on iPhone"),
+                stopButton: AlarmButton(text: "Stop", textColor: .white, systemImageName: "stop.fill"))
         let attributes = AlarmAttributes<WakeMetadata>(
             presentation: AlarmPresentation(alert: alert),
             metadata: WakeMetadata(index: index, count: count),
@@ -491,7 +506,7 @@ final class AlarmEngine: ObservableObject {
             schedule: .fixed(fire),
             attributes: attributes,
             stopIntent: StopWakeAlarmIntent(alarmID: id.uuidString),
-            secondaryIntent: nil,
+            secondaryIntent: desk ? DeskCheckIntent(alarmID: id.uuidString) : nil,
             sound: sound.alertSound)
     }
 
@@ -501,6 +516,18 @@ final class AlarmEngine: ObservableObject {
     /// verifies it is gone, then tops up the next mornings. Other sequences are untouched.
     @discardableResult
     func imUp() async -> Bool {
+        if let active = activeOccurrence(now: Date()), active.deskLock {
+            log.log("I'M UP refused: \(active.isTest ? "desk quick test" : Self.dayTime(active.start, calendar: calendar)) is Desk Lock")
+            banner = "This is a Desk Lock session. Scan the code on your Mac to end it."
+            return false
+        }
+        return await endActive(attendance: nil)
+    }
+
+    /// Ends the active sequence (see `activeOccurrence`). Used by I'M UP, Desk Lock proof and the
+    /// emergency override. `attendance` is recorded only once removal is verified.
+    @discardableResult
+    func endActive(attendance outcome: (AttendanceRecord.Outcome, AttendanceRecord.Method?)?) async -> Bool {
         let now = Date()
         guard let system = readSystem() else { return false }
         let target = activeOccurrence(now: now)
@@ -538,7 +565,11 @@ final class AlarmEngine: ObservableObject {
         refreshSystem(reason: "I'M UP")
         if left.isEmpty {
             log.log("I'M UP verified: \(targets.count) alarms removed, none left from this sequence")
-            banner = target?.isTest == true ? "Quick test ended." : "Good morning. This morning's alarm is off."
+            banner = target?.isTest == true ? "Quick test ended."
+                : target?.deskLock == true ? "You're at your desk. Session started." : "Good morning. This morning's alarm is off."
+            if let target, target.deskLock, let outcome {
+                recordAttendance(target, outcome: outcome.0, method: outcome.1, at: now)
+            }
         } else {
             log.log("I'M UP: \(left.count) alarms could NOT be removed")
             banner = "\(left.count) alarms could not be removed. Use Emergency disarm in Settings."
@@ -588,7 +619,7 @@ final class AlarmEngine: ObservableObject {
     }
 
     /// Quick test: 12 alarms 5 s apart starting in 15 s. End it with I'M UP.
-    func runQuickTest() async {
+    func runQuickTest(desk: Bool = false) async {
         if authorization == .notDetermined {
             authorization = (try? await manager.requestAuthorization()) ?? manager.authorizationState
         }
@@ -598,12 +629,13 @@ final class AlarmEngine: ObservableObject {
         while reconciling { try? await Task.sleep(for: .milliseconds(200)) }
         reconciling = true
         let start = Date().addingTimeInterval(15)
-        let occ = Occurrence(start: start, end: start.addingTimeInterval(55), intervalSeconds: 5, scheduleIDs: [])
-        var armed = ArmedOccurrence(key: "test-" + occ.key, start: occ.start, end: occ.end, isTest: true)
+        let occ = Occurrence(start: start, end: start.addingTimeInterval(desk ? 175 : 55), intervalSeconds: 5, scheduleIDs: [])
+        var armed = ArmedOccurrence(key: "test-" + occ.key, start: occ.start, end: occ.end, isTest: true,
+                                    deskLock: desk, label: desk ? "Desk Lock test" : "")
         for (i, date) in occ.fireDates.enumerated() {
             let id = UUID()
             do {
-                _ = try await manager.schedule(id: id, configuration: configuration(id: id, index: i + 1, count: occ.count, fire: date))
+                _ = try await manager.schedule(id: id, configuration: configuration(id: id, index: i + 1, count: occ.count, fire: date, desk: desk))
                 armed.alarms[id] = date
                 ledger.occurrences[armed.key] = armed
                 saveLedger()
@@ -612,8 +644,9 @@ final class AlarmEngine: ObservableObject {
         ledger.occurrences[armed.key] = armed
         saveLedger()
         refreshSystem(reason: "quick test")
-        log.log("Quick test armed: \(armed.alarms.count)/\(occ.count), first at \(Self.clock(start))")
-        banner = "Quick test: \(armed.alarms.count) alarms from \(Self.clock(start)), 5 s apart. Press I'M UP to end."
+        log.log("\(desk ? "Desk " : "")Quick test armed: \(armed.alarms.count)/\(occ.count), first at \(Self.clock(start))")
+        banner = "\(desk ? "Desk Lock test" : "Quick test"): \(armed.alarms.count) alarms from \(Self.clock(start)), 5 s apart. "
+            + (desk ? "Scan your Mac's code to end." : "Press I'M UP to end.")
         reconciling = false
         if reconcileAgain {
             reconcileAgain = false
@@ -623,7 +656,7 @@ final class AlarmEngine: ObservableObject {
 
     // MARK: - AlarmKit state
 
-    private func readSystem() -> [SystemAlarm]? {
+    func readSystem() -> [SystemAlarm]? {
         do {
             return try manager.alarms.map { a in
                 var fire: Date?
@@ -683,7 +716,7 @@ final class AlarmEngine: ObservableObject {
         return "untracked \(id.uuidString.prefix(8))"
     }
 
-    private func cancelQuietly(_ id: UUID) {
+    func cancelQuietly(_ id: UUID) {
         do { try manager.cancel(id: id) } catch {
             // Expected for alarms that already fired or were stopped.
         }
@@ -743,7 +776,7 @@ final class AlarmEngine: ObservableObject {
         if let data = try? JSONEncoder().encode(schedules) { defaults.set(data, forKey: Key.schedules) }
     }
 
-    private func saveLedger() {
+    func saveLedger() {
         if let data = try? JSONEncoder().encode(ledger) {
             try? data.write(to: ledgerURL, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
         }

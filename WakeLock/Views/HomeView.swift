@@ -15,7 +15,11 @@ struct HomeView: View {
                         VStack(spacing: 20) {
                             HeroCard(now: context.date, onAdd: { creating = true }, onSettings: { showSettings = true })
                             ForEach(engine.warnings(now: context.date)) { WarningCard(warning: $0) }
-                            imUpButton(now: context.date)
+                            if engine.activeOccurrence(now: context.date)?.deskLock == true {
+                                DeskEndPanel(now: context.date)
+                            } else {
+                                imUpButton(now: context.date)
+                            }
                         }
                     }
                     alarmsSection
@@ -26,6 +30,7 @@ struct HomeView: View {
                 .frame(maxWidth: .infinity)
             }
             .background(Color(.systemGroupedBackground).ignoresSafeArea())
+            .task { await engine.deskPollLoop() }
             .navigationTitle("WakeLock")
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -135,8 +140,15 @@ private struct HeroCard: View {
                 }
                 .padding(.vertical, 12)
             case .ringing:
-                Text("Wake up").font(.system(size: 56, weight: .bold, design: .rounded))
-                Text("Press I'M UP below to end it.").foregroundStyle(.secondary)
+                if let desk = engine.activeOccurrence(now: now), desk.deskLock {
+                    Text("Get to your desk").font(.system(size: 44, weight: .bold, design: .rounded))
+                        .multilineTextAlignment(.center)
+                    Text("\(desk.label.isEmpty ? "Desk Lock" : desk.label) · ringing for \(elapsed(since: desk.start))")
+                        .foregroundStyle(.secondary).monospacedDigit()
+                } else {
+                    Text("Wake up").font(.system(size: 56, weight: .bold, design: .rounded))
+                    Text("Press I'M UP below to end it.").foregroundStyle(.secondary)
+                }
             default:
                 if let next {
                     nextAlarm(next)
@@ -170,6 +182,11 @@ private struct HeroCard: View {
     private func nextAlarm(_ next: Occurrence) -> some View {
         let h = engine.health(next, now: now)
         VStack(spacing: 6) {
+            if next.deskLock {
+                Label("Desk Lock · \(engine.sessionLabel(next))", systemImage: "desktopcomputer")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.orange)
+            }
             ClockText(date: next.start, size: 84, weight: .thin)
             Text(dayLine(next.start))
                 .font(.headline)
@@ -204,6 +221,11 @@ private struct HeroCard: View {
         if cal.isDateInToday(d) { return "Today · \(day)" }
         if cal.isDateInTomorrow(d) { return "Tomorrow · \(day)" }
         return day
+    }
+
+    private func elapsed(since d: Date) -> String {
+        let s = max(0, Int(now.timeIntervalSince(d)))
+        return String(format: "%d:%02d", s / 60, s % 60)
     }
 
     private func countdown(to d: Date) -> String {
@@ -272,6 +294,11 @@ private struct ScheduleRow: View {
             Button(action: onEdit) {
                 VStack(alignment: .leading, spacing: 2) {
                     ClockText(date: schedule.timeDate, size: 44, weight: .light)
+                    if schedule.isDesk {
+                        Label("Desk Lock", systemImage: "desktopcomputer")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.orange)
+                    }
                     Text(subtitle)
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
