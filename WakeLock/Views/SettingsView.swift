@@ -6,12 +6,16 @@ struct SettingsView: View {
     @EnvironmentObject private var engine: AlarmEngine
     @Environment(\.dismiss) private var dismiss
     @State private var confirmDisarm = false
+    @State private var confirmEscalationTest = false
 
     var body: some View {
         NavigationStack {
             Form {
                 vibration
                 upcoming
+                WindDownSection()
+                BlockingSection()
+                HealthSection()
                 DeskSettingsSection()
                 permissions
                 safety
@@ -128,6 +132,17 @@ struct SettingsView: View {
                 LabeledContent("Silent sound", value: engine.sound.label)
             }
             Button("Run Quick Test") { Task { await engine.runQuickTest() } }
+            Button("Run Escalation Test (sound after 1 min)") { confirmEscalationTest = true }
+                .confirmationDialog("This test plays an audible tone from 1 minute in until you press I'M UP.",
+                                    isPresented: $confirmEscalationTest, titleVisibility: .visible) {
+                    Button("Start escalation test") { Task { await engine.runQuickTest(audibleAfter: 60) } }
+                }
+            Button("Run Overlap Test (wake + Desk Lock)") {
+                Task {
+                    await engine.runQuickTest(desk: true, startIn: 25)
+                    await engine.runQuickTest(startIn: 15)
+                }
+            }
             Button("Verify Alarms Now") { Task { await engine.verifyNow() } }
             NavigationLink("Diagnostics") { DiagnosticsView() }
         }

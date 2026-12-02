@@ -26,7 +26,7 @@ extension AlarmEngine {
     /// The Desk Lock session a user-initiated proof (code / QR / override) would end: ringing,
     /// running, or starting within the hour.
     var activeDesk: ArmedOccurrence? {
-        activeOccurrence(now: Date()).flatMap { $0.deskLock ? $0 : nil }
+        activeOccurrence(now: Date(), matching: { $0.deskLock })
     }
 
     /// The Desk Lock session AUTOMATIC paths (Wi-Fi poll, alarm button) may end: only one that is
@@ -237,23 +237,43 @@ extension AlarmEngine {
     // MARK: Attendance
 
     func recordAttendance(_ occ: ArmedOccurrence, outcome: AttendanceRecord.Outcome, method: AttendanceRecord.Method?, at: Date) {
-        guard !occ.isTest else { return }   // tests don't count toward the streak
+        guard !occ.isTest else { return }   // tests don't count toward streaks
         attendance.removeAll { $0.sessionKey == occ.key }
         attendance.insert(AttendanceRecord(sessionKey: occ.key, label: occ.label, scheduledStart: occ.start,
-                                           endedAt: at, outcome: outcome, method: method), at: 0)
+                                           endedAt: at, outcome: outcome, method: method,
+                                           category: occ.kind == .work ? .work : .wake), at: 0)
         AttendanceStore.save(attendance)
     }
 
-    /// Desk Lock sessions whose sequence ran out without proof are recorded as missed. Called
-    /// with the keys reconcile is about to drop, before they leave the ledger.
-    func recordMissedDeskSessions(now: Date, dropping: [String]) {
+    /// Records a bedtime result (check-in / Health / unverified).
+    func recordBedtime(key: String, bedtime: Date, outcome: AttendanceRecord.Outcome, method: AttendanceRecord.Method?, at: Date?) {
+        if let e = attendance.first(where: { $0.sessionKey == key }) {
+            if e.outcome == .override { return }                       // an override is final
+            if outcome != .override && e.outcome != .unverified && method != .health { return }
+            if e == AttendanceRecord(sessionKey: key, label: "Bedtime", scheduledStart: bedtime, endedAt: at,
+                                     outcome: outcome, method: method, category: .bedtime) { return }
+        }
+        attendance.removeAll { $0.sessionKey == key }
+        attendance.insert(AttendanceRecord(sessionKey: key, label: "Bedtime", scheduledStart: bedtime, endedAt: at,
+                                           outcome: outcome, method: method, category: .bedtime), at: 0)
+        attendance.sort { $0.scheduledStart > $1.scheduledStart }
+        AttendanceStore.save(attendance)
+    }
+
+    /// Sequences (wake-ups and work sessions) that ran out without being completed are recorded
+    /// as missed. Called with the keys reconcile is about to drop, before they leave the ledger.
+    func recordMissedSessions(now: Date, dropping: [String]) {
         let finished = dropping.compactMap { ledger.occurrences[$0] }.filter {
-            $0.deskLock && !$0.isTest && $0.end < now && ledger.dismissed[$0.key] == nil
+            !$0.isTest && $0.end < now && ledger.dismissed[$0.key] == nil
         }
         guard !finished.isEmpty else { return }
-        let updated = Attendance.withMissed(attendance, finished: finished.map { ($0.key, $0.label, $0.start) })
+        var updated = attendance
+        for kind in CommitmentKind.allCases {
+            let f = finished.filter { $0.kind == kind }.map { ($0.key, $0.label, $0.start) }
+            updated = Attendance.withMissed(updated, finished: f, category: kind == .work ? .work : .wake)
+        }
         if updated.count != attendance.count {
-            log.log("Desk Lock: \(updated.count - attendance.count) session(s) recorded as missed")
+            log.log("\(updated.count - attendance.count) commitment(s) recorded as missed")
             attendance = updated
             AttendanceStore.save(attendance)
         }

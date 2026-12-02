@@ -279,13 +279,33 @@ public enum PresencePolicy {
 
 // MARK: - Attendance
 
+public enum AdherenceCategory: String, Codable, Hashable, Sendable, CaseIterable, Identifiable {
+    case wake, bedtime, work
+    public var id: String { rawValue }
+    public var title: String {
+        switch self {
+        case .wake: return "Wake"
+        case .bedtime: return "Bedtime"
+        case .work: return "Work"
+        }
+    }
+}
+
+/// One commitment's result: a wake-up, a bedtime or a work session. (Called "attendance" since
+/// v1.1, when it only held Desk Lock sessions; those decode as `.work`.)
 public struct AttendanceRecord: Codable, Hashable, Sendable, Identifiable {
     public enum Outcome: String, Codable, Sendable {
-        case atDesk          // proved with code / QR / LAN
-        case override        // emergency override
-        case missed          // sequence ran out without proof
+        case atDesk          // completed: I'M UP, Mac proof, or bedtime kept (raw value kept from v1.1)
+        case override        // emergency override / emergency unlock
+        case missed          // sequence ran out, or bedtime verifiably late
+        case unverified      // bedtime with no check-in and no Health data: not counted either way
     }
-    public enum Method: String, Codable, Sendable { case qr, code, lan, intent }
+    public enum Method: String, Codable, Sendable {
+        case qr, code, lan, intent     // Mac proof
+        case iphone                    // I'M UP in WakeLock
+        case checkIn                   // bedtime check-in in WakeLock (self-reported)
+        case health                    // bedtime from Apple Health sleep data
+    }
 
     public var id: String { sessionKey }
     public var sessionKey: String
@@ -294,36 +314,61 @@ public struct AttendanceRecord: Codable, Hashable, Sendable, Identifiable {
     public var endedAt: Date?
     public var outcome: Outcome
     public var method: Method?
+    public var category: AdherenceCategory
 
-    public init(sessionKey: String, label: String, scheduledStart: Date, endedAt: Date?, outcome: Outcome, method: Method? = nil) {
+    public init(sessionKey: String, label: String, scheduledStart: Date, endedAt: Date?, outcome: Outcome,
+                method: Method? = nil, category: AdherenceCategory = .work) {
         self.sessionKey = sessionKey; self.label = label; self.scheduledStart = scheduledStart
-        self.endedAt = endedAt; self.outcome = outcome; self.method = method
+        self.endedAt = endedAt; self.outcome = outcome; self.method = method; self.category = category
     }
 
-    /// Seconds from the scheduled start to proof at the desk (0 if proved early).
-    public var secondsToDesk: Int? {
-        guard outcome == .atDesk, let e = endedAt else { return nil }
+    private enum CodingKeys: String, CodingKey { case sessionKey, label, scheduledStart, endedAt, outcome, method, category }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        sessionKey = try c.decode(String.self, forKey: .sessionKey)
+        label = try c.decodeIfPresent(String.self, forKey: .label) ?? ""
+        scheduledStart = try c.decode(Date.self, forKey: .scheduledStart)
+        endedAt = try c.decodeIfPresent(Date.self, forKey: .endedAt)
+        outcome = (try? c.decode(Outcome.self, forKey: .outcome)) ?? .unverified
+        method = try? c.decodeIfPresent(Method.self, forKey: .method)
+        category = (try? c.decodeIfPresent(AdherenceCategory.self, forKey: .category)) ?? .work
+    }
+
+    public var isCompleted: Bool { outcome == .atDesk }
+
+    /// Seconds from the scheduled start to completion (0 if completed early). Wake-ups and work
+    /// sessions only: a bedtime has no "time to complete".
+    public var secondsToComplete: Int? {
+        guard outcome == .atDesk, category != .bedtime, let e = endedAt else { return nil }
         return max(0, Int(e.timeIntervalSince(scheduledStart)))
     }
+
+    /// v1.1 name.
+    public var secondsToDesk: Int? { secondsToComplete }
 }
 
 public enum Attendance {
-    /// Consecutive sessions proved at the desk, newest first. Overrides and misses break it.
+    /// Consecutive Desk Lock / work sessions proved at the desk, newest first. Overrides and
+    /// misses break it. (Per-day streaks across all commitments: `Adherence`.)
     public static func streak(_ records: [AttendanceRecord]) -> Int {
         var n = 0
-        for r in records.sorted(by: { $0.scheduledStart > $1.scheduledStart }) {
+        for r in records.filter({ $0.category == .work }).sorted(by: { $0.scheduledStart > $1.scheduledStart }) {
             guard r.outcome == .atDesk else { break }
             n += 1
         }
         return n
     }
 
-    /// Adds `missed` records for desk sessions that finished without being ended.
-    public static func withMissed(_ records: [AttendanceRecord], finished: [(key: String, label: String, start: Date)]) -> [AttendanceRecord] {
+    /// Adds `missed` records for sequences that finished without being ended.
+    public static func withMissed(_ records: [AttendanceRecord],
+                                  finished: [(key: String, label: String, start: Date)],
+                                  category: AdherenceCategory = .work) -> [AttendanceRecord] {
         var out = records
         let known = Set(records.map(\.sessionKey))
         for f in finished where !known.contains(f.key) {
-            out.append(AttendanceRecord(sessionKey: f.key, label: f.label, scheduledStart: f.start, endedAt: nil, outcome: .missed))
+            out.append(AttendanceRecord(sessionKey: f.key, label: f.label, scheduledStart: f.start, endedAt: nil,
+                                        outcome: .missed, category: category))
         }
         return out.sorted { $0.scheduledStart > $1.scheduledStart }
     }

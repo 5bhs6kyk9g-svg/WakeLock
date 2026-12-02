@@ -15,11 +15,14 @@ struct HomeView: View {
                         VStack(spacing: 20) {
                             HeroCard(now: context.date, onAdd: { creating = true }, onSettings: { showSettings = true })
                             ForEach(engine.warnings(now: context.date)) { WarningCard(warning: $0) }
-                            if engine.activeOccurrence(now: context.date)?.deskLock == true {
-                                DeskEndPanel(now: context.date)
-                            } else {
-                                imUpButton(now: context.date)
-                            }
+                            // Commitments are independent: a Mac session and an iPhone wake-up
+                            // can both be active, each with its own way to end it.
+                            let desk = engine.activeDesk
+                            let phone = engine.activeOccurrence(now: context.date, matching: { !$0.deskLock })
+                            if desk != nil { DeskEndPanel(now: context.date) }
+                            if desk == nil || phone != nil { imUpButton(now: context.date) }
+                            bedtimeCard(now: context.date)
+                            consistencyStrip
                         }
                     }
                     alarmsSection
@@ -56,14 +59,15 @@ struct HomeView: View {
 
     @ViewBuilder
     private func imUpButton(now: Date) -> some View {
-        let active = engine.activeOccurrence(now: now)
-        let enabled = engine.canEnd(now: now)
+        let active = engine.activeOccurrence(now: now, matching: { !$0.deskLock })
+        let untrackedRinging = engine.isRinging && engine.systemAlarms.contains { $0.isAlerting && !engine.ledger.allIDs.contains($0.id) }
+        let enabled = active != nil || untrackedRinging
         let early = !engine.isRinging && (active.map { now < $0.start } ?? false)
         Button {
             if early { confirmEarly = true } else { Task { await engine.imUp() } }
         } label: {
             VStack(spacing: 4) {
-                Text("I'M UP")
+                Text(active?.kind == .work ? "I'M HERE" : "I'M UP")
                     .font(.system(size: 34, weight: .heavy, design: .rounded))
                     .tracking(1)
                 Text(engine.isRinging && active == nil ? "End the ringing alarms" : imUpCaption(active: active, early: early))
@@ -91,6 +95,63 @@ struct HomeView: View {
         guard let active else { return "Available from an hour before your alarm" }
         if active.isTest { return "End the quick test" }
         return early ? "Already awake? End it before it starts" : "End this morning's alarm"
+    }
+
+    // MARK: Bedtime and consistency
+
+    @ViewBuilder
+    private func bedtimeCard(now: Date) -> some View {
+        if let b = engine.checkInTarget(now: now), !engine.hasCheckedIn(b), now < b.bedtime.addingTimeInterval(BedtimeVerifier.resolveAfter) {
+            Button { engine.checkInForBed() } label: {
+                HStack {
+                    Image(systemName: "moon.zzz.fill").font(.title2)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("I'm in bed").font(.headline)
+                        Text("Bedtime \(b.bedtime.formatted(date: .omitted, time: .shortened)) · wake \(b.wake.formatted(date: .omitted, time: .shortened))")
+                            .font(.caption).opacity(0.8)
+                    }
+                    Spacer()
+                }
+                .padding(18)
+                .foregroundStyle(.white)
+                .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(Color.indigo.gradient))
+            }
+            .buttonStyle(PressableStyle())
+        }
+    }
+
+    private var consistencyStrip: some View {
+        let cal = Calendar.autoupdatingCurrent
+        let c = cal.dateComponents([.year, .month], from: Date())
+        let today = DayStamp(Date(), calendar: cal)
+        let st = Adherence.stats(engine.attendance, category: nil, year: c.year!, month: c.month!, today: today, calendar: cal)
+        let last7 = (0..<7).reversed().compactMap { cal.date(byAdding: .day, value: -$0, to: Date()) }.map { DayStamp($0, calendar: cal) }
+        let sums = Adherence.summaries(engine.attendance, days: last7, today: today, calendar: cal)
+        return NavigationLink { AdherenceView() } label: {
+            HStack(spacing: 14) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("\(st.currentStreak)").font(.system(.title, design: .rounded).weight(.semibold)).monospacedDigit()
+                    Text("day streak").font(.caption).foregroundStyle(.secondary)
+                }
+                Spacer()
+                HStack(spacing: 6) {
+                    ForEach(sums) { d in
+                        Circle().fill(d.overall.color)
+                            .overlay(Circle().stroke(Color.secondary.opacity(d.overall == .unscheduled ? 0.3 : 0)))
+                            .frame(width: 9, height: 9)
+                    }
+                }
+                Spacer()
+                VStack(alignment: .trailing, spacing: 2) {
+                    Text(st.monthRate.map { "\(Int(($0 * 100).rounded()))%" } ?? "–").font(.system(.title3, design: .rounded).weight(.semibold))
+                    Text("this month").font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            .padding(18)
+            .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(Color(.secondarySystemGroupedBackground)))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Consistency: \(st.currentStreak) day streak")
     }
 
     // MARK: Alarms
@@ -301,10 +362,18 @@ private struct ScheduleRow: View {
             Button(action: onEdit) {
                 VStack(alignment: .leading, spacing: 2) {
                     ClockText(date: schedule.timeDate, size: 44, weight: .light)
-                    if schedule.isDesk {
-                        Label("Desk Lock", systemImage: "desktopcomputer")
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(.orange)
+                    HStack(spacing: 8) {
+                        Label(schedule.kind == .work ? "Work Lock" : "Wake", systemImage: schedule.kind == .work ? "briefcase.fill" : "sun.max.fill")
+                        Label(schedule.isDesk ? "Mac" : "iPhone", systemImage: schedule.isDesk ? "desktopcomputer" : "iphone")
+                        if schedule.alarmMode == .audible { Label("Sound", systemImage: "speaker.wave.2.fill") }
+                        if schedule.alarmMode == .escalate { Label("Sound after \(schedule.escalateAfterMinutes)m", systemImage: "speaker.wave.1.fill") }
+                    }
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(schedule.isDesk ? .orange : .secondary)
+                    .labelStyle(.titleAndIcon)
+                    if let bed = schedule.bedtime {
+                        Text("Bed \(WakeSchedule.referenceDate(hour: bed.hour, minute: bed.minute).formatted(date: .omitted, time: .shortened)) · \(SleepPlan.describe(minutes: SleepPlan.durationMinutes(bedtime: bed, wake: schedule.time)))")
+                            .font(.caption).foregroundStyle(.indigo)
                     }
                     Text(subtitle)
                         .font(.subheadline)

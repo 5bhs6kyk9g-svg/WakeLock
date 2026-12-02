@@ -207,3 +207,84 @@ Either result is useful.
 **DL9. Mac launch at login.** Menu → Launch at login → on. Log out and back in; the icon should return. (Approve it in System Settings → Login Items if asked.)
 
 **DL10. Sleep Focus and network loss.** Run DL2 with Sleep Focus on, then with Wi-Fi off on the phone. Typing the code still works offline; only automatic end needs Wi-Fi.
+
+## v1.2 commitments: status (3 Dec 2026, branch `feature/commitments`)
+
+Legend as above. "Device" is ⏳ for everything new: nothing below has been tried on your iPhone, Watch or Mac yet.
+
+| Area | Implemented | Compiled | Unit | Device | Test |
+|---|---|---|---|---|---|
+| Wake-up and Work Lock commitments, independent sequences | ✅ | ✅ | ✅ | ⏳ | C1, C3 |
+| I'M UP ends only iPhone sequences; Mac proof only Mac ones | ✅ | ✅ | ✅ dismissal scoping | ⏳ | C1 |
+| Alarm mode Silent / Audible / Escalation (2/5/10/15 min), explicit opt-in | ✅ | ✅ | ✅ audible index | ⏳ | C2, C5 |
+| Never AlarmKit's default sound (bundled `alert_audible.caf`) | ✅ | ✅ | — (by code) | ⏳ | C2 |
+| Dismissal (iPhone or Mac) and mode locked while running | ✅ | ✅ | ✅ no escape twin | ⏳ | C4 |
+| Override recorded as override | ✅ | ✅ | ✅ adherence | ⏳ | C10 |
+| Missed wake-ups and work sessions recorded | ✅ | ✅ | ✅ | ⏳ | C11 |
+| Sleep schedule on wake-ups, circular wheel, weekday/weekend/custom | ✅ | ✅ | ✅ bedtimes, DST | ⏳ | C6 |
+| Wind-down reminders (offsets plus at bedtime) | ✅ | ✅ | ✅ | ⏳ | C7 |
+| Bedtime check-in (self-reported) | ✅ | ✅ | ✅ rules | ⏳ | C8 |
+| Monthly calendar, streaks, %, kept/missed/overridden, time-to-complete | ✅ placeholder UI | ✅ | ✅ | ⏳ | C9 |
+| Sleep Focus guidance (no automatic control; none exists) | ✅ | ✅ | — | ⏳ | — |
+| Distraction blocking (FamilyControls + DeviceActivity extension) | ✅ | ✅ | ✅ window | ❌ needs capability build | C13 |
+| Health bedtime verification | ✅ | ✅ | ✅ rules | ❌ needs capability build | C14 |
+| Migration of v1.0 / v1.1 data, keys unchanged | ✅ | ✅ | ✅ | ⏳ (just install over 1.1) | C0 |
+
+## v1.2 device tests
+**C0. Upgrade.** Install over 1.1. Your existing alarms must still be there and show **Wake · iPhone** (or **Work Lock · Mac** for Desk Lock ones). Settings → Upcoming should show them armed with no re-arming spinner.
+
+**C1. Overlap (most important).** Settings → Advanced → **Run Overlap Test (wake + Desk Lock)**. A wake test starts in 15 s and a Desk Lock test in 25 s, both silent and running at the same time.
+1. When both buzz, press **Stop** on the Watch. Both should keep coming.
+2. Press **I'M UP**. Only the wake test ends: the banner says "Quick test ended", and the Desk Lock alarms keep coming.
+3. End the Desk Lock test with your Mac's code. Everything stops.
+
+Pass: step 2 does not silence the Desk Lock alarms.
+
+**C2. Escalation.** Settings → Advanced → **Run Escalation Test** → confirm. Silent haptics for 1 minute, then a three-pip tone on each alarm.
+- Try it with the iPhone ring/silent switch both ways, and note whether the Watch plays sound.
+- Press I'M UP to end it.
+- Record: did sound start at about 1:00, was it the pips (not the loud system alarm), and did silent mode block it?
+
+**C3. Real independent commitments.**
+1. Create **Wake** in 3 minutes, dismissed on iPhone.
+2. Create **Work Lock** "Deep work" in 5 minutes, dismissed on Mac.
+3. When the wake-up rings, press I'M UP. At 5 minutes the work session must still ring and end only with the Mac code.
+
+**C4. No escape by editing.** While C3's work session rings, open it in the editor. Type, Dismiss on and Alarm should be greyed out with the lock note. Turning it off or deleting it must not stop the alarms. Only the Mac code or Emergency override ends it.
+
+**C5. Opt-in.** In the editor, choose Audible or Escalate. A "Play sound?" or "Escalate to sound?" alert must appear, and "Keep silent" must leave it Silent.
+
+**C6. Sleep wheel.** Edit a wake-up → Sleep schedule on.
+- Drag the moon and sun independently; the duration in the centre should update live, in 5-minute steps.
+- Set a bedtime of 8:10 PM and wake of 4:10 AM. The centre should show 8 hr.
+- Save. The row should show "Bed 8:10 PM · 8 hr".
+- Do weekdays and weekends with different times.
+
+**C7. Wind-down.**
+1. Settings → Wind-down → on, 30 and 10 min, plus At bedtime.
+2. Set a wake-up whose bedtime is about 35 minutes from now.
+3. Expect quiet notifications at −30, −10 and bedtime.
+
+**C8. Bedtime check-in.** Within an hour before bedtime, Home shows **I'm in bed**. Tap it. It's recorded as kept if you're not more than 15 minutes late, and missed if later. With no check-in and no Health data, it's "not verified" 8 h after bedtime.
+
+**C9. Consistency.** Tap the streak strip on Home. Check:
+- the month dots and the All / Wake / Bedtime / Work filter
+- current and longest streak, and %
+- kept, missed and overridden counts, and average time to complete
+
+**C10. Override.** During a Mac session, use Emergency override. It should end, and the calendar day should show orange (overridden). The streak resets.
+
+**C11. Missed.** Create a one-off wake-up in 2 minutes with a 5-minute duration (Settings → For). Ignore it, then open WakeLock about 10 minutes later. Today should show red (missed).
+
+**C12. Restart.** Arm a wake-up 10 minutes ahead, restart the iPhone and don't open WakeLock. It must still ring.
+
+**C13. Distraction blocking** (after BLOCKING.md setup).
+1. Pick one app, turn on Block at bedtime, and set a bedtime 5 minutes ahead.
+2. Force-quit WakeLock. At bedtime the app should show the Screen Time shield, and Phone must still work.
+3. Hold Emergency unlock for 3 s. The shield should lift, and the bedtime should be recorded as overridden.
+4. Restart the phone during a window. Is it still shielded?
+5. Revoke access in Settings → Screen Time. What happens to the shield?
+
+**C14. Health** (capability build, Apple Watch sleep tracking on). Turn on Verify bedtime with Health. After a night, bedtime should show kept or missed with method "health".
+
+**C15. Mac.** For a Work Lock session dismissed on the Mac, the Mac's code window should open at start and show its name.

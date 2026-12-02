@@ -8,38 +8,61 @@
 
 /* Begin PBXBuildFile section */
 		01E2BBEAA56CE7AE23AE0F30 /* StopWakeAlarmIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3E0073F7B96BC377FBB64E33 /* StopWakeAlarmIntent.swift */; };
+		05E139E7373EB00F5C3DAD19 /* BlockingManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 97F91FF23555B784C5875E1A /* BlockingManager.swift */; };
 		07B60F64F410DB2B6AA47707 /* WakeLockWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = 384188DA97D81ED623EE7B37 /* WakeLockWidget.swift */; };
+		0E7492B226F46FBD36E3A844 /* SleepSettingsViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 315CECEB22F45B9FA105DCBC /* SleepSettingsViews.swift */; };
+		15D893CB38854CB0A105047C /* DeviceActivity.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = F2B0649612B827BE1DADFB50 /* DeviceActivity.framework */; };
 		1ACE869FD9E889C575C79E7D /* AlarmEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B4DE3DB5D640C018D51960D /* AlarmEngine.swift */; };
+		1B81D516F0A1BE9A27071566 /* Adherence.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3CD80621464BA2A638543500 /* Adherence.swift */; };
+		2104E4A6C60CB1D9C504994E /* AdherenceView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF5592492DE157E6EF1ACC40 /* AdherenceView.swift */; };
 		2828DC67A34FEDA2151E41DB /* HomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6FAAF08A519189A68E305137 /* HomeView.swift */; };
 		293EA51414752448085D1447 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1776477A3C2E149E490DE30 /* SettingsView.swift */; };
 		2E3820010120CC402CBE1E44 /* Planner.swift in Sources */ = {isa = PBXBuildFile; fileRef = DE39B301074904166DC25625 /* Planner.swift */; };
+		395467A7B1F9ECEEFB64075E /* FamilyControls.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 84870CC2023D414A2C7288DB /* FamilyControls.framework */; };
+		3C0C1A3AB6CE3C28450302D9 /* ActivityMonitor.swift in Sources */ = {isa = PBXBuildFile; fileRef = EE0571E1BC63D1DDF8A0AF50 /* ActivityMonitor.swift */; };
 		4294B8EDCD068766EFF83FD0 /* dither_lsb.caf in Resources */ = {isa = PBXBuildFile; fileRef = C19F1DDC27DABF781A8312F2 /* dither_lsb.caf */; };
 		42FC6213A91FC0D316C4D1EA /* StopWakeAlarmIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3E0073F7B96BC377FBB64E33 /* StopWakeAlarmIntent.swift */; };
 		447B70AB4DA62405F879E607 /* WakeMetadata.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8E9DB85FEA6D7602F3521835 /* WakeMetadata.swift */; };
 		4889EF63D83E86DEEF7D5E00 /* DeskViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 364FEBCC236BBE0E93002137 /* DeskViews.swift */; };
 		55095311EDEAC9DD80B66F4B /* silence.caf in Resources */ = {isa = PBXBuildFile; fileRef = 6B65D1DCFF509FC59D358F6A /* silence.caf */; };
+		676F4D1B8562C7422FFEE404 /* BlockingShared.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7C8CF8CE03D184ADDA20B9DE /* BlockingShared.swift */; };
 		717095305150B9C182CCD85F /* AlarmEngine+Desk.swift in Sources */ = {isa = PBXBuildFile; fileRef = C5C3EB349695BB3CB1171D50 /* AlarmEngine+Desk.swift */; };
 		804918442CD231AE61920E75 /* WakeModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 41C11829165B8EF42B01DE19 /* WakeModels.swift */; };
 		80724272FD9F5B48B77E6C06 /* DeskStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5013F010298C0DE064763B04 /* DeskStore.swift */; };
+		85F616089EA9029FF14C296B /* AlarmEngine+Sleep.swift in Sources */ = {isa = PBXBuildFile; fileRef = F459F8FA02C69702D588514F /* AlarmEngine+Sleep.swift */; };
 		896466CC3BC63C36555B7258 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = EE4B1540286123A4DA229A7D /* Assets.xcassets */; };
+		995A84A92518B4E581C238A8 /* HealthSleep.swift in Sources */ = {isa = PBXBuildFile; fileRef = 234D63F460DACC0D1CFD2284 /* HealthSleep.swift */; };
 		9AFD471F0BAA4474238452EC /* DeskLock.swift in Sources */ = {isa = PBXBuildFile; fileRef = CFC8273A746CDF1F1E09AEF4 /* DeskLock.swift */; };
 		9D667615204B5957D8D00DAB /* WakeLockApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7D5C12991C174ED35A10F937 /* WakeLockApp.swift */; };
+		A1B4D084312C6B4C72451716 /* BlockingShared.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7C8CF8CE03D184ADDA20B9DE /* BlockingShared.swift */; };
 		A3793A98E078E0A2E09D14A7 /* noise_-60dBFS.caf in Resources */ = {isa = PBXBuildFile; fileRef = BF2877564160F046B2DB7E2E /* noise_-60dBFS.caf */; };
 		AB0260076AE40FB98C2B53DC /* WakeMetadata.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8E9DB85FEA6D7602F3521835 /* WakeMetadata.swift */; };
 		AC21EA51C6774E6A3B841D86 /* DeskCheckIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB023773B21295DD06A8A321 /* DeskCheckIntent.swift */; };
 		B5450D8B5DF2119A09CD9F6B /* SoundOption.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2DD0362F7E868D47B2F1572 /* SoundOption.swift */; };
 		B83FB58901DF0E1A9A835C83 /* DeskLAN.swift in Sources */ = {isa = PBXBuildFile; fileRef = EC72EB41087709E00D4AEC34 /* DeskLAN.swift */; };
 		C278C1837846D93377DA43B4 /* Reconciler.swift in Sources */ = {isa = PBXBuildFile; fileRef = CFDB1DC4E4F96215FE167716 /* Reconciler.swift */; };
+		C38CA473DE1C63904AD95B95 /* SleepWheel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 014BCAC57ACB1F827CC6BFC2 /* SleepWheel.swift */; };
 		D20EBDB4A5250C030BA392D5 /* DeskCheckIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB023773B21295DD06A8A321 /* DeskCheckIntent.swift */; };
+		DA4F695788814B9AAF12EB75 /* ManagedSettings.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 680E757539461827C93BE929 /* ManagedSettings.framework */; };
 		DF48A052D8993B03602C36BB /* DiagnosticLog.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0261F694D0618A1A34728217 /* DiagnosticLog.swift */; };
 		E1E7BE0E26D93D79E0C56100 /* DiagnosticLog.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0261F694D0618A1A34728217 /* DiagnosticLog.swift */; };
 		E6F6F99DB49A913BDA090B55 /* ScheduleEditorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3865BF5AC68E8C559CD5A67F /* ScheduleEditorView.swift */; };
 		E96CACC9070B267F199ECF12 /* subbass_30Hz_-30dBFS.caf in Resources */ = {isa = PBXBuildFile; fileRef = 45526C70F92E2B716F935CA7 /* subbass_30Hz_-30dBFS.caf */; };
 		E9EA4DA43C195196EF714218 /* WakeLockWidget.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 91EC4ACAAC22D2A2A9060526 /* WakeLockWidget.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		F015D6D5BA3290DAAEB80850 /* WakeLockActivityMonitor.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 9A2BD8C176BD37217833CA11 /* WakeLockActivityMonitor.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		F89EC278721BB1E346C9AE02 /* alert_audible.caf in Resources */ = {isa = PBXBuildFile; fileRef = 6862D50140D5AA35B8A8A3C3 /* alert_audible.caf */; };
+		FEAB858EDBDDC600B4BCA2E9 /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = F4CE63E28C22A868C8D5C918 /* Foundation.framework */; };
 		FF40A88958E6F6A8C9DC389F /* silence.wav in Resources */ = {isa = PBXBuildFile; fileRef = 67BFD6314C10369028A7A4BF /* silence.wav */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
+		5EE34DFF76990891DD8905E5 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = F004D315B69FC24966D524F6 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 895503A6B17B51692C2B4108;
+			remoteInfo = WakeLockActivityMonitor;
+		};
 		F63477EB2F73E756ACACC6BD /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
 			containerPortal = F004D315B69FC24966D524F6 /* Project object */;
@@ -57,6 +80,7 @@
 			dstSubfolderSpec = 13;
 			files = (
 				E9EA4DA43C195196EF714218 /* WakeLockWidget.appex in Embed Foundation Extensions */,
+				F015D6D5BA3290DAAEB80850 /* WakeLockActivityMonitor.appex in Embed Foundation Extensions */,
 			);
 			name = "Embed Foundation Extensions";
 			runOnlyForDeploymentPostprocessing = 0;
@@ -65,10 +89,16 @@
 
 /* Begin PBXFileReference section */
 		00F5B4585FA7BC343F504FF9 /* Info.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		014BCAC57ACB1F827CC6BFC2 /* SleepWheel.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SleepWheel.swift; sourceTree = "<group>"; };
 		0261F694D0618A1A34728217 /* DiagnosticLog.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = DiagnosticLog.swift; sourceTree = "<group>"; };
+		234D63F460DACC0D1CFD2284 /* HealthSleep.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = HealthSleep.swift; sourceTree = "<group>"; };
+		315C8918CAB2EF66A07199CC /* WakeLock.entitlements */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.entitlements; path = WakeLock.entitlements; sourceTree = "<group>"; };
+		315CECEB22F45B9FA105DCBC /* SleepSettingsViews.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SleepSettingsViews.swift; sourceTree = "<group>"; };
 		364FEBCC236BBE0E93002137 /* DeskViews.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = DeskViews.swift; sourceTree = "<group>"; };
+		37CCD9247DD3CE23583710D9 /* ActivityMonitor.entitlements */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.entitlements; path = ActivityMonitor.entitlements; sourceTree = "<group>"; };
 		384188DA97D81ED623EE7B37 /* WakeLockWidget.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = WakeLockWidget.swift; sourceTree = "<group>"; };
 		3865BF5AC68E8C559CD5A67F /* ScheduleEditorView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ScheduleEditorView.swift; sourceTree = "<group>"; };
+		3CD80621464BA2A638543500 /* Adherence.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Adherence.swift; sourceTree = "<group>"; };
 		3E0073F7B96BC377FBB64E33 /* StopWakeAlarmIntent.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = StopWakeAlarmIntent.swift; sourceTree = "<group>"; };
 		3F857627F1C8CB8E5B26382D /* WakeLock.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = WakeLock.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		41C11829165B8EF42B01DE19 /* WakeModels.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = WakeModels.swift; sourceTree = "<group>"; };
@@ -76,11 +106,18 @@
 		5013F010298C0DE064763B04 /* DeskStore.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = DeskStore.swift; sourceTree = "<group>"; };
 		56C1F3345C7462E6BEC11630 /* Info.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		67BFD6314C10369028A7A4BF /* silence.wav */ = {isa = PBXFileReference; includeInIndex = 1; path = silence.wav; sourceTree = "<group>"; };
+		680E757539461827C93BE929 /* ManagedSettings.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = ManagedSettings.framework; path = Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS18.0.sdk/System/Library/Frameworks/ManagedSettings.framework; sourceTree = DEVELOPER_DIR; };
+		6862D50140D5AA35B8A8A3C3 /* alert_audible.caf */ = {isa = PBXFileReference; includeInIndex = 1; path = alert_audible.caf; sourceTree = "<group>"; };
 		6B65D1DCFF509FC59D358F6A /* silence.caf */ = {isa = PBXFileReference; includeInIndex = 1; path = silence.caf; sourceTree = "<group>"; };
 		6FAAF08A519189A68E305137 /* HomeView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = HomeView.swift; sourceTree = "<group>"; };
+		74509F28CF4B74F7E9076E4D /* Info.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		7C8CF8CE03D184ADDA20B9DE /* BlockingShared.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = BlockingShared.swift; sourceTree = "<group>"; };
 		7D5C12991C174ED35A10F937 /* WakeLockApp.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = WakeLockApp.swift; sourceTree = "<group>"; };
+		84870CC2023D414A2C7288DB /* FamilyControls.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = FamilyControls.framework; path = Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS18.0.sdk/System/Library/Frameworks/FamilyControls.framework; sourceTree = DEVELOPER_DIR; };
 		8E9DB85FEA6D7602F3521835 /* WakeMetadata.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = WakeMetadata.swift; sourceTree = "<group>"; };
 		91EC4ACAAC22D2A2A9060526 /* WakeLockWidget.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = WakeLockWidget.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		97F91FF23555B784C5875E1A /* BlockingManager.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = BlockingManager.swift; sourceTree = "<group>"; };
+		9A2BD8C176BD37217833CA11 /* WakeLockActivityMonitor.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = WakeLockActivityMonitor.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		9B4DE3DB5D640C018D51960D /* AlarmEngine.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AlarmEngine.swift; sourceTree = "<group>"; };
 		B1776477A3C2E149E490DE30 /* SettingsView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
 		B2DD0362F7E868D47B2F1572 /* SoundOption.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SoundOption.swift; sourceTree = "<group>"; };
@@ -89,11 +126,16 @@
 		BF2877564160F046B2DB7E2E /* noise_-60dBFS.caf */ = {isa = PBXFileReference; includeInIndex = 1; path = "noise_-60dBFS.caf"; sourceTree = "<group>"; };
 		C19F1DDC27DABF781A8312F2 /* dither_lsb.caf */ = {isa = PBXFileReference; includeInIndex = 1; path = dither_lsb.caf; sourceTree = "<group>"; };
 		C5C3EB349695BB3CB1171D50 /* AlarmEngine+Desk.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = "AlarmEngine+Desk.swift"; sourceTree = "<group>"; };
+		CF5592492DE157E6EF1ACC40 /* AdherenceView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AdherenceView.swift; sourceTree = "<group>"; };
 		CFC8273A746CDF1F1E09AEF4 /* DeskLock.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = DeskLock.swift; sourceTree = "<group>"; };
 		CFDB1DC4E4F96215FE167716 /* Reconciler.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Reconciler.swift; sourceTree = "<group>"; };
 		DE39B301074904166DC25625 /* Planner.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Planner.swift; sourceTree = "<group>"; };
 		EC72EB41087709E00D4AEC34 /* DeskLAN.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = DeskLAN.swift; sourceTree = "<group>"; };
+		EE0571E1BC63D1DDF8A0AF50 /* ActivityMonitor.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ActivityMonitor.swift; sourceTree = "<group>"; };
 		EE4B1540286123A4DA229A7D /* Assets.xcassets */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		F2B0649612B827BE1DADFB50 /* DeviceActivity.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = DeviceActivity.framework; path = Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS18.0.sdk/System/Library/Frameworks/DeviceActivity.framework; sourceTree = DEVELOPER_DIR; };
+		F459F8FA02C69702D588514F /* AlarmEngine+Sleep.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = "AlarmEngine+Sleep.swift"; sourceTree = "<group>"; };
+		F4CE63E28C22A868C8D5C918 /* Foundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Foundation.framework; path = Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS18.0.sdk/System/Library/Frameworks/Foundation.framework; sourceTree = DEVELOPER_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -101,6 +143,17 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		879E5ADE45A32401BA7D014C /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				FEAB858EDBDDC600B4BCA2E9 /* Foundation.framework in Frameworks */,
+				395467A7B1F9ECEEFB64075E /* FamilyControls.framework in Frameworks */,
+				DA4F695788814B9AAF12EB75 /* ManagedSettings.framework in Frameworks */,
+				15D893CB38854CB0A105047C /* DeviceActivity.framework in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -143,7 +196,19 @@
 				D2DF1300D80CE7B188096E60 /* WakeLock */,
 				572206EAFA5E9AE935D9F89C /* Shared */,
 				A82B890F9AE9C4283AFF967B /* WakeLockWidget */,
+				EC19BF7A6B3F3BA8F4FC1B25 /* WakeLockActivityMonitor */,
+				315C8918CAB2EF66A07199CC /* WakeLock.entitlements */,
+				37CCD9247DD3CE23583710D9 /* ActivityMonitor.entitlements */,
 			);
+			sourceTree = "<group>";
+		};
+		3964E402200F98D04E27D4CC /* Blocking */ = {
+			isa = PBXGroup;
+			children = (
+				7C8CF8CE03D184ADDA20B9DE /* BlockingShared.swift */,
+			);
+			name = Blocking;
+			path = Blocking;
 			sourceTree = "<group>";
 		};
 		4E947CC6D6707896A2F6FE29 /* Sounds */ = {
@@ -154,6 +219,7 @@
 				6B65D1DCFF509FC59D358F6A /* silence.caf */,
 				67BFD6314C10369028A7A4BF /* silence.wav */,
 				45526C70F92E2B716F935CA7 /* subbass_30Hz_-30dBFS.caf */,
+				6862D50140D5AA35B8A8A3C3 /* alert_audible.caf */,
 			);
 			name = Sounds;
 			path = Sounds;
@@ -167,9 +233,24 @@
 				3E0073F7B96BC377FBB64E33 /* StopWakeAlarmIntent.swift */,
 				9EF3E9735493617617CEE0D4 /* Core */,
 				BB023773B21295DD06A8A321 /* DeskCheckIntent.swift */,
+				3964E402200F98D04E27D4CC /* Blocking */,
 			);
 			name = Shared;
 			path = Shared;
+			sourceTree = "<group>";
+		};
+		7A1D71E7717E94A6B79819D3 /* Sleep */ = {
+			isa = PBXGroup;
+			children = (
+				F459F8FA02C69702D588514F /* AlarmEngine+Sleep.swift */,
+				234D63F460DACC0D1CFD2284 /* HealthSleep.swift */,
+				97F91FF23555B784C5875E1A /* BlockingManager.swift */,
+				014BCAC57ACB1F827CC6BFC2 /* SleepWheel.swift */,
+				CF5592492DE157E6EF1ACC40 /* AdherenceView.swift */,
+				315CECEB22F45B9FA105DCBC /* SleepSettingsViews.swift */,
+			);
+			name = Sleep;
+			path = Sleep;
 			sourceTree = "<group>";
 		};
 		9EF3E9735493617617CEE0D4 /* Core */ = {
@@ -179,6 +260,7 @@
 				DE39B301074904166DC25625 /* Planner.swift */,
 				CFDB1DC4E4F96215FE167716 /* Reconciler.swift */,
 				CFC8273A746CDF1F1E09AEF4 /* DeskLock.swift */,
+				3CD80621464BA2A638543500 /* Adherence.swift */,
 			);
 			name = Core;
 			path = Core;
@@ -216,6 +298,7 @@
 				B33F67C0D526C57BC740557E /* Views */,
 				EE4B1540286123A4DA229A7D /* Assets.xcassets */,
 				35D94DFCEB6FB6E6EE07D1F3 /* Desk */,
+				7A1D71E7717E94A6B79819D3 /* Sleep */,
 			);
 			name = WakeLock;
 			path = WakeLock;
@@ -224,6 +307,10 @@
 		D7F4430DC305DA82E289071E /* iOS */ = {
 			isa = PBXGroup;
 			children = (
+				F4CE63E28C22A868C8D5C918 /* Foundation.framework */,
+				84870CC2023D414A2C7288DB /* FamilyControls.framework */,
+				680E757539461827C93BE929 /* ManagedSettings.framework */,
+				F2B0649612B827BE1DADFB50 /* DeviceActivity.framework */,
 			);
 			name = iOS;
 			sourceTree = "<group>";
@@ -233,8 +320,19 @@
 			children = (
 				3F857627F1C8CB8E5B26382D /* WakeLock.app */,
 				91EC4ACAAC22D2A2A9060526 /* WakeLockWidget.appex */,
+				9A2BD8C176BD37217833CA11 /* WakeLockActivityMonitor.appex */,
 			);
 			name = Products;
+			sourceTree = "<group>";
+		};
+		EC19BF7A6B3F3BA8F4FC1B25 /* WakeLockActivityMonitor */ = {
+			isa = PBXGroup;
+			children = (
+				EE0571E1BC63D1DDF8A0AF50 /* ActivityMonitor.swift */,
+				74509F28CF4B74F7E9076E4D /* Info.plist */,
+			);
+			name = WakeLockActivityMonitor;
+			path = WakeLockActivityMonitor;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -253,11 +351,29 @@
 			);
 			dependencies = (
 				39E6846054FF7B416785D70E /* PBXTargetDependency */,
+				C0D688415CFE22953B8CE9E6 /* PBXTargetDependency */,
 			);
 			name = WakeLock;
 			productName = WakeLock;
 			productReference = 3F857627F1C8CB8E5B26382D /* WakeLock.app */;
 			productType = "com.apple.product-type.application";
+		};
+		895503A6B17B51692C2B4108 /* WakeLockActivityMonitor */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = EFF3F29FDCD47D1AB868B893 /* Build configuration list for PBXNativeTarget "WakeLockActivityMonitor" */;
+			buildPhases = (
+				EBEE1C563734B8A2B015650C /* Sources */,
+				879E5ADE45A32401BA7D014C /* Frameworks */,
+				4CD96DD4F42732B66003C6B1 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = WakeLockActivityMonitor;
+			productName = WakeLockActivityMonitor;
+			productReference = 9A2BD8C176BD37217833CA11 /* WakeLockActivityMonitor.appex */;
+			productType = "com.apple.product-type.app-extension";
 		};
 		9B4B8C0D0151B988ED58859D /* WakeLockWidget */ = {
 			isa = PBXNativeTarget;
@@ -302,6 +418,7 @@
 			targets = (
 				20D0FB9A290CD463AC9EE0B7 /* WakeLock */,
 				9B4B8C0D0151B988ED58859D /* WakeLockWidget */,
+				895503A6B17B51692C2B4108 /* WakeLockActivityMonitor */,
 			);
 		};
 /* End PBXProject section */
@@ -317,6 +434,14 @@
 				FF40A88958E6F6A8C9DC389F /* silence.wav in Resources */,
 				E96CACC9070B267F199ECF12 /* subbass_30Hz_-30dBFS.caf in Resources */,
 				896466CC3BC63C36555B7258 /* Assets.xcassets in Resources */,
+				F89EC278721BB1E346C9AE02 /* alert_audible.caf in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		4CD96DD4F42732B66003C6B1 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -352,6 +477,14 @@
 				B83FB58901DF0E1A9A835C83 /* DeskLAN.swift in Sources */,
 				717095305150B9C182CCD85F /* AlarmEngine+Desk.swift in Sources */,
 				4889EF63D83E86DEEF7D5E00 /* DeskViews.swift in Sources */,
+				1B81D516F0A1BE9A27071566 /* Adherence.swift in Sources */,
+				676F4D1B8562C7422FFEE404 /* BlockingShared.swift in Sources */,
+				85F616089EA9029FF14C296B /* AlarmEngine+Sleep.swift in Sources */,
+				995A84A92518B4E581C238A8 /* HealthSleep.swift in Sources */,
+				05E139E7373EB00F5C3DAD19 /* BlockingManager.swift in Sources */,
+				C38CA473DE1C63904AD95B95 /* SleepWheel.swift in Sources */,
+				2104E4A6C60CB1D9C504994E /* AdherenceView.swift in Sources */,
+				0E7492B226F46FBD36E3A844 /* SleepSettingsViews.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -367,6 +500,15 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		EBEE1C563734B8A2B015650C /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				3C0C1A3AB6CE3C28450302D9 /* ActivityMonitor.swift in Sources */,
+				A1B4D084312C6B4C72451716 /* BlockingShared.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -375,6 +517,12 @@
 			name = WakeLockWidget;
 			target = 9B4B8C0D0151B988ED58859D /* WakeLockWidget */;
 			targetProxy = F63477EB2F73E756ACACC6BD /* PBXContainerItemProxy */;
+		};
+		C0D688415CFE22953B8CE9E6 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			name = WakeLockActivityMonitor;
+			target = 895503A6B17B51692C2B4108 /* WakeLockActivityMonitor */;
+			targetProxy = 5EE34DFF76990891DD8905E5 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -385,8 +533,9 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = "";
 				CLANG_ENABLE_OBJC_WEAK = NO;
+				CODE_SIGN_ENTITLEMENTS = "$(WAKELOCK_APP_ENTITLEMENTS)";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 2;
+				CURRENT_PROJECT_VERSION = 3;
 				DEVELOPMENT_TEAM = "$(DEVELOPMENT_TEAM)";
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -400,7 +549,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.1;
+				MARKETING_VERSION = 1.2;
 				PRODUCT_BUNDLE_IDENTIFIER = "$(WAKELOCK_BUNDLE_ID)";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
@@ -472,8 +621,9 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = "";
 				CLANG_ENABLE_OBJC_WEAK = NO;
+				CODE_SIGN_ENTITLEMENTS = "$(WAKELOCK_APP_ENTITLEMENTS)";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 2;
+				CURRENT_PROJECT_VERSION = 3;
 				DEVELOPMENT_TEAM = "$(DEVELOPMENT_TEAM)";
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -487,10 +637,41 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.1;
+				MARKETING_VERSION = 1.2;
 				PRODUCT_BUNDLE_IDENTIFIER = "$(WAKELOCK_BUNDLE_ID)";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		5B106AEB82E2B6DE752AFB0E /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CLANG_ENABLE_OBJC_WEAK = NO;
+				CODE_SIGN_ENTITLEMENTS = "$(WAKELOCK_MONITOR_ENTITLEMENTS)";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 3;
+				DEVELOPMENT_TEAM = "$(DEVELOPMENT_TEAM)";
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = WakeLockActivityMonitor/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "WakeLock Bedtime";
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.2;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(WAKELOCK_BUNDLE_ID).activitymonitor";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
 				SWIFT_EMIT_LOC_STRINGS = NO;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = 1;
@@ -504,7 +685,7 @@
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				CLANG_ENABLE_OBJC_WEAK = NO;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 2;
+				CURRENT_PROJECT_VERSION = 3;
 				DEVELOPMENT_TEAM = "$(DEVELOPMENT_TEAM)";
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -516,7 +697,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 1.1;
+				MARKETING_VERSION = 1.2;
 				PRODUCT_BUNDLE_IDENTIFIER = "$(WAKELOCK_BUNDLE_ID).widget";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
@@ -534,7 +715,7 @@
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				CLANG_ENABLE_OBJC_WEAK = NO;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 2;
+				CURRENT_PROJECT_VERSION = 3;
 				DEVELOPMENT_TEAM = "$(DEVELOPMENT_TEAM)";
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -546,8 +727,38 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 1.1;
+				MARKETING_VERSION = 1.2;
 				PRODUCT_BUNDLE_IDENTIFIER = "$(WAKELOCK_BUNDLE_ID).widget";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		C046515F95A95A092D8051FA /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CLANG_ENABLE_OBJC_WEAK = NO;
+				CODE_SIGN_ENTITLEMENTS = "$(WAKELOCK_MONITOR_ENTITLEMENTS)";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 3;
+				DEVELOPMENT_TEAM = "$(DEVELOPMENT_TEAM)";
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = WakeLockActivityMonitor/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "WakeLock Bedtime";
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.2;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(WAKELOCK_BUNDLE_ID).activitymonitor";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
 				SKIP_INSTALL = YES;
@@ -646,6 +857,15 @@
 			buildConfigurations = (
 				4E5E9C623484824C4138D41E /* Release */,
 				0CE532166418338B74C4F21B /* Debug */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		EFF3F29FDCD47D1AB868B893 /* Build configuration list for PBXNativeTarget "WakeLockActivityMonitor" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				5B106AEB82E2B6DE752AFB0E /* Release */,
+				C046515F95A95A092D8051FA /* Debug */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

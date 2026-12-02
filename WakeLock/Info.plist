@@ -25,6 +25,8 @@
 	</array>
 	<key>NSCameraUsageDescription</key>
 	<string>Desk Lock scans the code on your Mac to prove you are at your desk.</string>
+	<key>NSHealthShareUsageDescription</key>
+	<string>WakeLock reads your sleep (in bed / asleep times) to check whether you kept your bedtime. It never writes to Health.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Desk Lock asks your paired Mac on this network whether you are at your desk, so it can end your session.</string>
 	<key>NSSupportsLiveActivities</key>
@@ -33,5 +35,7 @@
 	<array>
 		<string>fetch</string>
 	</array>
+	<key>WakeLockAppGroup</key>
+	<string>group.$(WAKELOCK_BUNDLE_ID)</string>
 </dict>
 </plist>

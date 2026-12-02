@@ -14,14 +14,23 @@ public struct ArmedOccurrence: Codable, Hashable, Sendable {
     public var deskLock: Bool
     /// Schedule names, for the Mac's code screen and attendance history.
     public var label: String
+    /// The schedules this sequence came from (for edit locking and adherence).
+    public var scheduleIDs: [UUID]
+    /// Alarm behaviour the sequence was armed with.
+    public var profile: SequenceProfile
 
     public init(key: String, start: Date, end: Date, alarms: [UUID: Date] = [:], isTest: Bool = false,
-                deskLock: Bool = false, label: String = "") {
+                deskLock: Bool = false, label: String = "", scheduleIDs: [UUID] = [], profile: SequenceProfile? = nil) {
         self.key = key; self.start = start; self.end = end; self.alarms = alarms; self.isTest = isTest
-        self.deskLock = deskLock; self.label = label
+        self.deskLock = deskLock; self.label = label; self.scheduleIDs = scheduleIDs
+        self.profile = profile ?? SequenceProfile(kind: deskLock ? .work : .wake, deskLock: deskLock)
     }
 
-    private enum CodingKeys: String, CodingKey { case key, start, end, alarms, isTest, deskLock, label }
+    private enum CodingKeys: String, CodingKey { case key, start, end, alarms, isTest, deskLock, label, scheduleIDs, profile }
+
+    public var kind: CommitmentKind { profile.kind }
+    /// Running at `now` (started, not past its last alarm).
+    public func isRunning(at now: Date) -> Bool { start <= now && now <= end.addingTimeInterval(30) }
 
     /// Ledgers written by v1.0 have no deskLock/label: they decode as wake sequences.
     public init(from decoder: Decoder) throws {
@@ -33,15 +42,34 @@ public struct ArmedOccurrence: Codable, Hashable, Sendable {
         isTest = try c.decodeIfPresent(Bool.self, forKey: .isTest) ?? false
         deskLock = try c.decodeIfPresent(Bool.self, forKey: .deskLock) ?? false
         label = try c.decodeIfPresent(String.self, forKey: .label) ?? ""
+        scheduleIDs = try c.decodeIfPresent([UUID].self, forKey: .scheduleIDs) ?? []
+        profile = try c.decodeIfPresent(SequenceProfile.self, forKey: .profile)
+            ?? SequenceProfile(kind: deskLock ? .work : .wake, deskLock: deskLock)
     }
 }
 
-/// A time window ended with I'M UP. Any sequence overlapping it is never (re-)armed, even if
-/// a settings or schedule change gives that morning a different key.
+/// A time window ended with I'M UP. Any sequence OF THE SAME COMMITMENT overlapping it is never
+/// (re-)armed, even if a settings or schedule change gives that morning a different key.
+/// `scheduleIDs` empty (v1.0/v1.1 windows, or untracked alarms) matches every sequence.
 public struct DismissedWindow: Codable, Hashable, Sendable {
     public var start: Date
     public var end: Date
-    public init(start: Date, end: Date) { self.start = start; self.end = end }
+    public var scheduleIDs: [UUID]
+    public init(start: Date, end: Date, scheduleIDs: [UUID] = []) {
+        self.start = start; self.end = end; self.scheduleIDs = scheduleIDs
+    }
+    private enum CodingKeys: String, CodingKey { case start, end, scheduleIDs }
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        start = try c.decode(Date.self, forKey: .start)
+        end = try c.decode(Date.self, forKey: .end)
+        scheduleIDs = try c.decodeIfPresent([UUID].self, forKey: .scheduleIDs) ?? []
+    }
+
+    func covers(_ occ: Occurrence) -> Bool {
+        guard occ.start <= end && occ.end >= start else { return false }
+        return scheduleIDs.isEmpty || !Set(scheduleIDs).isDisjoint(with: occ.scheduleIDs)
+    }
 }
 
 /// Persistent record of every alarm WakeLock scheduled, grouped by occurrence.
@@ -61,13 +89,13 @@ public struct Ledger: Codable, Equatable, Sendable {
     }
 
     /// Records that the morning covering `start...end` was ended with I'M UP.
-    public mutating func dismiss(key: String, start: Date, end: Date) {
+    public mutating func dismiss(key: String, start: Date, end: Date, scheduleIDs: [UUID] = []) {
         dismissed[key] = end
-        dismissedWindows.append(DismissedWindow(start: start, end: end))
+        dismissedWindows.append(DismissedWindow(start: start, end: end, scheduleIDs: scheduleIDs))
     }
 
     public func isDismissed(_ occ: Occurrence) -> Bool {
-        dismissed[occ.key] != nil || dismissedWindows.contains { occ.start <= $0.end && occ.end >= $0.start }
+        dismissed[occ.key] != nil || dismissedWindows.contains { $0.covers(occ) }
     }
 
     public var allIDs: Set<UUID> { Set(occurrences.values.flatMap { $0.alarms.keys }) }
@@ -165,7 +193,14 @@ public enum Reconciler {
         var used = 0
         var haveFuture = false
         var overBudget = false
+        // A sequence that has already started is never replaced by an edited twin: changing a
+        // commitment's time, mode or dismissal device while it runs can't be used to escape it.
+        let runningArmed = ledger.occurrences.values.filter { !$0.isTest && $0.start <= cutoff && $0.end >= now }
         for occ in desired where occ.end >= now && !ledger.isDismissed(occ) {
+            if runningArmed.contains(where: { $0.key != occ.key && $0.start <= occ.end && $0.end >= occ.start
+                && !Set($0.scheduleIDs).isDisjoint(with: occ.scheduleIDs) }) {
+                continue
+            }
             let running = occ.start <= cutoff
             if running {
                 plan.chosen.append(occ)

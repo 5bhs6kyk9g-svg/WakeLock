@@ -7,3 +7,11 @@
 // WAKELOCK_BUNDLE_ID: must be globally unique.
 DEVELOPMENT_TEAM = U3SZLD2NU2
 WAKELOCK_BUNDLE_ID = com.wakelock.app74fca0
+
+// Capabilities for Health sleep data and distraction blocking (FamilyControls + App Group).
+// OFF by default so the app keeps installing with the team's wildcard profile. To turn them on:
+//   1. Xcode → Settings → Accounts → sign in with the Apple ID of team U3SZLD2NU2.
+//   2. Uncomment the two lines below, then build/run from Xcode once (it registers the explicit
+//      App IDs, the App Group and the capabilities automatically). See BLOCKING.md.
+// WAKELOCK_APP_ENTITLEMENTS = Config/WakeLock.entitlements
+// WAKELOCK_MONITOR_ENTITLEMENTS = Config/ActivityMonitor.entitlements

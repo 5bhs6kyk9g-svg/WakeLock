@@ -149,7 +149,9 @@ final class DeskLockTests: XCTestCase {
         XCTAssertEqual(wake.fireDates, desk.fireDates)
     }
 
-    func testPlannerMarksDeskAndMergedOverlapIsDesk() throws {
+    /// v1.2: a wake-up and an overlapping Desk Lock session are independent commitments: two
+    /// sequences, never merged (previously the merge made the wake-up a Desk Lock sequence).
+    func testPlannerKeepsOverlappingWakeAndDeskIndependent() throws {
         var cal = Calendar(identifier: .gregorian)
         cal.timeZone = TimeZone(identifier: "Australia/Sydney")!
         let now = cal.date(from: DateComponents(year: 2026, month: 12, day: 7, hour: 1))!   // Monday
@@ -158,11 +160,13 @@ final class DeskLockTests: XCTestCase {
         let evening = WakeSchedule(hour: 17, minute: 30, days: Weekday.weekdays, label: "Build", endMode: .desk)
         let weekend = WakeSchedule(hour: 6, minute: 0, days: [.saturday], label: "Weekend", endMode: .desk)
         let occ = Planner.occurrences(for: [wake, desk, evening, weekend], settings: SequenceSettings(), now: now, calendar: cal, days: 7)
-        // Monday: 4:00 wake + 4:10 desk overlap → one merged Desk Lock sequence, then 17:30 desk.
-        XCTAssertTrue(occ[0].deskLock)
-        XCTAssertEqual(Set(occ[0].scheduleIDs), [wake.id, desk.id])
+        // Monday: 4:00 wake and 4:10 desk overlap → two independent sequences, then 17:30 desk.
+        XCTAssertFalse(occ[0].deskLock)
+        XCTAssertEqual(occ[0].scheduleIDs, [wake.id])
         XCTAssertTrue(occ[1].deskLock)
-        XCTAssertEqual(cal.component(.hour, from: occ[1].start), 17)
+        XCTAssertEqual(occ[1].scheduleIDs, [desk.id])
+        XCTAssertTrue(occ[2].deskLock)
+        XCTAssertEqual(cal.component(.hour, from: occ[2].start), 17)
         let sat = try XCTUnwrap(occ.first { cal.component(.weekday, from: $0.start) == 7 })
         XCTAssertTrue(sat.deskLock)
         XCTAssertEqual(cal.component(.hour, from: sat.start), 6)

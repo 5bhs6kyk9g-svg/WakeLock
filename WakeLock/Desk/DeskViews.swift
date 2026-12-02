@@ -302,14 +302,16 @@ struct AttendanceView: View {
     private func detail(_ r: AttendanceRecord) -> String {
         switch r.outcome {
         case .atDesk:
-            let s = r.secondsToDesk ?? 0
-            return "At desk in \(s / 60) min \(s % 60) s · \(r.method?.rawValue.uppercased() ?? "")"
+            guard let s = r.secondsToComplete else { return "Kept · \(r.method?.rawValue ?? "")" }
+            let verb = r.category == .wake ? "Up" : (r.method == .iphone ? "Started" : "At desk")
+            return "\(verb) in \(s / 60) min \(s % 60) s · \(r.method?.rawValue.uppercased() ?? "")"
         case .override: return "Overridden"
         case .missed: return "Missed"
+        case .unverified: return "Not verified"
         }
     }
 
     private func color(_ r: AttendanceRecord) -> Color {
-        switch r.outcome { case .atDesk: .green; case .override: .orange; case .missed: .red }
+        switch r.outcome { case .atDesk: .green; case .override: .orange; case .missed: .red; case .unverified: .secondary }
     }
 }
