@@ -1,7 +1,7 @@
 // Settings (Figma: Settings 01 Settings 18:2496, 02 Vibration 18:2580, 04–06 Emergency disarm
-// 18:3089 / 18:3139 / 18:3189), plus the developer tools (silent sound, quick test, verify,
-// diagnostics, replay intro) under About › Advanced.
+// 18:3089 / 18:3139 / 18:3189), plus About (troubleshooting log, privacy, support, replay intro).
 import SwiftUI
+import Combine
 import AlarmKit
 import UserNotifications
 
@@ -20,7 +20,8 @@ struct SettingsView: View {
                 readiness
                 setup
                 safety
-                Text("If WakeLock ever won't open: Settings › Apps › WakeLock › turn off Alarms, or delete the app. Both remove every WakeLock alarm.")
+                help
+                Text("If WakeLock won't open, turn off Alarms for WakeLock in iOS Settings or delete the app.")
                     .font(.footnote)
                     .foregroundStyle(Color.textTertiary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -54,7 +55,7 @@ struct SettingsView: View {
                 SettingsRow(title: "Vibration", value: "\(WakeText.seconds(s.intervalSeconds)) · \(s.durationMinutes) min")
             }
             .buttonStyle(.plain)
-            .accessibilityHint("Interval, duration and mornings kept armed.")
+            .accessibilityHint("Interval and duration.")
             Menu {
                 Picker("Mornings kept armed", selection: armAheadBinding) {
                     ForEach(SequenceSettings.armAheadOptions, id: \.self) { n in
@@ -62,7 +63,8 @@ struct SettingsView: View {
                     }
                 }
             } label: {
-                SettingsRow(title: "Mornings kept armed", value: "\(s.armAhead)")
+                SettingsRow(title: "Mornings kept armed", value: WakeText.mornings(s.armAhead),
+                            trailingSymbol: "chevron.up.chevron.down")
             }
             .accessibilityLabel("Mornings kept armed")
             .accessibilityValue(WakeText.mornings(s.armAhead))
@@ -79,7 +81,7 @@ struct SettingsView: View {
                 Task { await engine.runQuickTest() }
                 dismiss()
             } label: {
-                SettingsRow(title: "Quick test alarm", value: "15 s")
+                SettingsRow(title: "Test alarm", value: "about 1 min")
             }
             .buttonStyle(.plain)
             .accessibilityHint("Arms 12 silent pulses starting in 15 seconds, then returns to Home so you can end them with I'M UP.")
@@ -142,6 +144,12 @@ struct SettingsView: View {
         }
     }
 
+    private var help: some View {
+        SettingsGroup(title: "Help") {
+            AppLinkRows()
+        }
+    }
+
     // MARK: Helpers
 
     private var readinessText: (text: String, color: Color) {
@@ -151,8 +159,8 @@ struct SettingsView: View {
         guard engine.authorization == .authorized else { return ("Not ready", Color.statusCritical) }
         guard let next = engine.nextOccurrence(now: now) else { return ("No alarm", Color.textSecondary) }
         let h = engine.health(next, now: now)
-        if h.isComplete { return ("Ready · \(h.present)/\(h.expected)", Color.textSecondary) }
-        return ("\(h.present)/\(h.expected)", h.isMissing ? Color.statusCritical : Color.statusWarning)
+        if h.isComplete { return ("Ready", Color.textSecondary) }
+        return (h.isMissing ? "Not armed" : "Partly armed", h.isMissing ? Color.statusCritical : Color.statusWarning)
     }
 
     private var armAheadBinding: Binding<Int> {
@@ -181,7 +189,6 @@ struct VibrationView: View {
                     preview.padding(.top, 16)
                     intervalPicker.padding(.top, 32)
                     durationPicker.padding(.top, 32)
-                    morningsPicker.padding(.top, 32)
                     notes.padding(.top, 28)
                 }
                 .padding(.horizontal, WL.margin)
@@ -198,7 +205,6 @@ struct VibrationView: View {
         }
         .sensoryFeedback(.selection, trigger: interval)
         .sensoryFeedback(.selection, trigger: duration)
-        .sensoryFeedback(.selection, trigger: armAhead)
     }
 
     private var draft: SequenceSettings {
@@ -262,21 +268,6 @@ struct VibrationView: View {
         }
     }
 
-    private var morningsPicker: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Eyebrow(text: "Mornings kept armed")
-            FlowLayout(spacing: 8) {
-                ForEach(SequenceSettings.armAheadOptions, id: \.self) { n in
-                    SegmentButton(title: WakeText.mornings(n), selected: n == armAhead) { armAhead = n }
-                }
-            }
-            Text("Up to \(draft.horizonBudget) alarms held by iOS at once. Opening WakeLock tops them up.")
-                .font(.footnote)
-                .foregroundStyle(Color.textTertiary)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-    }
-
     private var notes: some View {
         let ends: String
         if let next = engine.nextOccurrence(now: Date()) {
@@ -298,6 +289,9 @@ struct VibrationView: View {
                     .foregroundStyle(Color.textTertiary)
             }
             Text("Tip: turn on Prominent Haptic on your Watch for stronger pulses.")
+                .font(.footnote)
+                .foregroundStyle(Color.textTertiary)
+            Text("These settings apply to every alarm. WakeLock keeps \(WakeText.mornings(armAhead)) ready ahead; opening the app refreshes them.")
                 .font(.footnote)
                 .foregroundStyle(Color.textTertiary)
         }
@@ -325,8 +319,9 @@ struct EmergencyDisarmView: View {
     @State private var cleared = 0
     @State private var working = false
 
-    /// About two seconds: long enough not to happen by accident, short enough for a real emergency.
-    private let holdSeconds: Double = 2
+    /// Three seconds (Figma, DESIGN.md): long enough not to happen by accident, short enough for
+    /// a real emergency. The helper text under the button says "Hold for 3 seconds".
+    private let holdSeconds: Double = 3
 
     init(onBackHome: @escaping () -> Void) {
         self.onBackHome = onBackHome
@@ -344,8 +339,7 @@ struct EmergencyDisarmView: View {
         }
         .wlSheet()
         .interactiveDismissDisabled(working)
-        .overlay(alignment: .bottom) { BannerView() }
-        .sensoryFeedback(.warning, trigger: disarmedAt)
+        .overlay(alignment: .top) { BannerView() }
     }
 
     private var armedMornings: Int { engine.horizon.filter { $0.end > Date() }.count }
@@ -387,7 +381,7 @@ struct EmergencyDisarmView: View {
             .padding(.horizontal, WL.buttonMargin)
             .padding(.top, 12)
             .padding(.bottom, 8)
-            .background(Color.bgRaised)
+            .background(Color.bgBase)
         }
     }
 
@@ -399,7 +393,7 @@ struct EmergencyDisarmView: View {
                     .padding(.top, 12)
                 GlyphCircle(icon: "lock.open", tint: .textSecondary)
                     .padding(.top, 72)
-                HeroText(text: "Disarmed.", size: 48)
+                HeroText(text: "Disarmed.", size: 48, weight: .light)
                     .padding(.top, 16)
                     .accessibilityAddTraits(.isHeader)
                 Text("No WakeLock alarm will ring and nothing is scheduled. Your alarms are saved; arming stays paused until you resume it.")
@@ -434,7 +428,7 @@ struct EmergencyDisarmView: View {
             .padding(.horizontal, WL.buttonMargin)
             .padding(.top, 12)
             .padding(.bottom, 8)
-            .background(Color.bgRaised)
+            .background(Color.bgBase)
         }
     }
 
@@ -464,9 +458,7 @@ struct EmergencyDisarmView: View {
 // MARK: - About & Advanced
 
 struct AboutView: View {
-    @EnvironmentObject private var engine: AlarmEngine
     @AppStorage("onboarded") private var onboarded = false
-    @State private var verifying = false
 
     var body: some View {
         ScrollView {
@@ -490,34 +482,16 @@ struct AboutView: View {
                 }
                 .padding(.horizontal, 4)
 
+                SettingsGroup(title: "Help") {
+                    AppLinkRows()
+                }
+
                 SettingsGroup(title: "Advanced") {
-                    Button {
-                        Task {
-                            await engine.runQuickTest()
-                            if engine.activeOccurrence(now: Date())?.isTest ?? false {
-                                engine.banner = "Test armed: 12 pulses from 15 s. End it with I'M UP on Home."
-                            }
-                        }
-                    } label: {
-                        SettingsRow(title: "Run quick test", showsChevron: false)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityHint("Arms 12 silent pulses starting in 15 seconds.")
-                    Button {
-                        verifying = true
-                        Task {
-                            await engine.verifyNow()
-                            verifying = false
-                        }
-                    } label: {
-                        SettingsRow(title: verifying ? "Verifying…" : "Verify alarms now", showsChevron: false)
-                    }
-                    .buttonStyle(.plain)
-                    .disabled(verifying)
                     NavigationLink { DiagnosticsView() } label: {
-                        SettingsRow(title: "Diagnostics")
+                        SettingsRow(title: "Troubleshooting log")
                     }
                     .buttonStyle(.plain)
+                    .accessibilityHint("A technical record for support.")
                 }
 
                 SettingsGroup {
@@ -538,12 +512,35 @@ struct AboutView: View {
     }
 }
 
+/// Support and Privacy Policy rows (App Review 5.1.1(i)), in Settings and in About.
+struct AppLinkRows: View {
+    var body: some View {
+        Link(destination: AppLinks.support) {
+            SettingsRow(title: "Support", trailingSymbol: "arrow.up.right")
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint("Opens the WakeLock support page in Safari.")
+        Link(destination: AppLinks.privacy) {
+            SettingsRow(title: "Privacy Policy", trailingSymbol: "arrow.up.right")
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint("Opens the privacy policy in Safari.")
+    }
+}
+
+/// The troubleshooting log (About › Advanced): state and the on-device log, for support.
 struct DiagnosticsView: View {
     @EnvironmentObject private var engine: AlarmEngine
     @State private var text = ""
 
     var body: some View {
         List {
+            Section {
+                Text("A technical record for support. It never leaves your iPhone unless you share it.")
+                    .font(.footnote)
+                    .foregroundStyle(Color.textSecondary)
+            }
+            .listRowBackground(Color.bgRaised)
             Section("State") {
                 LabeledContent("Alarms in iOS", value: "\(engine.systemAlarms.count)")
                 LabeledContent("Tracked by WakeLock", value: "\(engine.ledger.allIDs.count)")
@@ -566,7 +563,8 @@ struct DiagnosticsView: View {
         .scrollContentBackground(.hidden)
         .background(Color.bgBase.ignoresSafeArea())
         .preferredColorScheme(.dark)
-        .navigationTitle("Diagnostics")
+        .navigationTitle("Troubleshooting log")
+        .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
                 ShareLink(item: DiagnosticLog.shared.url)
@@ -574,7 +572,9 @@ struct DiagnosticsView: View {
             }
         }
         .onAppear(perform: reload)
-        .onReceive(NotificationCenter.default.publisher(for: .wakeLockLogChanged)) { _ in reload() }
+        // A ringing morning logs every few seconds: re-read at most twice a second.
+        .onReceive(NotificationCenter.default.publisher(for: .wakeLockLogChanged)
+            .debounce(for: .milliseconds(500), scheduler: RunLoop.main)) { _ in reload() }
     }
 
     private func reload() {
