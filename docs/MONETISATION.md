@@ -1,3 +1,5 @@
+> ⚠️ **SUPERSEDED, see `docs/MONETISATION_FLAG.md`.** This document describes the cancelled lifetime model.
+
 # WakeLock: Monetisation (prepared, OFF)
 
 *Prepared 2 Dec 2026; trial changed to **3 days** on 2 Dec 2026 (owner-approved). Status: **code prepared, payments OFF** (`Store.isEnabled = false`). The owner has approved preparing this, not turning it on. `WakeLockApp` creates one `Store` for the environment, but with the flag off it never touches StoreKit, its state is always `.unlocked`, and every view that reads it (Home trial line, Settings lifetime rows, onboarding trial page) is guarded by `Store.isEnabled`, so the app behaves exactly like the RC. The engine is **not** gated (§4 stays unapplied).*
