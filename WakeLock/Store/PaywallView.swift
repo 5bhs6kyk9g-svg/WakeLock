@@ -275,8 +275,10 @@ struct TrialOfferView: View {
                 Button("Not now", action: onFinish)
                     .accessibilityHint("Opens WakeLock without starting the trial")
                 Text("·").accessibilityHidden(true)
-                Button(pending == .restore ? "Restoring…" : "Restore purchase") {
+                Button {
                     run(.restore) { await store.restore() }
+                } label: {
+                    Text(verbatim: pending == .restore ? "Restoring…" : "Restore purchase")
                 }
                 .disabled(store.isPurchasing)
             }
