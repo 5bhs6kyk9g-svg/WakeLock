@@ -94,7 +94,7 @@ Every claim has a label:
 | Reliable cancellation | I'M UP stops the ringing alarms, cancels the rest, re-reads iOS to verify, and retries once. If anything is left, it tells you to use Emergency disarm |
 | Partial scheduling failure | The next morning is kept if partial and flagged. Later partial mornings are rolled back. Up to 5 non-limit errors are tolerated per pass |
 | Upcoming alarm not armed | Red warning in the app, plus a silent reminder the evening before |
-| Emergency dismissal | Emergency disarm does two sweeps over everything iOS holds, verifies, and pauses automatic arming until you resume. Outside the app: Settings → WakeLock → Alarms off, or delete the app |
+| Emergency dismissal | Emergency disarm does two sweeps over everything iOS holds, verifies, and pauses automatic arming until you resume. Outside the app: turn off Alarms for WakeLock in iOS Settings or delete the app (whether turning Alarms off removes pending alarms is unverified, D10) |
 | Never audible | No loud sound option exists. Arming is refused if the silent file is missing. The reminder notification has no sound |
 
 ## Battery and resources

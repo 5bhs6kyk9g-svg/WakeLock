@@ -2,9 +2,9 @@
 
 Source: Figma file `kRpPfjkCd5cCK4gwg3o3wq`, page **04 · Prototype A** ("D · Signature"). App icon: page **06 · App Icon**, component *App Icon/01 · Shackle Clock* (11:8): padlock with a clock face, chosen by the user over Wake W.
 
-Status: implemented in SwiftUI on branch `design/signature`, **not compiled yet**. It was written on Linux and passes only the tree-sitter syntax check (`python3 scripts/swift_syntax_check.py .`). Build it in Xcode before testing on the device.
+Status: implemented in SwiftUI on branch `design/signature` (review fixes on `design/signature-fixes`), **not compiled yet**. It was written on Linux and passes only the tree-sitter syntax check (`python3 scripts/swift_syntax_check.py .`). Build it in Xcode before testing on the device.
 
-The alarm engine is unchanged. The UI only calls the existing `AlarmEngine` API. Read-only helpers (and the two permission prompts used by onboarding) live in `WakeLock/Views/EngineUI.swift`.
+The UI only calls the `AlarmEngine` API; the review-fix pass made a few small, documented engine changes (alert presentation, I'M UP returns before the top-up, copy). Read-only helpers (and the two permission prompts used by onboarding) live in `WakeLock/Views/EngineUI.swift`.
 
 ## Tokens (`WakeLock/Views/DesignSystem.swift`)
 
@@ -12,11 +12,11 @@ The alarm engine is unchanged. The UI only calls the existing `AlarmEngine` API.
 |---|---|---|
 | bg base / raised / elevated | #000000 / #0C0C0E / #161618 | `Color.bgBase`, `.bgRaised`, `.bgElevated` |
 | line hairline / strong | #1E1E21 / #2C2C30 | `Color.lineHairline`, `.lineStrong` |
-| text primary / secondary / tertiary / quaternary | #F5F5F7 / #9A9AA1 / #5E5E65 / #3A3A3F | `Color.textPrimary` … `.textQuaternary` |
+| text primary / secondary / tertiary / quaternary | #F5F5F7 / #9A9AA1 / **#7C7C84** (Figma #5E5E65) / #3A3A3F | `Color.textPrimary` … `.textQuaternary` |
 | accent ember | #FF6B1A | `Color.ember` |
 | status armed / warning / critical | #3DDC84 / #FFB224 / #FF4D45 | `Color.statusArmed`, `.statusWarning`, `.statusCritical` |
 
-The app is dark only (`.preferredColorScheme(.dark)` at the root) on true black. Type uses system text styles so Dynamic Type works. The hero numerals are SF Pro Thin at 120 pt, scaled with `@ScaledMetric`. Eyebrows are `caption2` semibold, uppercase, tracked 1.6.
+The app is dark only (`.preferredColorScheme(.dark)` at the root) on true black. Type uses system text styles so Dynamic Type works. The hero numerals are SF Pro Thin at 112 pt, scaled with `@ScaledMetric`. Eyebrows are `caption2` semibold, uppercase, tracked 1.6.
 
 ## Components
 
@@ -57,7 +57,7 @@ The app is dark only (`.preferredColorScheme(.dark)` at the root) on true black.
 | Alarms denied (`AlarmsDeniedView`) | Error 01 18:3226 |
 | Watch guidance (`WatchNotReadyView` + `WatchChecklist`) | Error 02 18:3271 |
 | Silent Mode guidance (`SilentModeView`) | Error 03 18:3335 |
-| About / Advanced (`AboutView`): silent sound, quick test, verify, diagnostics, replay intro | no frame (Settings 01 "About WakeLock" row) |
+| About (`AboutView`): Support, Privacy Policy, Advanced › Troubleshooting log, replay intro | no frame (Settings 01 "About WakeLock" row) |
 
 ## Differences from the frames, and why
 
@@ -77,3 +77,21 @@ The app is dark only (`.preferredColorScheme(.dark)` at the root) on true black.
   - Settings uses a native large title and back button.
 - **Onboarding** shows once, via `@AppStorage("onboarded")`. People who already have alarms skip it, and About › "Show introduction again" replays it. Every page has Skip.
 - **Readiness rows** for Apple Watch, Silent Mode and Prominent Haptic are always "Check". They link to guidance, because iOS gives no API to read them.
+
+## Review-fix deviations (`design/signature-fixes`)
+
+From reviews A (engineering), B (design), D (App Review), E (first-time customer) and the reliability UI requirements U1–U9:
+
+- **Contrast:** `textTertiary` is #7C7C84 (~5:1 on black) instead of Figma's #5E5E65 (3.3:1). Quaternary is for disabled and decorative use only.
+- **Sheets are true black** (`bgBase`), not raised; rows keep raised/elevated. Settings groups use a 12 pt radius, like the editor.
+- **Emergency disarm is always reachable:** the gear stays visible while ringing (Morning 03 hides it in Figma). After a failed I'M UP, an "Emergency disarm" link appears under the slide. The hold is 3 s, as designed. Banners that carry a recovery step stay until tapped, and sit at the top so they never cover buttons.
+- **Status truthfulness (U8):** "Locked in" and "Ready" only when `status == .armed`. The pill has no raw counts ("Ready", "Partial", "Not armed"), and is amber "Check Watch" while required Watch checklist items are unticked, or "Not verified" when AlarmKit couldn't be read. "Armed through …" and the first gap (U1) sit under the pill and in Readiness.
+- **Readiness** says "of N pulses ready" (Figma: "held by iOS"), adds a short "Keep it working" section (U2/U3/U5), and no longer links the log.
+- **Watch checklist** adds "Mirror iPhone alerts to your Watch" (required). There is no "Open Watch app" button: its URL scheme is undocumented.
+- **Slide to wake:** before the alarm, completing the slide shows no "You're up"/success haptic until the early-end alert is confirmed. The track grows with Dynamic Type (72–104 pt) and the caption can wrap.
+- **I'M UP** shows "You're up" as soon as removal is verified; the next mornings arm behind it (the success screen shows "Scheduling the next mornings").
+- **Alarm alert:** title "WakeLock · open WakeLock and slide to end", the system Stop control, and an "Open" button that only opens the app (`OpenWakeLockIntent`). Requires iOS 26.1.
+- **Sound:** only `silence.caf` ships; the Silent sound picker is gone.
+- **Settings:** a Help group with Support and Privacy Policy (also in About). "Test alarm · about 1 min". "Mornings kept armed" lives only in Settings (removed from the Vibration sheet). The editor's "Sequence" row is "Vibration".
+- **Onboarding:** Allow Alarms only moves on once allowed; the notifications pre-prompt has one "Continue"; the final page says "Not armed yet." when Alarms are off. Onboarding 07's note reads "You can always stop WakeLock: Emergency disarm is in Settings."
+- **Confirmations:** deleting from a chip's long-press menu asks first; the editor blocks swipe-down and asks before discarding unsaved changes.

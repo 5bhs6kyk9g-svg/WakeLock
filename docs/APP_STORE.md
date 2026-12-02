@@ -26,7 +26,7 @@ WakeLock wakes you with silent vibrations on your Apple Watch, so the person nex
 
 **HOW IT WORKS**
 • Silent on your wrist. Vibration only on your Apple Watch, with no sound in the room.
-• Keeps going. Pulses repeat every few seconds for as long as you choose, up to an hour.
+• Keeps going. Pulses repeat every few seconds for as long as you choose, up to 30 minutes.
 • Ends on your iPhone. Keep your phone outside the bedroom and press I'M UP to end the morning.
 
 **BUILT FOR REAL MORNINGS**
@@ -40,12 +40,12 @@ WakeLock wakes you with silent vibrations on your Apple Watch, so the person nex
 **PRIVATE BY DESIGN**
 No account. No tracking. Your alarms stay on your device.
 
-Requires iPhone with iOS 26.1 or later and a paired Apple Watch for silent wrist alarms. Without a Watch, alarms vibrate on your iPhone.
+Requires iPhone with iOS 26.1 or later and a paired Apple Watch for silent wrist alarms.
 
 *Note for review:* the iPhone-only claim must be confirmed on a device. Copy deliberately avoids "can't be stopped", "guaranteed" and "never miss" (Guidelines 2.3.1 / 2.3.7; see APP_REVIEW.md).
 
 ## Keywords (100 characters maximum, comma-separated, no spaces)
-`silent,vibrate,watch,wake,partner,couple,snooze,quiet,haptic,sleep,morning,get up,smart alarm,wrist`
+`silent,vibrate,watch,wake,partner,couple,snooze,quiet,haptic,sleep,morning,get up,wrist,bedroom`
 
 ## Screenshots (6.9-inch, 1320×2868)
 Each one: a single headline of 5 words or fewer, a short subline, the real UI, black background and one ember accent.
@@ -58,4 +58,4 @@ Each one: a single headline of 5 words or fewer, a short subline, the real UI, b
 7. *(Optional)* **No account. No tracking.** / Private by design. *(Settings / privacy)*
 
 ## App Review notes (draft)
-> WakeLock uses AlarmKit to schedule a short sequence of silent alarms at the user's wake time, so a paired Apple Watch vibrates without waking a partner. To test without waiting: Settings → Quick test (fires in 15 seconds). Stopping an individual alert stops only that alert. The sequence is ended in the app with I'M UP, and can be fully cancelled at any time with Settings → Emergency disarm, or by turning off Alarms for WakeLock in iOS Settings. A demo video of the Watch behaviour: <link>.
+> WakeLock uses AlarmKit to schedule a short sequence of silent alarms at the user's wake time, so a paired Apple Watch vibrates without waking a partner. To test without waiting: gear → Settings → Test alarm (starts in 15 seconds). Stopping an individual alert stops only that alert. The sequence is ended in the app with I'M UP, and can be fully cancelled at any time with gear → Emergency disarm (hold 3 seconds). If WakeLock won't open, turn off Alarms for WakeLock in iOS Settings or delete the app. (Superseded by the final notes in APP_REVIEW_SUBMISSION.md.) A demo video of the Watch behaviour: <link>.

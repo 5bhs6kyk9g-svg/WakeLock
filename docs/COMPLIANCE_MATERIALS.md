@@ -1,6 +1,6 @@
 # WakeLock compliance materials (prepared for App Store Connect)
 
-These sit on branch `compliance/privacy-manifest`. They are **not merged into main** and **not built**: open the branch in Xcode, build, and check both targets bundle `PrivacyInfo.xcprivacy` before merging.
+Both privacy manifests are now on `design/signature` (app and widget). Build in Xcode and check both targets bundle `PrivacyInfo.xcprivacy`. The final, copy-paste review notes are in `APP_REVIEW_SUBMISSION.md`; the drafts below are kept for history.
 
 ## 1. Privacy manifests (added)
 | Target | File | Declares |
@@ -41,14 +41,14 @@ Publish this at a public URL, e.g. a GitHub Pages page or a simple site.
 
 ## 5. Support URL (required; draft)
 A page with:
-- a short FAQ: "Why does my Watch keep vibrating?", "How do I stop it in an emergency?" (Settings → Emergency disarm, or iOS Settings → WakeLock → Alarms off), and "It didn't vibrate my Watch" (Silent Mode, wrist detection, pairing)
+- a short FAQ: "Why does my Watch keep vibrating?", "How do I stop it in an emergency?" (gear → Emergency disarm; if WakeLock won't open, turn off Alarms for WakeLock in iOS Settings or delete the app), and "It didn't vibrate my Watch" (Silent Mode, wrist detection, pairing)
 - a contact email
 
 ## 6. App Review notes (draft; refine after ALARMKIT_COMPLIANCE.md)
 > WakeLock is a silent alarm for people who share a bed. At the user's wake time it schedules a short sequence of silent AlarmKit alerts, so a paired Apple Watch vibrates without waking a partner. Stopping an individual alert stops only that alert; the sequence ends when the user opens WakeLock on their iPhone and taps I'M UP.
-> **To test quickly:** open WakeLock → Settings → Quick test. Alerts begin in about 15 seconds. Then tap I'M UP.
-> **To stop everything at any time:** Settings → Emergency disarm, or iOS Settings → WakeLock → Alarms off.
-> **Without an Apple Watch,** alerts vibrate on the iPhone. A video of the Watch behaviour: [link].
+> **To test quickly:** open WakeLock → gear → Test alarm. Alerts begin in about 15 seconds. Then slide to end (or tap I'M UP).
+> **To stop everything at any time:** gear → Emergency disarm (hold 3 seconds). If WakeLock won't open, turn off Alarms for WakeLock in iOS Settings or delete the app.
+> A video of the Watch behaviour: [link].
 > No account is required. No data is collected.
 
 ## 7. Other submission checklist items
