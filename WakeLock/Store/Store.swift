@@ -1,7 +1,8 @@
-// StoreKit 2 layer for the one-time lifetime unlock and the $0 "7-Day Trial" (App Review 3.1.1).
+// StoreKit 2 layer for the one-time lifetime unlock and the $0 "3-Day Trial" (App Review 3.1.1).
 // Prepared, NOT active: `Store.isEnabled` is false, so `state` is always `.unlocked` and nothing
-// here touches StoreKit. Nothing in the app creates a Store yet. See docs/MONETISATION.md for the
-// design, the gating rules and the activation checklist.
+// here touches StoreKit. WakeLockApp creates one Store for the environment, but every view that
+// reads it (Home trial line, Settings lifetime rows, onboarding trial page) is guarded by
+// `Store.isEnabled`, and the engine is not gated yet. See docs/MONETISATION.md.
 import Foundation
 import StoreKit
 
@@ -13,12 +14,14 @@ final class Store: ObservableObject {
     enum Products {
         /// Non-consumable, US$9.99, Family Sharing on (see MONETISATION.md §6).
         static let lifetime = "com.wakelock.app74fca0.lifetime"
-        /// Non-consumable, Price Tier 0 ($0), display name "7-Day Trial", Family Sharing off.
-        static let trial = "com.wakelock.app74fca0.trial7d"
+        /// Non-consumable, Price Tier 0 ($0), display name "3-Day Trial", Family Sharing off.
+        /// Its verified transaction date is the trial start (survives reinstall; see MONETISATION.md §1).
+        static let trial = "com.wakelock.app74fca0.trial3d"
         static let all: [String] = [lifetime, trial]
     }
 
-    static let trialDays = 7
+    /// Trial length in calendar days. Non-consumables never auto-charge: nothing is billed when it ends.
+    static let trialDays = EntitlementState.defaultTrialDays
 
     @Published private(set) var state: EntitlementState
     @Published private(set) var products: [String: Product] = [:]
@@ -86,6 +89,20 @@ final class Store: ObservableObject {
         guard Self.isEnabled else { return true }
         guard hasFreshResult || snapshot != nil else { return true }
         return state.allowsArmingNewMornings
+    }
+
+    /// The state at `now`, resolved from the last verified facts (so a label shown under a
+    /// TimelineView follows the clock without mutating `state` during a view update).
+    func resolvedState(at now: Date) -> EntitlementState {
+        guard Self.isEnabled else { return .unlocked }
+        guard let snapshot else { return state }
+        return EntitlementState.resolve(lifetimeOwned: snapshot.lifetimeOwned, trialStart: snapshot.trialStart,
+                                        now: now, trialDays: Self.trialDays, calendar: calendar)
+    }
+
+    /// "Trial · 2 days left" / "Trial · ends today", or nil when no trial is running.
+    func trialLabel(at now: Date) -> String? {
+        resolvedState(at: now).trialLabel(now: now, calendar: calendar)
     }
 
     var lifetimeProduct: Product? { products[Products.lifetime] }

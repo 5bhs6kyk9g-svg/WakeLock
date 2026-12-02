@@ -25,13 +25,13 @@
       "internalID" : "74FCA0002",
       "localizations" : [
         {
-          "description" : "Try WakeLock free for 7 days. Nothing is charged.",
-          "displayName" : "7-Day Trial",
+          "description" : "Try WakeLock free for 3 days. Nothing is charged automatically.",
+          "displayName" : "3-Day Trial",
           "locale" : "en_US"
         }
       ],
-      "productID" : "com.wakelock.app74fca0.trial7d",
-      "referenceName" : "7-Day Trial",
+      "productID" : "com.wakelock.app74fca0.trial3d",
+      "referenceName" : "3-Day Trial",
       "type" : "NonConsumable"
     }
   ],
