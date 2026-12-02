@@ -22,20 +22,27 @@ struct WakeLockApp: App {
     }
 }
 
-/// Onboarding once (people who already have alarms skip it), then Home.
+/// Onboarding once (people who already have alarms skip it), then Home. Dark only, on true black.
 struct RootView: View {
     @EnvironmentObject private var engine: AlarmEngine
     @AppStorage("onboarded") private var onboarded = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        Group {
+        ZStack {
             if onboarded {
                 HomeView()
+                    // Onboarding has its own banner; Home's sits on top of everything at the root.
+                    .overlay(alignment: .top) { BannerView() }
+                    .transition(.opacity)
             } else {
                 OnboardingView()
+                    .transition(.opacity)
             }
         }
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.35), value: onboarded)
         .background(Color.bgBase.ignoresSafeArea())
+        .preferredColorScheme(.dark)
         .onAppear {
             if !onboarded && !engine.schedules.isEmpty { onboarded = true }
         }
