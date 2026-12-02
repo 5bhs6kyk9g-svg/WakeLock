@@ -42,7 +42,6 @@ struct SettingsView: View {
                 dismiss()
             }
         }
-        .overlay(alignment: .bottom) { BannerView() }
         .task { await engine.refreshNotificationStatus() }
     }
 
@@ -540,7 +539,6 @@ struct AboutView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(Color.bgBase, for: .navigationBar)
         .wlScreen()
-        .overlay(alignment: .bottom) { BannerView() }
     }
 }
 
