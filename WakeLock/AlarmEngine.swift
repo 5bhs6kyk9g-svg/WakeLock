@@ -63,7 +63,13 @@ final class AlarmEngine: ObservableObject {
     @Published private(set) var progress: ArmProgress?
     @Published private(set) var lastReconcile: Date?
     @Published private(set) var lastReconcileSummary = ""
-    @Published var banner: String?
+    /// One-line message for the banner. VoiceOver announces it once, here at the source (not
+    /// once per mounted BannerView).
+    @Published var banner: String? {
+        didSet {
+            if let banner, banner != oldValue { AccessibilityNotification.Announcement(banner).post() }
+        }
+    }
 
     private let manager = AlarmManager.shared
     private let log = DiagnosticLog.shared
@@ -133,14 +139,28 @@ final class AlarmEngine: ObservableObject {
     /// defaults (5 s × 30 min, 2 mornings ahead, ≤ 720 pending). Only applies if the user never
     /// changed the defaults, and never while a morning is running or about to start (changing
     /// the shape mid-sequence would re-key it); in that case it is retried on a later launch.
+    /// Also clamps settings saved before the option lists shrank (e.g. 60 min or 5 mornings) to
+    /// at most 30 min and 2 mornings, so what Settings shows is what rings.
     private func migrateToMVPDefaults(_ d: UserDefaults) {
-        guard stateLoaded, !d.bool(forKey: Key.mvpDefaults) else { return }
+        guard stateLoaded else { return }
         let now = Date()
         let busy = ledger.occurrences.values.contains { $0.start <= now.addingTimeInterval(3600) && $0.end >= now }
         if busy { return }
-        if settings == SequenceSettings.legacyDefaults {
-            settings = SequenceSettings()
-            if let data = try? JSONEncoder().encode(settings) { d.set(data, forKey: Key.settings) }
+        var s = settings
+        if !d.bool(forKey: Key.mvpDefaults), s == SequenceSettings.legacyDefaults { s = SequenceSettings() }
+        let intervals = SequenceSettings.intervalOptions
+        if !intervals.contains(s.intervalSeconds) {
+            s.intervalSeconds = intervals.first(where: { $0 >= s.intervalSeconds }) ?? (intervals.last ?? 5)
+        }
+        let durations = SequenceSettings.durationOptions
+        if !durations.contains(s.durationMinutes) {
+            s.durationMinutes = durations.last(where: { $0 <= s.durationMinutes }) ?? (durations.first ?? 5)
+        }
+        s.durationMinutes = min(s.durationMinutes, 30)
+        s.armAhead = min(max(s.armAhead, 1), 2)
+        if s != settings {
+            settings = s
+            if let data = try? JSONEncoder().encode(s) { d.set(data, forKey: Key.settings) }
             learnedCapacity = nil
         }
         d.set(true, forKey: Key.mvpDefaults)
@@ -221,7 +241,8 @@ final class AlarmEngine: ObservableObject {
 
     // MARK: - Editing
 
-    func upsert(_ schedule: WakeSchedule) {
+    /// `askForNotifications: false` skips the notifications prompt (onboarding has its own step).
+    func upsert(_ schedule: WakeSchedule, askForNotifications: Bool = true) {
         _ = ensureStateLoaded()   // never save over the real list with a not-yet-readable empty one
         var s = schedule
         if s.isOneOff {
@@ -238,7 +259,7 @@ final class AlarmEngine: ObservableObject {
         saveSchedules()
         log.log("Schedule saved: \(describe(s))")
         Task {
-            await requestNotificationsIfNeeded()
+            if askForNotifications { await requestNotificationsIfNeeded() }
             await reconcile(reason: "schedule saved")
         }
     }
@@ -340,22 +361,22 @@ final class AlarmEngine: ObservableObject {
         let hasSchedules = !enabledSchedules.isEmpty
         if hasSchedules && authorization == .denied {
             w.append(.init(id: "perm", severity: .critical, title: "Alarms are turned off for WakeLock",
-                           detail: "Nothing can ring. Settings → WakeLock → turn Alarms on."))
+                           detail: "Nothing can ring. Turn on Alarms in Settings › Apps › WakeLock."))
         }
         if !soundAvailable {
             w.append(.init(id: "sound", severity: .critical, title: "Silent sound missing",
-                           detail: "WakeLock won't arm, to avoid a loud fallback. Reinstall the app."))
+                           detail: "WakeLock won't arm without it. Reinstall the app."))
         }
         if hasSchedules && systemReadFailed {
             w.append(.init(id: "unverified", severity: .caution, title: "Couldn't check iOS alarms",
-                           detail: "The status shown may be out of date. Tap Verify Alarms Now in Settings."))
+                           detail: "The status shown may be out of date. Tap Verify now in Readiness."))
         }
         if hasSchedules, !paused, authorization == .authorized, progress == nil, let next = nextOccurrence(now: now) {
             let h = health(next, now: now)
             let when = Self.dayTime(next.start, calendar: calendar)
             if h.isMissing {
                 w.append(.init(id: "missing", severity: .critical, title: "\(when) is not armed",
-                               detail: "Tap Verify Alarms Now in Settings. If it stays red, see Diagnostics."))
+                               detail: "Tap Verify now in Readiness. If it stays red, see the Troubleshooting log in About."))
             } else if !h.isComplete {
                 w.append(.init(id: "partial", severity: .critical, title: "\(when) is only partly armed",
                                detail: "\(h.present) of \(h.expected) alarms are scheduled. Shorten the duration or lengthen the interval in Settings."))
@@ -367,8 +388,8 @@ final class AlarmEngine: ObservableObject {
             }
         }
         if let cap = learnedCapacity, hasSchedules {
-            w.append(.init(id: "cap", severity: .caution, title: "iOS limit: \(cap) alarms",
-                           detail: "WakeLock is arming fewer mornings ahead. Open it each morning (I'M UP does this) to keep them topped up."))
+            w.append(.init(id: "cap", severity: .caution, title: "Fewer mornings kept ready",
+                           detail: "iOS limits how many alarms an app can set (\(cap) here). Open WakeLock each morning (I'M UP does this) to keep them ready."))
         }
         if paused && hasSchedules {
             w.append(.init(id: "paused", severity: .caution, title: "Arming is paused",
@@ -654,14 +675,20 @@ final class AlarmEngine: ObservableObject {
         }
         refreshSystem(reason: "I'M UP")
         if left.isEmpty {
-            lastImUp = now   // set before the reconcile below suspends, so a quick second tap is a repeat
+            lastImUp = now   // set before returning, so a quick second tap is a repeat
             log.log("I'M UP verified: \(targets.count) alarms removed, none left from this sequence")
-            banner = target?.isTest == true ? "Quick test ended." : "Good morning. This morning's alarm is off."
+            if let target {
+                banner = target.isTest ? "Quick test ended." : "Good morning. This morning's alarm is off."
+            } else {
+                banner = "Ringing alarms stopped."
+            }
         } else {
             log.log("I'M UP: \(left.count) alarms could NOT be removed")
-            banner = "\(left.count) alarms could not be removed. Use Emergency disarm in Settings."
+            banner = "Some alarms couldn't be stopped. Use Emergency disarm to stop everything."
         }
-        await reconcile(reason: "after I'M UP")
+        // Removal is verified above, so the caller can show the result now; topping up the next
+        // mornings runs after (reconcile is serialised, so this can't overlap another pass).
+        Task { await self.reconcile(reason: "after I'M UP") }
         return left.isEmpty
     }
 
@@ -693,7 +720,7 @@ final class AlarmEngine: ObservableObject {
         UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [Self.reminderID])
         log.log("Emergency disarm finished: cleared \(cleared.count), remaining \(left)")
         banner = left == 0 ? "All WakeLock alarms removed. Arming is paused."
-            : "\(left) alarms remain. Settings → WakeLock → turn Alarms off, or delete the app."
+            : "\(left) alarms remain. Try again. If that fails, turn off Alarms for WakeLock in iOS Settings or delete the app."
     }
 
     func resumeArming() async {
@@ -708,7 +735,19 @@ final class AlarmEngine: ObservableObject {
         learnedCapacity = nil
         defaults.removeObject(forKey: Key.capacity)
         await reconcile(reason: "verify now")
-        banner = lastReconcileSummary
+        banner = verifySummary(now: Date())
+    }
+
+    /// Plain-language result of Verify now / Re-arm (the technical summary stays in the log).
+    private func verifySummary(now: Date) -> String {
+        guard authorization == .authorized else { return "Alarms are off for WakeLock. Turn them on in Settings › Apps › WakeLock." }
+        if paused { return "Arming is paused. Resume arming in Settings." }
+        guard let next = nextOccurrence(now: now) else { return "Checked. No alarm coming up." }
+        let when = Self.dayTime(next.start, calendar: calendar)
+        let h = health(next, now: now)
+        if h.isComplete { return "Checked. \(when) is locked in." }
+        if h.isMissing { return "Checked. \(when) isn't armed. See Readiness." }
+        return "Checked. \(when) is only partly armed. See Readiness."
     }
 
     /// Quick test: 12 alarms 5 s apart starting in 15 s. End it with I'M UP.
@@ -755,7 +794,7 @@ final class AlarmEngine: ObservableObject {
             banner = "Quick test ended."
         } else {
             log.log("Quick test armed: \(armed.alarms.count)/\(occ.count), first at \(Self.clock(start))")
-            banner = "Quick test: \(armed.alarms.count) alarms from \(Self.clock(start)), 5 s apart. Press I'M UP to end."
+            banner = "Quick test armed: \(armed.alarms.count) silent pulses start in about 15 s. Slide to end them."
         }
         reconciling = false
         if reconcileAgain {
@@ -866,7 +905,7 @@ final class AlarmEngine: ObservableObject {
         let center = UNUserNotificationCenter.current()
         let s = await center.notificationSettings()
         if s.authorizationStatus == .notDetermined {
-            _ = try? await center.requestAuthorization(options: [.alert, .badge])
+            _ = try? await center.requestAuthorization(options: [.alert])
         }
         await refreshNotificationStatus()
     }
@@ -892,7 +931,7 @@ final class AlarmEngine: ObservableObject {
         content.title = "WakeLock isn't armed for \(Self.dayTime(target.start, calendar: calendar))"
         content.body = authorization == .authorized
             ? "Open WakeLock so it can arm your next wake-ups."
-            : "Alarms permission is off. Settings → WakeLock → Alarms."
+            : "Alarms permission is off. Turn it on in Settings › Apps › WakeLock."
         content.sound = nil
         content.interruptionLevel = .active
         let trigger = UNTimeIntervalNotificationTrigger(timeInterval: fireAt.timeIntervalSince(now), repeats: false)

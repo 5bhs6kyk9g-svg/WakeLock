@@ -79,7 +79,7 @@ extension AlarmEngine {
         let center = UNUserNotificationCenter.current()
         let current = await center.notificationSettings()
         if current.authorizationStatus == .notDetermined {
-            _ = try? await center.requestAuthorization(options: [.alert, .badge])
+            _ = try? await center.requestAuthorization(options: [.alert])
         }
         await refreshNotificationStatus()
     }
