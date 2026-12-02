@@ -8,7 +8,12 @@ struct ReadinessView: View {
     @EnvironmentObject private var engine: AlarmEngine
     @Environment(\.dismiss) private var dismiss
     @State private var verifying = false
-    @ScaledMetric(relativeTo: .largeTitle) private var bigNumber: CGFloat = 50
+    @State private var verifiedCount = 0
+    @AppStorage(WatchChecks.storageKey) private var watchChecks = ""
+    @ScaledMetric(relativeTo: .largeTitle) private var bigNumber: CGFloat = 48
+
+    private var ticked: Set<String> { WatchChecks.parse(watchChecks) }
+    private var watchDone: Bool { WatchChecks.allRequiredDone(watchChecks) }
 
     var body: some View {
         NavigationStack {
@@ -47,7 +52,9 @@ struct ReadinessView: View {
                 Eyebrow(text: "\(WakeText.dayEyebrow(next.start)) \(ClockFormat.digits(next.start))")
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text("\(h.present)")
-                        .font(.system(size: bigNumber, weight: .thin))
+                        .font(.system(size: bigNumber, weight: .light))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.5)
                         .monospacedDigit()
                         .foregroundStyle(h.isComplete ? Color.textPrimary : Color.statusWarning)
                     Text("of \(h.expected) pulses held by iOS")
@@ -83,16 +90,25 @@ struct ReadinessView: View {
             pulsesRow(now: now)
             notificationsRow
             NavigationLink { WatchNotReadyView() } label: {
-                CheckRow(status: .pending, title: "Apple Watch", subtitle: "Charged, on your wrist, connected",
-                         value: "Check", showsChevron: true)
+                CheckRow(status: watchDone ? .ok : .pending, title: "Apple Watch",
+                         subtitle: watchDone ? "Paired, wrist detection, Silent Mode (your check)" : "Charged, on your wrist, connected",
+                         value: watchDone ? "Checked" : "Check", showsChevron: true)
             }
             .buttonStyle(.plain)
+            .accessibilityHint("WakeLock can't see your Watch. Opens a checklist.")
             NavigationLink { SilentModeView() } label: {
-                CheckRow(status: .pending, title: "Silent Mode", subtitle: "No sound with pulses",
-                         value: "Check", showsChevron: true)
+                CheckRow(status: ticked.contains("silent") ? .ok : .pending, title: "Silent Mode",
+                         subtitle: "No sound with pulses",
+                         value: ticked.contains("silent") ? "Checked" : "Check", showsChevron: true)
             }
             .buttonStyle(.plain)
-            CheckRow(status: .pending, title: "Prominent Haptic", subtitle: "Recommended for deep sleepers", value: "Optional")
+            .accessibilityHint("Shows how to turn on Silent Mode on your Watch.")
+            NavigationLink { WatchNotReadyView() } label: {
+                CheckRow(status: ticked.contains("haptic") ? .ok : .pending, title: "Prominent Haptic",
+                         subtitle: "Recommended for deep sleepers",
+                         value: ticked.contains("haptic") ? "Checked" : "Optional", showsChevron: true)
+            }
+            .buttonStyle(.plain)
             ForEach(otherWarnings(now: now)) { w in
                 CheckRow(status: w.severity == .critical ? .fail : .warn, title: w.title, subtitle: w.detail, value: nil)
             }
@@ -177,6 +193,7 @@ struct ReadinessView: View {
                 Task {
                     await engine.verifyNow()
                     verifying = false
+                    verifiedCount += 1
                 }
             } label: {
                 if verifying {
@@ -187,6 +204,8 @@ struct ReadinessView: View {
             }
             .buttonStyle(WLButtonStyle(kind: .secondary))
             .disabled(verifying)
+            .sensoryFeedback(.success, trigger: verifiedCount)
+            .accessibilityHint("Asks iOS which alarms it holds and re-arms anything missing.")
 
             NavigationLink { DiagnosticsView() } label: {
                 Text("Diagnostics")
@@ -229,6 +248,7 @@ struct GuidanceScreen<Content: View, Footer: View>: View {
         .safeAreaInset(edge: .bottom) {
             VStack(spacing: 8) { footer }
                 .padding(.horizontal, WL.buttonMargin)
+                .padding(.top, 12)
                 .padding(.bottom, 8)
                 .background(Color.bgBase)
         }
@@ -245,22 +265,31 @@ struct AlarmsDeniedView: View {
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        GuidanceScreen(glyph: "bell.slash", tint: .statusCritical,
-                       title: engine.authorization == .authorized ? "Alarms are on" : "Alarms are off for WakeLock",
-                       message: engine.authorization == .authorized
-                           ? "WakeLock can schedule the morning sequence again."
+        let on = engine.authorization == .authorized
+        GuidanceScreen(glyph: on ? "bell" : "bell.slash", tint: on ? .statusArmed : .statusCritical,
+                       title: on ? "Alarms are on" : "Alarms are off for WakeLock",
+                       message: on
+                           ? "WakeLock can schedule the morning sequence again. It re-arms on its own."
                            : "iOS won't deliver the morning sequence without Alarms permission. Nothing is scheduled for tomorrow.") {
             VStack(spacing: 0) {
                 StepLine(number: 1, text: "Open Settings")
                 StepLine(number: 2, text: "Apps › WakeLock")
                 StepLine(number: 3, text: "Turn on Alarms")
             }
+            .opacity(on ? 0.4 : 1)
         } footer: {
-            Button("Open Settings") { WL.openSystemSettings() }
-                .buttonStyle(WLButtonStyle(kind: .primary))
-            Button("Not now") { dismiss() }
-                .buttonStyle(WLButtonStyle(kind: .outline))
+            if on {
+                Button("Done") { dismiss() }
+                    .buttonStyle(WLButtonStyle(kind: .primary))
+            } else {
+                Button("Open Settings") { WL.openSystemSettings() }
+                    .buttonStyle(WLButtonStyle(kind: .primary))
+                    .accessibilityHint("Opens WakeLock in the Settings app.")
+                Button("Not now") { dismiss() }
+                    .buttonStyle(WLButtonStyle(kind: .outline))
+            }
         }
+        .sensoryFeedback(.success, trigger: on)
     }
 }
 
@@ -287,48 +316,59 @@ struct WatchChecklist: View {
              detail: "Recommended. Watch app › Sounds & Haptics", isOptional: true),
     ]
 
-    @AppStorage("watchChecklist") private var stored = ""
+    @AppStorage(WatchChecks.storageKey) private var stored = ""
 
     var body: some View {
         VStack(spacing: 0) {
             ForEach(Self.items) { item in
-                let done = checked.contains(item.id)
+                let done = WatchChecks.parse(stored).contains(item.id)
                 Button { toggle(item.id) } label: {
                     CheckRow(status: done ? .ok : (item.isOptional ? .pending : .warn),
                              title: item.title, subtitle: item.detail,
                              value: done ? "Done" : (item.isOptional ? "Optional" : "Check"))
                 }
                 .buttonStyle(.plain)
-                .accessibilityHint(done ? "Marked as done. Double-tap to unmark." : "Double-tap when you've checked this on your Watch.")
+                .accessibilityHint(Text(verbatim: done ? "Marked as done. Double-tap to unmark." : "Double-tap when you've checked this on your Watch."))
             }
         }
-    }
-
-    private var checked: Set<String> {
-        Set(stored.split(separator: ",").map(String.init))
+        .sensoryFeedback(.selection, trigger: stored)
     }
 
     private func toggle(_ id: String) {
-        var s = checked
+        var s = WatchChecks.parse(stored)
         if s.contains(id) { s.remove(id) } else { s.insert(id) }
-        stored = s.sorted().joined(separator: ",")
+        stored = WatchChecks.encode(s)
     }
 }
 
 struct WatchNotReadyView: View {
-    @Environment(\.dismiss) private var dismiss
+    @EnvironmentObject private var engine: AlarmEngine
+    @AppStorage(WatchChecks.storageKey) private var stored = ""
+    @State private var scheduling = false
 
     var body: some View {
-        GuidanceScreen(glyph: "applewatch", tint: .statusWarning,
-                       title: "Get your Watch ready",
-                       message: "The pulses happen on your wrist. WakeLock can't see your Watch, so check these before bed: charged, worn and connected.") {
+        let ready = WatchChecks.allRequiredDone(stored)
+        GuidanceScreen(glyph: "applewatch", tint: ready ? .statusArmed : .statusWarning,
+                       title: ready ? "Your Watch is set up" : "Is your Watch ready?",
+                       message: "The pulses happen on your wrist. WakeLock can't see your Watch, so check these yourself before bed, or nothing will wake you.") {
             WatchChecklist()
         } footer: {
-            Button("Done") { dismiss() }
+            Button("Open Watch app") { SystemLinks.openWatchApp() }
                 .buttonStyle(WLButtonStyle(kind: .primary))
-            NavigationLink { SilentModeView() } label: { Text("How to turn on Silent Mode") }
-                .buttonStyle(WLButtonStyle(kind: .outline))
+                .accessibilityHint("Opens the Watch app on this iPhone.")
+            Button("Remind me at \(WatchReminder.timeText)") {
+                scheduling = true
+                Task {
+                    let message = await WatchReminder.schedule(engine: engine)
+                    scheduling = false
+                    withAnimation { engine.banner = message }
+                }
+            }
+            .buttonStyle(WLButtonStyle(kind: .outline))
+            .disabled(scheduling)
+            .accessibilityHint("Sends one silent notification tonight.")
         }
+        .overlay(alignment: .bottom) { BannerView() }
     }
 }
 
@@ -336,19 +376,28 @@ struct WatchNotReadyView: View {
 
 struct SilentModeView: View {
     @Environment(\.dismiss) private var dismiss
+    @AppStorage(WatchChecks.storageKey) private var stored = ""
 
     var body: some View {
         GuidanceScreen(glyph: "bell.slash", tint: .statusWarning,
                        title: "Turn on Silent Mode on your Watch",
-                       message: "With Silent Mode off, your Watch can chime with every pulse and may wake your partner.") {
+                       message: "With Silent Mode off, your Watch can chime with every pulse and may wake your partner. WakeLock can't check this for you.") {
             VStack(spacing: 0) {
                 StepLine(number: 1, text: "Press the side button on your Watch")
                 StepLine(number: 2, text: "Open Control Center")
                 StepLine(number: 3, text: "Tap the bell so it's crossed out")
             }
         } footer: {
-            Button("Done") { dismiss() }
-                .buttonStyle(WLButtonStyle(kind: .primary))
+            Button("It's on") {
+                var s = WatchChecks.parse(stored)
+                s.insert("silent")
+                stored = WatchChecks.encode(s)
+                dismiss()
+            }
+            .buttonStyle(WLButtonStyle(kind: .primary))
+            .accessibilityHint("Marks Silent Mode as checked in your Watch checklist.")
+            Button("Not now") { dismiss() }
+                .buttonStyle(WLButtonStyle(kind: .outline))
         }
     }
 }
