@@ -25,7 +25,9 @@ extension Color {
     // text
     static let textPrimary = Color(wlHex: 0xF5F5F7)
     static let textSecondary = Color(wlHex: 0x9A9AA1)
-    static let textTertiary = Color(wlHex: 0x5E5E65)
+    /// ~5:1 on black (WCAG AA for body text). Lightened from Figma's #5E5E65 (3.3:1).
+    static let textTertiary = Color(wlHex: 0x7C7C84)
+    /// Disabled and decorative use only (comb ticks, dimmed placeholders): not for readable text.
     static let textQuaternary = Color(wlHex: 0x3A3A3F)
     // accent + status
     static let ember = Color(wlHex: 0xFF6B1A)
@@ -122,13 +124,13 @@ struct HeroClock: View {
 /// Free text in the hero numeral style ("0:09", "You're up.", "--:--").
 struct HeroText: View {
     let text: String
-    var size: CGFloat = 120
+    var size: CGFloat = 112
     var dimmed = false
     var weight: Font.Weight = .thin
     var color: Color?
     @ScaledMetric(relativeTo: .largeTitle) private var scale: CGFloat = 1
 
-    init(text: String, size: CGFloat = 120, dimmed: Bool = false, weight: Font.Weight = .thin, color: Color? = nil) {
+    init(text: String, size: CGFloat = 112, dimmed: Bool = false, weight: Font.Weight = .thin, color: Color? = nil) {
         self.text = text
         self.size = size
         self.dimmed = dimmed
@@ -391,12 +393,12 @@ struct HeaderStatus: View {
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(state.tint)
                 .symbolEffect(.variableColor.iterative, isActive: state == .waking && !reduceMotion)
-                .symbolEffect(.pulse, isActive: state == .arming && !reduceMotion)
                 .contentTransition(.symbolEffect(.replace))
             Text(state.title)
                 .font(.body.weight(.medium))
                 .foregroundStyle(state.isQuiet ? Color.textSecondary : Color.textPrimary)
                 .lineLimit(1)
+                .minimumScaleFactor(0.7)
         }
         .accessibilityElement(children: .combine)
         .accessibilityLabel("Status: \(state.title)")
@@ -422,7 +424,7 @@ struct AlarmChip: View {
         }
         .lineLimit(1)
         .padding(.horizontal, 16)
-        .frame(minHeight: 45)
+        .frame(minHeight: 44)
         .background(Capsule().fill(isOn ? Color.bgRaised : Color.clear))
         .overlay(Capsule().strokeBorder(isOn ? Color.lineHairline : Color.lineStrong, lineWidth: 1))
         .contentShape(Capsule())
@@ -559,7 +561,8 @@ struct SlideToWake: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.isEnabled) private var isEnabled
 
-    private let trackHeight: CGFloat = 72
+    @ScaledMetric(relativeTo: .subheadline) private var scaledTrack: CGFloat = 72
+    private var trackHeight: CGFloat { min(max(scaledTrack, 72), 104) }
     private let knobSize: CGFloat = 60
     private let inset: CGFloat = 6
     private let threshold: CGFloat = 0.85
@@ -597,8 +600,8 @@ struct SlideToWake: View {
                 Text(done ? "You're up" : (dragging ? "Keep sliding" : caption))
                     .font(.subheadline)
                     .foregroundStyle(captionColor)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.6)
                     .frame(maxWidth: .infinity)
                     .padding(.leading, done ? 12 : knobSize + inset + 6)
                     .padding(.trailing, done ? knobSize + inset + 6 : 12)
@@ -616,7 +619,7 @@ struct SlideToWake: View {
         }
         .frame(height: trackHeight)
         .sensoryFeedback(.success, trigger: successCount)
-        .sensoryFeedback(.selection, trigger: pastThreshold)
+        .sensoryFeedback(.selection, trigger: pastThreshold) { old, new in !old && new }
         .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: available)
         .onChange(of: mode) { _, _ in
             if !done { offset = 0 }
@@ -680,8 +683,12 @@ struct SlideToWake: View {
     }
 
     private func finish() {
-        withAnimation(reduceMotion ? nil : Animation.easeOut(duration: 0.2)) { done = true }
-        successCount += 1
+        // Only while ringing does completing the slide end the morning there and then. Before
+        // the alarm, the screen asks to confirm first, so no "You're up" or success haptic yet.
+        if isRinging {
+            withAnimation(reduceMotion ? nil : Animation.easeOut(duration: 0.2)) { done = true }
+            successCount += 1
+        }
         onComplete()
         Task { @MainActor in
             try? await Task.sleep(for: .seconds(1.4))
@@ -742,10 +749,13 @@ struct HoldToConfirm: View {
                     Capsule()
                         .fill(Color.statusCritical)
                         .frame(width: max(geo.size.width * progress, progress > 0 ? 56 : 0))
-                    TimelineView(.periodic(from: .now, by: 0.1)) { context in
+                    TimelineView(.animation(minimumInterval: 0.1, paused: !holding)) { context in
                         Text(label(now: context.date))
                             .font(.body.weight(.semibold))
                             .monospacedDigit()
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.5)
+                            .padding(.horizontal, 12)
                             .foregroundStyle(holding ? Color.textPrimary : Color.statusCritical)
                             .frame(maxWidth: .infinity)
                     }
@@ -888,6 +898,8 @@ struct SettingsRow: View {
     var titleColor: Color = .textPrimary
     var valueColor: Color = .textSecondary
     var showsChevron = true
+    /// Shown instead of the chevron, e.g. "chevron.up.chevron.down" (menu) or "arrow.up.right" (link).
+    var trailingSymbol: String? = nil
 
     var body: some View {
         HStack(spacing: 8) {
@@ -896,7 +908,12 @@ struct SettingsRow: View {
             if let value {
                 Text(value).font(.body).foregroundStyle(valueColor).monospacedDigit().lineLimit(1)
             }
-            if showsChevron {
+            if let trailingSymbol {
+                Image(systemName: trailingSymbol)
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(Color.textTertiary)
+                    .accessibilityHidden(true)
+            } else if showsChevron {
                 Image(systemName: "chevron.right")
                     .font(.footnote.weight(.semibold))
                     .foregroundStyle(Color.textTertiary)
@@ -921,7 +938,7 @@ struct SettingsGroup<Content: View>: View {
             }
             VStack(spacing: 1) { content }
                 .background(Color.lineHairline)
-                .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
+                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         }
     }
 }
@@ -1038,7 +1055,7 @@ struct HeaderTextButton: View {
     var body: some View {
         Button(action: action) {
             Text(title)
-                .font(.body.weight(emphasized ? .semibold : .regular))
+                .font(.body.weight(emphasized ? .medium : .regular))
                 .foregroundStyle(emphasized ? Color.textPrimary : Color.textSecondary)
                 .frame(minHeight: 44)
                 .contentShape(Rectangle())
@@ -1087,12 +1104,12 @@ extension View {
             .preferredColorScheme(.dark)
     }
 
-    /// Raised sheet background (bg/raised) with the system grabber.
+    /// True-black sheet background (OLED, like every screen) with the system grabber.
     func wlSheet() -> some View {
         self
-            .background(Color.bgRaised.ignoresSafeArea())
+            .background(Color.bgBase.ignoresSafeArea())
             .presentationDragIndicator(.visible)
-            .presentationBackground(Color.bgRaised)
+            .presentationBackground(Color.bgBase)
             .preferredColorScheme(.dark)
     }
 }
@@ -1102,7 +1119,16 @@ enum WL {
     static let margin: CGFloat = 24
     static let buttonMargin: CGFloat = 20
 
+    @MainActor
     static func openSystemSettings() {
         if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
     }
+}
+
+/// Web pages the app links to (App Review 5.1.1(i): the privacy policy must be reachable in the app).
+enum AppLinks {
+    // TODO(owner): set the IKARUS domain before submission
+    static let privacy = URL(string: "https://wakelock.app/privacy")!
+    // TODO(owner): set the IKARUS domain before submission
+    static let support = URL(string: "https://wakelock.app/support")!
 }
