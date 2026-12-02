@@ -86,11 +86,12 @@ enum ClockFormat {
     static func short(_ date: Date) -> String { date.formatted(date: .omitted, time: .shortened) }
 }
 
-/// The hero numerals: SF Pro Thin, ~120 pt, scaled with Dynamic Type.
+/// The hero numerals: SF Pro Thin, 112 pt (Figma), scaled with Dynamic Type and shrunk to fit
+/// narrow phones (iPhone SE, 375 pt) via `minimumScaleFactor`.
 struct HeroClock: View {
     let date: Date
     var dimmed = false
-    @ScaledMetric(relativeTo: .largeTitle) private var size: CGFloat = 120
+    @ScaledMetric(relativeTo: .largeTitle) private var size: CGFloat = 112
 
     init(date: Date, dimmed: Bool = false) {
         self.date = date
@@ -103,9 +104,11 @@ struct HeroClock: View {
                 .font(.system(size: size, weight: .thin))
                 .monospacedDigit()
                 .foregroundStyle(dimmed ? Color.textTertiary : Color.textPrimary)
+                .contentTransition(.numericText())
+                .layoutPriority(1)
             if let m = ClockFormat.meridiem(date) {
                 Text(m)
-                    .font(.title2.weight(.medium))
+                    .font(.title2.weight(.semibold))
                     .foregroundStyle(dimmed ? Color.textQuaternary : Color.textSecondary)
             }
         }
@@ -116,32 +119,40 @@ struct HeroClock: View {
     }
 }
 
-/// Free text in the hero numeral style ("0:09", "You're up.").
+/// Free text in the hero numeral style ("0:09", "You're up.", "--:--").
 struct HeroText: View {
     let text: String
     var size: CGFloat = 120
     var dimmed = false
+    var weight: Font.Weight = .thin
+    var color: Color?
     @ScaledMetric(relativeTo: .largeTitle) private var scale: CGFloat = 1
 
-    init(text: String, size: CGFloat = 120, dimmed: Bool = false) {
+    init(text: String, size: CGFloat = 120, dimmed: Bool = false, weight: Font.Weight = .thin, color: Color? = nil) {
         self.text = text
         self.size = size
         self.dimmed = dimmed
+        self.weight = weight
+        self.color = color
     }
 
     var body: some View {
         Text(text)
-            .font(.system(size: size * scale, weight: .thin))
+            .font(.system(size: size * scale, weight: weight))
             .monospacedDigit()
-            .foregroundStyle(dimmed ? Color.textTertiary : Color.textPrimary)
+            .foregroundStyle(color ?? (dimmed ? Color.textTertiary : Color.textPrimary))
             .lineLimit(1)
             .minimumScaleFactor(0.4)
+            .contentTransition(.numericText())
     }
 }
 
 // MARK: - Comb
 
-/// The "comb" of silent pulses: thin ticks across the width, taller every 6th and 12th.
+/// The "comb" of silent pulses (Figma 11:662): 72 ticks 1.6 pt wide, bottom aligned, 44 pt every
+/// 12th, 34 pt every 6th, 26 pt otherwise. Fades out over the last few ticks at each edge so it
+/// reads as a slice of a longer sequence. Fill changes (arming progress, the current pulse) animate;
+/// while ringing the comb breathes, except with Reduce Motion.
 struct CombView: View {
     enum Style: Equatable {
         /// Every tick ember: the morning is locked in.
@@ -160,7 +171,7 @@ struct CombView: View {
     var tickCount = 72
     var height: CGFloat = 44
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var pulse = false
+    @State private var breathe = false
 
     init(style: Style, tickCount: Int = 72, height: CGFloat = 44) {
         self.style = style
@@ -169,77 +180,123 @@ struct CombView: View {
     }
 
     var body: some View {
-        let style = self.style
-        let count = max(tickCount, 2)
-        Canvas { ctx, size in
-            let w: CGFloat = 1.6
-            let step = (size.width - w) / CGFloat(count - 1)
+        CombCanvas(kind: kind, fraction: fraction, count: max(tickCount, 2))
+            .frame(height: height)
+            .opacity(isRinging && breathe ? 0.6 : 1)
+            .animation(reduceMotion ? nil : .easeInOut(duration: 0.45), value: fraction)
+            .accessibilityHidden(true)
+            .onAppear { updateBreathing() }
+            .onChange(of: isRinging) { _, _ in updateBreathing() }
+            .onChange(of: reduceMotion) { _, _ in updateBreathing() }
+    }
+
+    private var kind: CombCanvas.Kind {
+        switch style {
+        case .armed: return .armed
+        case .arming: return .arming
+        case .partial: return .partial
+        case .ringing: return .ringing
+        case .off: return .off
+        }
+    }
+
+    private var fraction: Double {
+        switch style {
+        case .arming(let f), .partial(let f), .ringing(let f): return min(max(f, 0), 1)
+        case .armed: return 1
+        case .off: return 0
+        }
+    }
+
+    private var isRinging: Bool { kind == .ringing }
+
+    /// A slow breathing pulse while ringing; off with Reduce Motion.
+    private func updateBreathing() {
+        if isRinging && !reduceMotion {
+            guard !breathe else { return }
+            withAnimation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true)) { breathe = true }
+        } else {
+            var t = Transaction()
+            t.disablesAnimations = true
+            withTransaction(t) { breathe = false }
+        }
+    }
+}
+
+/// The drawing behind `CombView`. Animatable, so a change of `fraction` sweeps across the ticks.
+private struct CombCanvas: View, Animatable {
+    enum Kind: Equatable { case armed, arming, partial, ringing, off }
+
+    var kind: Kind
+    var fraction: Double
+    var count: Int
+
+    var animatableData: Double {
+        get { fraction }
+        set { fraction = newValue }
+    }
+
+    var body: some View {
+        let kind = self.kind
+        let fraction = self.fraction
+        let count = self.count
+        return Canvas { ctx, size in
+            let tick: CGFloat = 1.6
+            let step = (size.width - tick) / CGFloat(count - 1)
+            let current = Int((fraction * Double(count - 1)).rounded())
             for i in 0..<count {
                 let t = Double(i) / Double(count - 1)
                 let major = i % 12 == 0
                 let mid = i % 6 == 0
-                let h = major ? size.height : (mid ? size.height * 34 / 44 : size.height * 26 / 44)
-                var width = w
+                var h = major ? size.height : (mid ? size.height * 34 / 44 : size.height * 26 / 44)
+                var width = tick
                 var color = Color.ember
                 var opacity = 1.0
-                switch style {
+                switch kind {
                 case .armed:
                     break
-                case .arming(let f):
-                    if t > f { color = .lineStrong }
-                case .partial(let f):
-                    if t > f { color = .textQuaternary }
-                case .ringing(let f):
-                    let current = Int((f * Double(count - 1)).rounded())
-                    if i == current { width = 2.4 } else if i > current { opacity = 0.55 }
+                case .arming, .partial:
+                    // Filled ticks are the ones iOS already holds.
+                    if t > fraction + 0.0001 { color = .textQuaternary }
+                case .ringing:
+                    if i == current {
+                        width = 2.4
+                        h = size.height
+                    }
                 case .off:
                     color = .textQuaternary
                 }
                 // Taper at the edges so the comb reads as a slice of a longer sequence.
                 let edge = min(i, count - 1 - i)
-                if edge < 4 { opacity *= 0.55 + 0.45 * Double(edge) / 4 }
-                let x = CGFloat(i) * step
+                if edge < 4 { opacity *= 0.45 + 0.55 * Double(edge) / 4 }
+                let x = CGFloat(i) * step - (width - tick) / 2
                 let rect = CGRect(x: x, y: size.height - h, width: width, height: h)
                 ctx.fill(Path(roundedRect: rect, cornerRadius: width / 2), with: .color(color.opacity(opacity)))
             }
         }
-        .frame(height: height)
-        .opacity(isRinging && pulse ? 0.65 : 1)
-        .accessibilityHidden(true)
-        .onAppear { startPulse() }
-        .onChange(of: style) { _, _ in startPulse() }
-        .onChange(of: reduceMotion) { _, _ in startPulse() }
-    }
-
-    private var isRinging: Bool {
-        if case .ringing = style { return true }
-        return false
-    }
-
-    /// A slow breathing pulse while ringing; off with Reduce Motion.
-    private func startPulse() {
-        guard isRinging, !reduceMotion else { pulse = false; return }
-        guard !pulse else { return }
-        withAnimation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true)) { pulse = true }
     }
 }
 
-/// Start time, centre caption and end time under a comb.
+/// Start time, centre caption and end time under a comb (Figma: 12 pt medium).
 struct CombLabels: View {
     let start: String
     let caption: String
     let end: String
     var captionColor: Color = .textTertiary
+    var edgeColor: Color = .textSecondary
 
     var body: some View {
         HStack(alignment: .firstTextBaseline) {
-            Text(start).foregroundStyle(Color.textSecondary)
+            Text(start).foregroundStyle(edgeColor)
             Spacer(minLength: 8)
-            Text(caption).foregroundStyle(captionColor).multilineTextAlignment(.center)
+            Text(caption)
+                .foregroundStyle(captionColor)
+                .multilineTextAlignment(.center)
+                .contentTransition(.numericText())
             Spacer(minLength: 8)
-            Text(end).foregroundStyle(Color.textSecondary)
+            Text(end).foregroundStyle(edgeColor)
         }
-        .font(.footnote.monospacedDigit())
+        .font(.caption.weight(.medium).monospacedDigit())
         .accessibilityElement(children: .combine)
     }
 }
@@ -252,7 +309,7 @@ enum HeaderState: Equatable {
     var title: String {
         switch self {
         case .locked: return "Locked in"
-        case .arming: return "Arming"
+        case .arming: return "Locking in…"
         case .off: return "Not locked"
         case .attention: return "Needs attention"
         case .waking: return "Waking you"
@@ -264,7 +321,7 @@ enum HeaderState: Equatable {
     var icon: String {
         switch self {
         case .locked: return "lock"
-        case .arming: return "lock.rotation"
+        case .arming: return "lock"
         case .off: return "lock.open"
         case .attention: return "exclamationmark.triangle"
         case .waking: return "waveform"
@@ -276,14 +333,17 @@ enum HeaderState: Equatable {
     var tint: Color {
         switch self {
         case .locked, .waking: return .ember
-        case .arming: return .statusWarning
-        case .off, .paused: return .textTertiary
+        case .arming, .off, .paused: return .textTertiary
         case .attention: return .statusCritical
-        case .up: return .textPrimary
+        case .up: return .textSecondary
         }
     }
+
+    /// Quiet states use the secondary text colour (Figma: Locking in…, Not locked).
+    var isQuiet: Bool { self == .arming || self == .off || self == .paused }
 }
 
+/// Header status (Figma 11:746): glyph + 17 pt medium title.
 struct HeaderStatus: View {
     let state: HeaderState
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -298,9 +358,12 @@ struct HeaderStatus: View {
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(state.tint)
                 .symbolEffect(.variableColor.iterative, isActive: state == .waking && !reduceMotion)
+                .symbolEffect(.pulse, isActive: state == .arming && !reduceMotion)
+                .contentTransition(.symbolEffect(.replace))
             Text(state.title)
                 .font(.body.weight(.medium))
-                .foregroundStyle(state == .off || state == .paused ? Color.textSecondary : Color.textPrimary)
+                .foregroundStyle(state.isQuiet ? Color.textSecondary : Color.textPrimary)
+                .lineLimit(1)
         }
         .accessibilityElement(children: .combine)
         .accessibilityLabel("Status: \(state.title)")
@@ -322,13 +385,14 @@ struct AlarmChip: View {
                 .foregroundStyle(isOn ? Color.textPrimary : Color.textTertiary)
             Text(detail)
                 .font(.footnote)
-                .foregroundStyle(isOn ? Color.textSecondary : Color.textTertiary)
+                .foregroundStyle(isOn ? Color.textSecondary : Color.textQuaternary)
         }
         .lineLimit(1)
         .padding(.horizontal, 16)
         .frame(minHeight: 45)
-        .background(Capsule().fill(Color.bgRaised))
-        .overlay(Capsule().strokeBorder(Color.lineHairline, lineWidth: 1))
+        .background(Capsule().fill(isOn ? Color.bgRaised : Color.clear))
+        .overlay(Capsule().strokeBorder(isOn ? Color.lineHairline : Color.lineStrong, lineWidth: 1))
+        .contentShape(Capsule())
     }
 }
 
@@ -343,16 +407,31 @@ struct AddChip: View {
     }
 }
 
-/// Small pill under the hero ("Ready · 360/360").
+/// Readiness pill above the bottom control ("Ready · 360/360", "Checking…").
 struct StatusPill: View {
     let icon: String
     let text: String
     let tint: Color
+    /// Animates the glyph (e.g. while checking); ignored with Reduce Motion.
+    var animated = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    init(icon: String, text: String, tint: Color, animated: Bool = false) {
+        self.icon = icon
+        self.text = text
+        self.tint = tint
+        self.animated = animated
+    }
 
     var body: some View {
         HStack(spacing: 6) {
-            Image(systemName: icon).foregroundStyle(tint)
-            Text(text).foregroundStyle(Color.textSecondary).monospacedDigit()
+            Image(systemName: icon)
+                .foregroundStyle(tint)
+                .symbolEffect(.variableColor.iterative, isActive: animated && !reduceMotion)
+            Text(text)
+                .foregroundStyle(Color.textSecondary)
+                .monospacedDigit()
+                .lineLimit(1)
         }
         .font(.footnote.weight(.medium))
         .padding(.horizontal, 12)
@@ -423,6 +502,9 @@ struct FlowLayout: Layout {
 
 // MARK: - Slide to wake
 
+/// Slide to wake (Figma 11:699): Locked / Available / Ringing / Sliding / Done.
+/// A real drag on a 72 pt track; past 85 % it completes with a success haptic, otherwise the knob
+/// springs back. Double-tapping the track and the VoiceOver activate action also complete it.
 struct SlideToWake: View {
     enum Mode: Equatable {
         /// Not available yet; the caption says when it opens.
@@ -437,23 +519,30 @@ struct SlideToWake: View {
     let onComplete: () -> Void
 
     @State private var offset: CGFloat = 0
+    @State private var dragging = false
+    @State private var pastThreshold = false
     @State private var done = false
     @State private var successCount = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.isEnabled) private var isEnabled
 
     private let trackHeight: CGFloat = 72
     private let knobSize: CGFloat = 60
     private let inset: CGFloat = 6
+    private let threshold: CGFloat = 0.85
 
     init(mode: Mode, onComplete: @escaping () -> Void) {
         self.mode = mode
         self.onComplete = onComplete
     }
 
-    private var enabled: Bool {
+    /// The knob is live (ember) once ending is possible.
+    private var available: Bool {
         if case .locked = mode { return false }
         return true
     }
+
+    private var interactive: Bool { available && isEnabled && !done }
 
     private var caption: String {
         switch mode {
@@ -468,18 +557,18 @@ struct SlideToWake: View {
             ZStack(alignment: .leading) {
                 Capsule().fill(Color.bgRaised)
                 Capsule()
-                    .fill(Color.ember.opacity(0.16))
-                    .frame(width: offset + knobSize + inset * 2)
+                    .fill(Color.ember.opacity(0.18))
+                    .frame(width: done ? geo.size.width : offset + knobSize + inset * 2)
                     .opacity(offset > 0 || done ? 1 : 0)
                 Capsule().strokeBorder(Color.lineHairline, lineWidth: 1)
-                Text(done ? "You're up" : caption)
-                    .font(.body.weight(isRinging ? .medium : .regular))
+                Text(done ? "You're up" : (dragging ? "Keep sliding" : caption))
+                    .font(.subheadline)
                     .foregroundStyle(captionColor)
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
                     .frame(maxWidth: .infinity)
-                    .padding(.leading, done ? 0 : knobSize + inset)
-                    .padding(.trailing, done ? knobSize + inset : 12)
+                    .padding(.leading, done ? 12 : knobSize + inset + 6)
+                    .padding(.trailing, done ? knobSize + inset + 6 : 12)
                     .opacity(done ? 1 : max(0, 1 - progress * 1.6))
                 knob
                     .offset(x: inset + offset)
@@ -487,22 +576,25 @@ struct SlideToWake: View {
             .contentShape(Capsule())
             .gesture(drag(maxX: maxX))
             .onTapGesture(count: 2) {
-                guard enabled, !done else { return }
+                guard interactive else { return }
                 withAnimation(reduceMotion ? nil : Animation.spring(response: 0.3, dampingFraction: 0.8)) { offset = maxX }
                 finish()
             }
         }
         .frame(height: trackHeight)
         .sensoryFeedback(.success, trigger: successCount)
+        .sensoryFeedback(.selection, trigger: pastThreshold)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: available)
         .onChange(of: mode) { _, _ in
             if !done { offset = 0 }
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(enabled ? caption : "Slide to wake. \(caption)")
-        .accessibilityHint(Text(enabled ? String("Double-tap to end this morning's alarm.") : String()))
+        .accessibilityLabel(caption)
+        .accessibilityValue(Text(available ? String() : String("Not available yet")))
+        .accessibilityHint(Text(available ? String("Double-tap to end this morning's alarm.") : String()))
         .accessibilityAddTraits(.isButton)
         .accessibilityAction {
-            guard enabled, !done else { return }
+            guard interactive else { return }
             finish()
         }
     }
@@ -514,43 +606,53 @@ struct SlideToWake: View {
 
     private var captionColor: Color {
         if done { return .ember }
-        if !enabled { return .textQuaternary }
+        if !available { return .textQuaternary }
+        if dragging { return .textSecondary }
         return isRinging ? .textPrimary : .textSecondary
     }
 
     private var knob: some View {
         ZStack {
-            Circle().fill(enabled || done ? Color.ember : Color.bgElevated)
-            Image(systemName: done ? "checkmark" : (enabled ? "arrow.right" : "lock"))
+            Circle().fill(available || done ? Color.ember : Color.bgElevated)
+            Image(systemName: done ? "checkmark" : (available ? "arrow.right" : "lock"))
                 .font(.title3.weight(.medium))
-                .foregroundStyle(enabled || done ? Color.bgBase : Color.textTertiary)
+                .foregroundStyle(available || done ? Color.bgBase : Color.textTertiary)
+                .contentTransition(.symbolEffect(.replace))
         }
         .frame(width: knobSize, height: knobSize)
+        .scaleEffect(dragging && !reduceMotion ? 1.04 : 1)
+        .opacity(isEnabled || done ? 1 : 0.5)
     }
 
     private func drag(maxX: CGFloat) -> some Gesture {
         DragGesture(minimumDistance: 2)
             .onChanged { value in
-                guard enabled, !done else { return }
+                guard interactive else { return }
+                dragging = true
                 offset = min(max(value.translation.width, 0), maxX)
+                let past = offset >= maxX * threshold
+                if past != pastThreshold { pastThreshold = past }
             }
             .onEnded { _ in
-                guard enabled, !done else { return }
-                if offset >= maxX * 0.85 {
+                dragging = false
+                guard interactive else { return }
+                if offset >= maxX * threshold {
                     withAnimation(reduceMotion ? nil : Animation.easeOut(duration: 0.15)) { offset = maxX }
                     finish()
                 } else {
-                    withAnimation(reduceMotion ? nil : Animation.spring(response: 0.35, dampingFraction: 0.75)) { offset = 0 }
+                    pastThreshold = false
+                    withAnimation(reduceMotion ? nil : Animation.spring(response: 0.35, dampingFraction: 0.7)) { offset = 0 }
                 }
             }
     }
 
     private func finish() {
-        done = true
+        withAnimation(reduceMotion ? nil : Animation.easeOut(duration: 0.2)) { done = true }
         successCount += 1
         onComplete()
         Task { @MainActor in
-            try? await Task.sleep(for: .seconds(1.2))
+            try? await Task.sleep(for: .seconds(1.4))
+            pastThreshold = false
             withAnimation(reduceMotion ? nil : Animation.spring(response: 0.4, dampingFraction: 0.85)) {
                 done = false
                 offset = 0
