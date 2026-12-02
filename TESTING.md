@@ -230,6 +230,20 @@ Legend as above. "Device" is ⏳ for everything new: nothing below has been trie
 | Health bedtime verification | ✅ | ✅ | ✅ rules | ❌ needs capability build | C14 |
 | Migration of v1.0 / v1.1 data, keys unchanged | ✅ | ✅ | ✅ | ⏳ (just install over 1.1) | C0 |
 
+Automated: `swift test` 86 tests, 0 failures (37 new). iOS app, activity-monitor extension and Mac companion compile with 0 errors. Signed build installed on the iPhone as 1.2 (3) on 3 Dec 2026, not launched (phone locked). An independent code review found 12 issues; 11 were fixed with 5 regression tests:
+- quick-test and orphan dismissals could suppress other commitments
+- sequences armed before the upgrade weren't edit-locked
+- Emergency disarm escaped adherence
+- a Mac-dismissed wake-up and a Work Lock could share a key
+- merged-sequence dismissal
+- early I'M UP without confirmation
+- bedtime day assignment and duplicates
+- daylight-saving bedtime now follows the chosen clock time
+- blocking window names, one-offs and overlaps
+- escalation longer than the sequence
+
+Not changed: the alarm budget is still limited only by the learned iOS limit.
+
 ## v1.2 device tests
 **C0. Upgrade.** Install over 1.1. Your existing alarms must still be there and show **Wake · iPhone** (or **Work Lock · Mac** for Desk Lock ones). Settings → Upcoming should show them armed with no re-arming spinner.
 

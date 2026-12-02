@@ -12,6 +12,11 @@ final class ActivityMonitor: DeviceActivityMonitor {
 
     override func intervalDidEnd(for activity: DeviceActivityName) {
         super.intervalDidEnd(for: activity)
+        // Another (overlapping) bedtime window may still be active: keep the shield then.
+        if BlockingShared.inWindow() {
+            BlockingShared.applyShield(reason: "interval end \(activity.rawValue), another window active")
+            return
+        }
         BlockingShared.unlockedUntil = nil
         BlockingShared.clearShield(reason: "interval end \(activity.rawValue)")
     }

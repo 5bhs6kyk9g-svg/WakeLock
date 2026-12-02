@@ -74,12 +74,16 @@ final class BlockingManager: ObservableObject {
         // One weekly-repeating activity per bedtime window shape (weekday + times).
         let beds = SleepPlan.bedtimes(for: schedules, from: Date().addingTimeInterval(-86_400),
                                       to: Date().addingTimeInterval(7 * 86_400), calendar: cal)
+        BlockingShared.windows = beds.map { [$0.bedtime, $0.wake] }
         var wanted: [String: DeviceActivitySchedule] = [:]
         for b in beds {
-            let s = cal.dateComponents([.weekday, .hour, .minute], from: b.bedtime)
-            let e = cal.dateComponents([.weekday, .hour, .minute], from: b.wake)
-            let name = Self.prefix + "\(s.weekday!)-\(s.hour!)\(s.minute!)-\(e.weekday!)-\(e.hour!)\(e.minute!)"
-            wanted[name] = DeviceActivitySchedule(intervalStart: s, intervalEnd: e, repeats: true)
+            // Recurring bedtimes repeat weekly (weekday + time); a one-off is pinned to its date.
+            let fields: Set<Calendar.Component> = b.isOneOff ? [.year, .month, .day, .hour, .minute] : [.weekday, .hour, .minute]
+            let s = cal.dateComponents(fields, from: b.bedtime)
+            let e = cal.dateComponents(fields, from: b.wake)
+            let tag = b.isOneOff ? String(format: "once%04d%02d%02d", s.year!, s.month!, s.day!) : "w\(s.weekday!)"
+            let name = Self.prefix + tag + String(format: "-%02d%02d-%02d%02d", s.hour!, s.minute!, e.hour!, e.minute!)
+            wanted[name] = DeviceActivitySchedule(intervalStart: s, intervalEnd: e, repeats: !b.isOneOff)
         }
         let names = Array(wanted.keys.sorted().prefix(Self.maxActivities))
         let wantedNames = Set(names.map { DeviceActivityName($0) })

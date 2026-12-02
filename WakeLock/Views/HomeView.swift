@@ -62,7 +62,9 @@ struct HomeView: View {
         let active = engine.activeOccurrence(now: now, matching: { !$0.deskLock })
         let untrackedRinging = engine.isRinging && engine.systemAlarms.contains { $0.isAlerting && !engine.ledger.allIDs.contains($0.id) }
         let enabled = active != nil || untrackedRinging
-        let early = !engine.isRinging && (active.map { now < $0.start } ?? false)
+        // Ending a sequence that hasn't started always asks first (even while another commitment
+        // rings), so I'M UP can't silently pre-end a wake-up.
+        let early = active.map { now < $0.start } ?? false
         Button {
             if early { confirmEarly = true } else { Task { await engine.imUp() } }
         } label: {

@@ -210,13 +210,14 @@ final class CommitmentTests: XCTestCase {
         XCTAssertEqual(beds.map(\.bedtime), [date(2026, 12, 11, 22, 30), date(2026, 12, 12, 22, 30)])
     }
 
-    func testBedtimeAcrossDaylightSavingKeepsPlannedDuration() {
+    func testBedtimeAcrossDaylightSavingKeepsChosenClockTime() {
         // Sydney DST ends Sunday 5 Apr 2026 03:00 → 02:00. Bedtime Sat 22:00, wake Sun 06:00.
         let s = WakeSchedule(hour: 6, minute: 0, days: [.sunday], bedtime: ClockTime(hour: 22, minute: 0))
         let beds = SleepPlan.bedtimes(for: [s], from: date(2026, 4, 4, 12), to: date(2026, 4, 5, 12), calendar: cal)
         let b = try! XCTUnwrap(beds.first)
         XCTAssertEqual(b.wake, date(2026, 4, 5, 6))
-        XCTAssertEqual(b.wake.timeIntervalSince(b.bedtime), 8 * 3600, "8 h of planned sleep, not 9")
+        XCTAssertEqual(b.bedtime, date(2026, 4, 4, 22), "bedtime stays at the 22:00 the user picked")
+        XCTAssertEqual(b.wake.timeIntervalSince(b.bedtime), 9 * 3600, "the clock goes back, so the real night is 9 h")
     }
 
     func testActiveBlockingWindow() {
@@ -274,7 +275,7 @@ final class CommitmentTests: XCTestCase {
     // MARK: Adherence
 
     func rec(_ day: Int, _ cat: AdherenceCategory, _ outcome: AttendanceRecord.Outcome, seconds: Int = 60) -> AttendanceRecord {
-        let s = date(2026, 12, day, 5)
+        let s = date(2026, 12, day, cat == .bedtime ? 21 : 5)
         return AttendanceRecord(sessionKey: "\(day)-\(cat)-\(UUID())", label: "", scheduledStart: s,
                                 endedAt: s.addingTimeInterval(TimeInterval(seconds)), outcome: outcome, category: cat)
     }
@@ -301,6 +302,7 @@ final class CommitmentTests: XCTestCase {
                   rec(9, .wake, .atDesk)]
         var s = Adherence.streaks(rs, category: nil, today: today, calendar: cal)
         XCTAssertEqual(s.current, 4)     // 4, 5, 6, 9 (7 unscheduled, 8 unverified: skipped)
+        // 10 is today and nothing is resolved yet: doesn't break it.
         XCTAssertEqual(s.longest, 4)
         rs.append(rec(10, .work, .override))
         s = Adherence.streaks(rs, category: nil, today: today, calendar: cal)
@@ -334,5 +336,47 @@ final class CommitmentTests: XCTestCase {
         let out = Attendance.withMissed([], finished: [("k", "Wake", monday)], category: .wake)
         XCTAssertEqual(out.first?.category, .wake)
         XCTAssertEqual(out.first?.outcome, .missed)
+    }
+
+    // MARK: Review regressions (3 Dec 2026)
+
+    func testMacDismissedWakeAndWorkLockNeverShareAKey() {
+        let t = Date(timeIntervalSince1970: 1_800_000_000)
+        let wakeMac = SequenceProfile(kind: .wake, deskLock: true)
+        let work = SequenceProfile(kind: .work, deskLock: true)
+        XCTAssertNotEqual(Occurrence.makeKey(start: t, intervalSeconds: 5, count: 360, profile: wakeMac),
+                          Occurrence.makeKey(start: t, intervalSeconds: 5, count: 360, profile: work))
+        XCTAssertEqual(work.keySuffix, "-desk", "v1.1 Desk Lock keys unchanged")
+    }
+
+    func testScheduleAddedAfterEarlyDismissalStillRings() {
+        let a = WakeSchedule(hour: 7, minute: 0, days: Weekday.everyDay)
+        let first = Planner.occurrences(for: [a], settings: SequenceSettings(), now: monday, calendar: cal, days: 1)[0]
+        var ledger = Ledger()
+        ledger.dismiss(key: first.key, start: first.start, end: first.end, scheduleIDs: [a.id])
+        let c = WakeSchedule(hour: 7, minute: 5, days: Weekday.everyDay)
+        let merged = Planner.occurrences(for: [a, c], settings: SequenceSettings(), now: monday, calendar: cal, days: 1)[0]
+        XCTAssertEqual(Set(merged.scheduleIDs), [a.id, c.id])
+        XCTAssertFalse(ledger.isDismissed(merged), "C was never dismissed")
+    }
+
+    func testBedtimesBeforeAndAfterMidnightLandOnTheSameEvening() {
+        let late = AttendanceRecord(sessionKey: "a", label: "", scheduledStart: date(2026, 12, 7, 23, 50), endedAt: nil, outcome: .atDesk, category: .bedtime)
+        let later = AttendanceRecord(sessionKey: "b", label: "", scheduledStart: date(2026, 12, 8, 0, 10), endedAt: nil, outcome: .atDesk, category: .bedtime)
+        XCTAssertEqual(Adherence.day(of: late, calendar: cal), Adherence.day(of: later, calendar: cal))
+        XCTAssertEqual(Adherence.day(of: later, calendar: cal), DayStamp(year: 2026, month: 12, day: 7))
+    }
+
+    func testOneBedtimePerNightEvenWithTwoWakeUps() {
+        let a = WakeSchedule(hour: 6, minute: 45, days: Weekday.everyDay, bedtime: ClockTime(hour: 22, minute: 0))
+        let b = WakeSchedule(hour: 7, minute: 15, days: Weekday.everyDay, bedtime: ClockTime(hour: 22, minute: 30))
+        let beds = SleepPlan.bedtimes(for: [a, b], from: date(2026, 12, 7, 12), to: date(2026, 12, 8, 12), calendar: cal)
+        XCTAssertEqual(beds.map(\.bedtime), [date(2026, 12, 7, 22)])
+    }
+
+    func testOneOffBedtimeIsMarked() {
+        let s = WakeSchedule(hour: 6, minute: 0, days: [], oneOffDay: DayStamp(year: 2026, month: 12, day: 8), bedtime: ClockTime(hour: 22, minute: 0))
+        let beds = SleepPlan.bedtimes(for: [s], from: date(2026, 12, 7, 12), to: date(2026, 12, 8, 12), calendar: cal)
+        XCTAssertEqual(beds.first?.isOneOff, true)
     }
 }

@@ -27,6 +27,18 @@ enum BlockingShared {
         static let enabled = "blocking.enabled.v1"
         static let unlockedUntil = "blocking.unlockedUntil.v1"
         static let log = "blocking.log.v1"
+        static let windows = "blocking.windows.v1"
+    }
+
+    /// Upcoming bedtime windows (start, end), written by the app so the extension can tell whether
+    /// another window is still active when one ends (overlapping windows).
+    static var windows: [[Date]] {
+        get { (defaults?.array(forKey: Key.windows) as? [[Date]]) ?? [] }
+        set { defaults?.set(newValue, forKey: Key.windows) }
+    }
+
+    static func inWindow(_ now: Date = Date()) -> Bool {
+        windows.contains { $0.count == 2 && $0[0] <= now && now < $0[1] }
     }
 
     static var selection: FamilyActivitySelection {

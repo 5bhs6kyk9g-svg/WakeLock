@@ -92,6 +92,7 @@ final class AlarmEngine: ObservableObject {
         static let paused = "paused.v1"
         static let capacity = "capacity.v1"
         static let capacityDate = "capacityDate.v1"
+        static let pausedSince = "pausedSince.v1"
     }
 
     init() {
@@ -385,6 +386,17 @@ final class AlarmEngine: ObservableObject {
         }
         guard let system = readSystem() else { return }
 
+        // Sequences armed by v1.0/v1.1 have no schedule IDs: adopt them from the plan (same key),
+        // so edit locking, the no-twin rule and scoped dismissals apply to them too.
+        var adopted = 0
+        for occ in planned where ledger.occurrences[occ.key]?.scheduleIDs.isEmpty == true && ledger.occurrences[occ.key]?.isTest == false {
+            ledger.occurrences[occ.key]?.scheduleIDs = occ.scheduleIDs
+            ledger.occurrences[occ.key]?.profile = occ.profile
+            adopted += 1
+        }
+        if adopted > 0 { saveLedger(); log.log("Upgrade: adopted schedule IDs for \(adopted) armed sequence(s)") }
+
+        if paused { recordPausedCommitments(until: now) }
         let desired = paused ? [] : planned
         let budget = min(alarmBudget(now: now), learnedCapacity ?? .max)
         let plan = Reconciler.plan(desired: desired, ledger: ledger, system: system, now: now, budget: budget)
@@ -618,11 +630,16 @@ final class AlarmEngine: ObservableObject {
         for a in system where a.isAlerting && targets.contains(a.id) { try? manager.stop(id: a.id) }
         for id in targets { cancelQuietly(id) }
         if let target {
-            ledger.dismiss(key: target.key, start: target.start, end: target.end, scheduleIDs: target.scheduleIDs)
+            if target.isTest || target.scheduleIDs.isEmpty {
+                // Tests and (legacy) sequences without schedule IDs: never write a window, since
+                // an unscoped window would suppress every commitment overlapping it.
+                ledger.dismissed[target.key] = target.end
+            } else {
+                ledger.dismiss(key: target.key, start: target.start, end: target.end, scheduleIDs: target.scheduleIDs)
+            }
             ledger.occurrences[target.key] = nil
-        } else {
-            ledger.dismissedWindows.append(DismissedWindow(start: windowStart, end: windowEnd))
         }
+        // Untracked alarms are cancelled outright; nothing tracked needs suppressing.
         saveLedger()
 
         // Verify, retry once.
@@ -651,12 +668,15 @@ final class AlarmEngine: ObservableObject {
     /// Cancels every WakeLock alarm (two sweeps) and pauses automatic arming until resumed.
     func emergencyDisarm() async {
         log.log("EMERGENCY DISARM")
-        // Every commitment running or ringing now is recorded as overridden.
+        // Every commitment running, ringing or starting within the hour is recorded as overridden;
+        // commitments that pass while arming is paused are recorded too (recordPausedCommitments).
         let now = Date()
         let alerting = Set(systemAlarms.filter(\.isAlerting).map(\.id))
-        for occ in ledger.occurrences.values where occ.isRunning(at: now) || occ.alarms.keys.contains(where: alerting.contains) {
+        for occ in ledger.occurrences.values where !occ.isTest && (occ.isRunning(at: now) || occ.alarms.keys.contains(where: alerting.contains)
+                                                                     || (occ.start > now && occ.start <= now.addingTimeInterval(Self.earlyDismissWindow))) {
             recordAttendance(occ, outcome: .override, method: nil, at: now)
         }
+        defaults.set(now, forKey: Key.pausedSince)
         paused = true
         defaults.set(true, forKey: Key.paused)
         var cleared = 0
@@ -667,9 +687,10 @@ final class AlarmEngine: ObservableObject {
                 cleared += 1
             }
         }
-        let dismissed = ledger.dismissed
+        let dismissed = ledger.dismissed, windows = ledger.dismissedWindows
         ledger = Ledger()
         ledger.dismissed = dismissed
+        ledger.dismissedWindows = windows
         saveLedger()
         refreshSystem(reason: "emergency")
         let left = systemAlarms.count
@@ -680,6 +701,8 @@ final class AlarmEngine: ObservableObject {
     }
 
     func resumeArming() async {
+        recordPausedCommitments(until: Date())
+        defaults.removeObject(forKey: Key.pausedSince)
         paused = false
         defaults.set(false, forKey: Key.paused)
         log.log("Arming resumed")
@@ -736,6 +759,24 @@ final class AlarmEngine: ObservableObject {
             reconcileAgain = false
             await reconcile(reason: "deferred during quick test")
         }
+    }
+
+    /// While Emergency disarm has paused arming, every commitment that would have started is
+    /// recorded as overridden, so disarming can't quietly keep a streak alive.
+    private func recordPausedCommitments(until now: Date) {
+        guard paused else { return }
+        let since = (defaults.object(forKey: Key.pausedSince) as? Date) ?? now
+        guard now > since else { return }
+        let days = Int(now.timeIntervalSince(since) / 86_400) + 2
+        let missed = Planner.occurrences(for: schedules, settings: settings, now: since, calendar: calendar, days: days)
+            .filter { $0.start > since && $0.start <= now }
+        let known = Set(attendance.map(\.sessionKey))
+        for occ in missed where !known.contains(occ.key) && !ledger.isDismissed(occ) {
+            let armed = ArmedOccurrence(key: occ.key, start: occ.start, end: occ.end, deskLock: occ.deskLock,
+                                        label: sessionLabel(occ), scheduleIDs: occ.scheduleIDs, profile: occ.profile)
+            recordAttendance(armed, outcome: .override, method: nil, at: occ.start)
+        }
+        defaults.set(now, forKey: Key.pausedSince)
     }
 
     // MARK: - AlarmKit state

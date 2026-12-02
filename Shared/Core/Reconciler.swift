@@ -94,8 +94,16 @@ public struct Ledger: Codable, Equatable, Sendable {
         dismissedWindows.append(DismissedWindow(start: start, end: end, scheduleIDs: scheduleIDs))
     }
 
+    /// A sequence is dismissed if its key was ended, a legacy (unscoped) window overlaps it, or
+    /// EVERY schedule in it was ended in an overlapping window. So a schedule added after another
+    /// was ended early is still armed even if the planner merges the two.
     public func isDismissed(_ occ: Occurrence) -> Bool {
-        dismissed[occ.key] != nil || dismissedWindows.contains { $0.covers(occ) }
+        if dismissed[occ.key] != nil { return true }
+        let overlapping = dismissedWindows.filter { occ.start <= $0.end && occ.end >= $0.start }
+        if overlapping.contains(where: { $0.scheduleIDs.isEmpty }) { return true }
+        guard !occ.scheduleIDs.isEmpty else { return false }
+        let ended = Set(overlapping.flatMap(\.scheduleIDs))
+        return occ.scheduleIDs.allSatisfy(ended.contains)
     }
 
     public var allIDs: Set<UUID> { Set(occurrences.values.flatMap { $0.alarms.keys }) }

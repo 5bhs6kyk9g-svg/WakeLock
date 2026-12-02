@@ -169,7 +169,7 @@ struct ScheduleEditorView: View {
                     .listRowInsets(EdgeInsets())
                     if draft.alarmMode == .escalate {
                         Picker("Sound after", selection: $draft.escalateAfterMinutes) {
-                            ForEach(AlarmMode.escalationOptions, id: \.self) { m in
+                            ForEach(AlarmMode.escalationOptions.filter { $0 < engine.settings.durationMinutes || $0 == draft.escalateAfterMinutes }, id: \.self) { m in
                                 Text("\(m) min").tag(m)
                             }
                         }

@@ -69,3 +69,20 @@ This summary came from a research agent working from its own knowledge of the do
 | Windows desk companion | Feasible | `GetLastInputInfo` (idle), `WTSRegisterSessionNotification` (lock/unlock), native `DnsServiceRegister` (mDNS, Windows 10+), HKCU Run key for launch at login | Code-signing cost (~$10/month Azure Trusted Signing where eligible, or $200–600/year OV/EV) and SmartScreen reputation; **paid, so needs your approval** | ~90% |
 
 **Recommendation:** if WakeLock ever goes beyond Apple, do an Android phone engine plus a Wear OS companion first, and don't promise Garmin, Fitbit, Huawei or Amazfit. A Windows companion is cheap to build because the protocol already exists; signing is the only real cost.
+
+## Apple feasibility findings (3 Dec 2026)
+| Question | Finding | Status |
+|---|---|---|
+| Silent → audible escalation in AlarmKit | Each alarm has its own sound, so later alarms in the chain use `alert_audible.caf`. **Feasible.** Custom sounds play once and don't loop, so the file is 4.8 s for the 5 s spacing. One iOS 26.5 report says a bundled CAF played the system default instead [A3], so this must be heard on device (C2) | Implemented, unverified |
+| Dismissing one alarm ends the sequence? | No. Every alarm is separate, which is unchanged from v1.0 and device-verified on the prototype | Verified (v0.1) |
+| Turn Apple's Sleep Focus on or off | **No public API.** Alternatives: Health's Sleep Schedule turns on Sleep Focus itself, or a Shortcuts personal automation at bedtime with "Set Focus". WakeLock shows both and never calls its own state Sleep Focus | Guidance implemented |
+| Distraction blocking | FamilyControls (individual) + ManagedSettings + DeviceActivity. Development needs a paid team plus an explicit App ID; distribution needs Apple approval per bundle ID. See BLOCKING.md | Implemented, needs capability build |
+| Health sleep data | HealthKit read of `sleepAnalysis`. Apple hides whether read access was denied, so no data counts as "not verified" | Implemented, needs capability build |
+| Bedtime "asleep" claim | Never inferred from a locked phone or blocked apps. Only check-in (self-reported) or Health | By design |
+| Alarms after reboot or force-quit | AlarmKit persists them; alarms break through Focus [A1] | Apple DTS |
+| Late alarms when locked | Reports of alarms 20 s to 4 min late, or missing, on 26.5 [A4] | Watch on device |
+
+[A1] https://developer.apple.com/forums/thread/797158 · [A2] https://developer.apple.com/forums/thread/802620 · [A3] https://developer.apple.com/forums/thread/836432 · [A4] https://developer.apple.com/forums/thread/825427
+
+## Proposed designs (awaiting approval)
+Figma page "WakeLock V2 — Proposed": https://www.figma.com/design/Jhl9R7aQ6mf8zPaWU7k0XQ?node-id=8-2. The in-app screens are functional placeholders until a concept is approved.

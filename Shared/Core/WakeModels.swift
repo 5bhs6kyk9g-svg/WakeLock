@@ -201,7 +201,9 @@ public struct SequenceProfile: Codable, Hashable, Sendable {
     /// Key suffix. The original silent wake-up has none and v1.1 Desk Lock keeps "-desk", so
     /// existing armed sequences are not re-armed by the upgrade.
     public var keySuffix: String {
-        var s = deskLock ? "-desk" : (kind == .work ? "-work" : "")
+        // "-desk" stays the v1.1 Desk Lock (work) suffix; a Mac-dismissed WAKE-UP gets its own,
+        // so the two can never share a ledger key.
+        var s = deskLock ? (kind == .work ? "-desk" : "-wdesk") : (kind == .work ? "-work" : "")
         switch mode {
         case .silent: break
         case .audible: s += "-aud"

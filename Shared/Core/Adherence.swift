@@ -14,8 +14,10 @@
 //  - A day is SUCCESSFUL when every commitment recorded on it was kept. Any miss makes it
 //    missed; otherwise any override makes it overridden; otherwise any unverified bedtime makes
 //    it unverified.
-//  - Streak: consecutive successful days. Unscheduled and unverified days, and today while it is
-//    still in progress, neither extend nor break it. Missed or overridden days break it.
+//  - Streak: consecutive successful days. Unscheduled and unverified days, and today while nothing
+//    on it is resolved yet, neither extend nor break it. Today counts as soon as its recorded
+//    commitments are all kept (and breaks it if one is missed or overridden).
+//  - A bedtime belongs to the evening it starts (00:10 counts for the evening before).
 import Foundation
 
 // AdherenceCategory lives in DeskLock.swift (next to AttendanceRecord, which the Mac app also compiles).
@@ -65,8 +67,11 @@ public enum Adherence {
     }
 
     /// Calendar day a record belongs to: the day its commitment was scheduled.
+    /// Bedtimes belong to the evening they start (a 00:10 bedtime counts for the evening before),
+    /// so 23:50 and 00:10 bedtimes land on the same day.
     public static func day(of r: AttendanceRecord, calendar: Calendar) -> DayStamp {
-        DayStamp(r.scheduledStart, calendar: calendar)
+        r.category == .bedtime ? DayStamp(r.scheduledStart.addingTimeInterval(-6 * 3600), calendar: calendar)
+            : DayStamp(r.scheduledStart, calendar: calendar)
     }
 
     public static func summaries(_ records: [AttendanceRecord], days: [DayStamp], today: DayStamp,
@@ -177,6 +182,7 @@ public struct Bedtime: Hashable, Sendable, Identifiable {
     public var scheduleID: UUID
     public var bedtime: Date
     public var wake: Date
+    public var isOneOff: Bool = false
     public var id: String { "\(scheduleID.uuidString)-\(Int(bedtime.timeIntervalSince1970))" }
     public var key: String { "bed-\(Int(bedtime.timeIntervalSince1970))" }
 }
@@ -196,9 +202,10 @@ public enum SleepPlan {
         return "\(h) hr \(m) min"
     }
 
-    /// Bedtimes of wake schedules with a sleep schedule, for wake-ups starting in [from, to).
-    /// Each bedtime is the wake time minus the planned duration, so it lands on the previous
-    /// evening (or the same day for late bedtimes) and follows daylight-saving changes.
+    /// Bedtimes of wake schedules with a sleep schedule, in [from, to). Each bedtime is the clock
+    /// time the user picked, on the evening before the wake-up (or the same day when the bedtime
+    /// is after midnight), so on a daylight-saving night it stays at the chosen clock time and
+    /// the real sleep window is an hour longer or shorter.
     public static func bedtimes(for schedules: [WakeSchedule], from: Date, to: Date, calendar: Calendar) -> [Bedtime] {
         var out: [Bedtime] = []
         let startDay = calendar.startOfDay(for: from.addingTimeInterval(-86_400))
@@ -211,17 +218,18 @@ public enum SleepPlan {
                 let matches = s.isOneOff ? (s.oneOffDay == stamp) : (weekday.map { s.days.contains($0) } ?? false)
                 guard matches, let wake = Planner.startDate(hour: s.hour, minute: s.minute, on: day, calendar: calendar)
                 else { continue }
-                let b = wake.addingTimeInterval(-TimeInterval(durationMinutes(bedtime: bed, wake: s.time) * 60))
-                if b >= from && b < to { out.append(Bedtime(scheduleID: s.id, bedtime: b, wake: wake)) }
+                let bedDay = bed.minutes > s.time.minutes || bed == s.time
+                    ? (calendar.date(byAdding: .day, value: -1, to: day) ?? day) : day
+                guard let b = Planner.startDate(hour: bed.hour, minute: bed.minute, on: bedDay, calendar: calendar) else { continue }
+                if b >= from && b < to { out.append(Bedtime(scheduleID: s.id, bedtime: b, wake: wake, isOneOff: s.isOneOff)) }
             }
             guard let next = calendar.date(byAdding: .day, value: 1, to: day) else { break }
             day = next
         }
         // Two wake schedules on one morning: keep the earliest bedtime.
-        var seen = Set<Int>()
+        var seen = Set<DayStamp>()
         return out.sorted { $0.bedtime < $1.bedtime }.filter { b in
-            let k = Int(b.wake.timeIntervalSince1970 / 3600)
-            return seen.insert(k).inserted
+            seen.insert(DayStamp(b.wake, calendar: calendar)).inserted
         }
     }
 
