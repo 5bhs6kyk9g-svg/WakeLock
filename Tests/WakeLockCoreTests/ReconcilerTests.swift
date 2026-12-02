@@ -625,4 +625,31 @@ final class ReconcilerTests: XCTestCase {
         XCTAssertTrue(p.cancel.isEmpty, "future mornings are not cancelled")
         XCTAssertTrue(Reconciler.health(of: second, ledger: ledger, system: system, now: ringing).isComplete)
     }
+
+    // MARK: Regression-review fixes
+
+    func testUntrackedMorningThatStartedLongAgoIsNotStartedLate() {
+        let o = occ(-900, count: 360)   // e.g. a 23:50 schedule created at 00:05
+        let p = Reconciler.plan(desired: [o], ledger: Ledger(), system: [], now: now, budget: 1000)
+        XCTAssertTrue(p.toSchedule.isEmpty, "never start ringing in the middle of a morning nobody armed")
+    }
+
+    func testEndPlanAlsoCancelsAReKeyedCopyOfTheSameMorning() {
+        let original = occ(-12, count: 10)
+        var (ledger, system) = armedLedger(original)
+        let longer = occ(-12, count: 20)
+        let r = apply(Reconciler.plan(desired: [longer], ledger: ledger, system: system, now: now, budget: 1000),
+                      ledger: ledger, system: system)
+        ledger = r.0; system = r.1
+        let tomorrow = occ(86_400, count: 4)
+        let t = apply(Reconciler.plan(desired: [longer, tomorrow], ledger: ledger, system: system, now: now, budget: 1000),
+                      ledger: ledger, system: system)
+        ledger = t.0; system = t.1
+        let e = Reconciler.endPlan(ledger: ledger, system: system, now: now, earlyWindow: 3600, span: 1800)
+        let extendedIDs = Set(ledger.occurrences[longer.key]?.alarms.keys.map { $0 } ?? [])
+        XCTAssertFalse(extendedIDs.isEmpty)
+        XCTAssertTrue(extendedIDs.isSubset(of: e.cancel), "the re-keyed copy ends with the same I'M UP")
+        let tomorrowIDs = Set(ledger.occurrences[tomorrow.key]?.alarms.keys.map { $0 } ?? [])
+        XCTAssertTrue(e.cancel.isDisjoint(with: tomorrowIDs), "tomorrow is untouched")
+    }
 }

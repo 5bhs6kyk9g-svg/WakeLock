@@ -1,3 +1,6 @@
+# OUT OF DATE: this generator predates the Signature redesign and would drop files.
+# Do NOT run it; edit WakeLock.xcodeproj with Xcode or the xcodeproj gem instead.
+abort('generate_project.rb is out of date; see the comment at the top') unless ENV['FORCE_STALE_GENERATOR']
 #!/usr/bin/env ruby
 # Generates WakeLock.xcodeproj (iOS app + WidgetKit extension) with the CocoaPods
 # `xcodeproj` gem, so the project can be (re)built without Xcode's GUI.

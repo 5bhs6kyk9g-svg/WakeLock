@@ -132,6 +132,13 @@ final class AlarmEngine: ObservableObject {
         ledger = ledgerData.flatMap { try? JSONDecoder().decode(Ledger.self, from: $0) } ?? Ledger()
         authorization = AlarmManager.shared.authorizationState
         stateLoaded = ledgerData != nil || !FileManager.default.fileExists(atPath: url.path)
+        // The prototype only saved settings after a change. An existing install with no saved
+        // settings was running the prototype defaults, so it migrates (guarded: never while a
+        // morning is running or about to start) instead of silently decoding the new default.
+        if d.data(forKey: Key.settings) == nil,
+           d.data(forKey: Key.schedules) != nil || ledgerData != nil {
+            settings = SequenceSettings.legacyDefaults
+        }
         migrateToMVPDefaults(d)
     }
 
@@ -159,9 +166,13 @@ final class AlarmEngine: ObservableObject {
         s.durationMinutes = min(s.durationMinutes, 30)
         s.armAhead = min(max(s.armAhead, 1), 2)
         if s != settings {
+            let oldMinutes = settings.durationMinutes
             settings = s
             if let data = try? JSONEncoder().encode(s) { d.set(data, forKey: Key.settings) }
             learnedCapacity = nil
+            if s.durationMinutes != oldMinutes {
+                banner = "Mornings now last \(s.durationMinutes) minutes. Change it in Settings › Vibration."
+            }
         }
         d.set(true, forKey: Key.mvpDefaults)
     }
@@ -614,7 +625,7 @@ final class AlarmEngine: ObservableObject {
             schedule: .fixed(fire),
             attributes: attributes,
             stopIntent: StopWakeAlarmIntent(alarmID: id.uuidString),
-            secondaryIntent: OpenWakeLockIntent(),
+            secondaryIntent: OpenWakeLockIntent(alarmID: id.uuidString),
             sound: sound.alertSound)
     }
 

@@ -19,8 +19,10 @@ git fetch && git checkout design/signature && git pull
 3. **Emergency:** repeat step 2. While it's ringing, tap the gear → **Emergency disarm** → hold 3 s.
    - **Pass:** everything stops and Home shows Paused.
    - Then **Resume arming**.
-4. **Open button:** on the iPhone lock-screen alert, tap **Open**.
-   - **Pass:** WakeLock opens and the alarm keeps going until you slide.
+4. **Open button:** on the iPhone lock-screen alert, tap **Open**, then try it on the Watch alert too.
+   - **Pass:** WakeLock opens, the next pulse still arrives within about 5 s, and only sliding ends the morning. The app must not show "ringing" forever afterwards.
+5. **Upgrade check** (do this first, before onboarding, if the old build is installed):
+   - **Pass:** after the update a banner says "Mornings now last 15 minutes…", tomorrow is still Locked in, and the morning rings silently. Old test sounds are bundled as silent copies.
 
 ## 3. Five reliability checks (about 40 min)
 | # | Do | Record |
