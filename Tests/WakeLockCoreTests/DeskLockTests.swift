@@ -23,6 +23,24 @@ final class DeskLockTests: XCTestCase {
         XCTAssertFalse(DeskLock.verify(code: "12345", secret: s, at: t))
     }
 
+    func testAcceptedCodeCannotBeReused() throws {
+        let p = DeskPairing(macID: "MAC-1", macName: "Mac", secret: DeskLock.newSecret())
+        let t = Date(timeIntervalSince1970: 1_800_000_000)
+        let link = DeskCodeLink(macID: "", code: DeskLock.code(secret: p.secret, at: t))
+        let first = try XCTUnwrap(link.match(against: [p], at: t, lastUsed: [:]))
+        XCTAssertEqual(first.step, DeskLock.step(at: t))
+        XCTAssertNil(link.match(against: [p], at: t, lastUsed: [p.macID: first.step]))
+        // A newer code still works after the old one was used.
+        let next = DeskCodeLink(macID: "", code: DeskLock.code(secret: p.secret, at: t.addingTimeInterval(30)))
+        XCTAssertNotNil(next.match(against: [p], at: t.addingTimeInterval(30), lastUsed: [p.macID: first.step]))
+    }
+
+    func testRequestFreshness() {
+        let now = Date()
+        XCTAssertTrue(PresenceRequest(nonce: "n", macID: "m", sessions: [], timestamp: now).isFresh(now: now.addingTimeInterval(30)))
+        XCTAssertFalse(PresenceRequest(nonce: "n", macID: "m", sessions: [], timestamp: now).isFresh(now: now.addingTimeInterval(120)))
+    }
+
     func testPairingURLRoundTrip() throws {
         let p = DeskPairing(macID: "MAC-1", macName: "Liam’s MacBook Pro", secret: DeskLock.newSecret())
         let back = try XCTUnwrap(DeskPairing(pairingURL: p.pairingURL))

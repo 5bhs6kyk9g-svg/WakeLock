@@ -47,14 +47,21 @@ public enum DeskLock {
 
     /// True if `code` is the Mac's code for a step near `date`. Constant-time comparison.
     public static func verify(code: String, secret: Data, at date: Date) -> Bool {
+        matchingStep(code: code, secret: secret, at: date) != nil
+    }
+
+    /// The time step `code` belongs to, if it is within the accepted window. Callers reject a step
+    /// at or below the last one they accepted, so a code can't be used twice.
+    public static func matchingStep(code: String, secret: Data, at date: Date) -> Int64? {
         let digits = code.filter(\.isNumber)
-        guard digits.count == codeDigits else { return false }
+        guard digits.count == codeDigits else { return nil }
         let now = step(at: date)
-        var ok = false
+        var found: Int64?
         for d in acceptedSteps {
-            ok = constantTimeEqual(Self.code(secret: secret, step: now + Int64(d)), digits) || ok
+            let st = now + Int64(d)
+            if constantTimeEqual(Self.code(secret: secret, step: st), digits) { found = st }
         }
-        return ok
+        return found
     }
 
     static func constantTimeEqual(_ a: String, _ b: String) -> Bool {
@@ -150,7 +157,17 @@ public struct DeskCodeLink: Equatable, Sendable {
 
     /// The pairing whose secret validates this code (empty macID = try every paired Mac).
     public func verify(against pairings: [DeskPairing], at date: Date) -> DeskPairing? {
-        pairings.first { (macID.isEmpty || $0.macID == macID) && DeskLock.verify(code: code, secret: $0.secret, at: date) }
+        match(against: pairings, at: date, lastUsed: [:])?.pairing
+    }
+
+    /// Like `verify`, also returning the step, and refusing steps already used for that Mac.
+    public func match(against pairings: [DeskPairing], at date: Date, lastUsed: [String: Int64]) -> (pairing: DeskPairing, step: Int64)? {
+        for p in pairings where macID.isEmpty || p.macID == macID {
+            if let st = DeskLock.matchingStep(code: code, secret: p.secret, at: date), st > (lastUsed[p.macID] ?? .min) {
+                return (p, st)
+            }
+        }
+        return nil
     }
 }
 
@@ -171,15 +188,21 @@ public struct PresenceRequest: Codable, Sendable {
     /// HMAC proving the request comes from a paired iPhone. The Mac ignores unauthenticated
     /// requests (the macID is visible to anyone on the network via Bonjour).
     public var auth: String
+    /// Signed send time; the Mac rejects requests older than `maxRequestAge` (and seen nonces).
+    public var timestamp: Date
 
-    public init(nonce: String, macID: String, sessions: [DeskSession], auth: String = "") {
-        self.nonce = nonce; self.macID = macID; self.sessions = sessions; self.auth = auth
+    public static let maxRequestAge: TimeInterval = 60
+
+    public init(nonce: String, macID: String, sessions: [DeskSession], auth: String = "", timestamp: Date = Date()) {
+        self.nonce = nonce; self.macID = macID; self.sessions = sessions; self.auth = auth; self.timestamp = timestamp
     }
 
     public func signingMessage() -> String {
         let s = sessions.map { "\(Int($0.start.timeIntervalSince1970))-\(Int($0.end.timeIntervalSince1970))-\($0.label)" }.joined(separator: ",")
-        return "req1|\(nonce)|\(macID)|\(s)"
+        return "req2|\(nonce)|\(macID)|\(Int(timestamp.timeIntervalSince1970))|\(s)"
     }
+
+    public func isFresh(now: Date) -> Bool { abs(now.timeIntervalSince(timestamp)) <= Self.maxRequestAge }
 
     public func signed(secret: Data) -> PresenceRequest {
         var r = self

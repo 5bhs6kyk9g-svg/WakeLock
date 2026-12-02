@@ -153,6 +153,8 @@ struct QRScanner: UIViewControllerRepresentable {
 struct OverrideSheet: View {
     @EnvironmentObject private var engine: AlarmEngine
     @Environment(\.dismiss) private var dismiss
+    /// The session this sheet was opened for; the override never ends a different one.
+    @State private var key: String?
     @State private var progress: CGFloat = 0
     @State private var holding = false
     static let holdSeconds: Double = 5
@@ -173,17 +175,18 @@ struct OverrideSheet: View {
             .frame(width: 180, height: 180)
             .contentShape(Circle())
             .onLongPressGesture(minimumDuration: Self.holdSeconds, maximumDistance: 60) {
-                Task { await engine.emergencyOverride(); dismiss() }
+                Task { await engine.emergencyOverride(expectKey: key); dismiss() }
             } onPressingChanged: { pressing in
                 holding = pressing
                 withAnimation(pressing ? .linear(duration: Self.holdSeconds) : .easeOut(duration: 0.2)) { progress = pressing ? 1 : 0 }
             }
             .accessibilityAddTraits(.isButton)
-            .accessibilityAction(named: "Override now") { Task { await engine.emergencyOverride(); dismiss() } }
+            .accessibilityAction(named: "Override now") { Task { await engine.emergencyOverride(expectKey: key); dismiss() } }
             Button("Cancel") { dismiss() }.padding(.bottom, 8)
         }
         .padding(.horizontal, 24)
         .presentationDetents([.medium, .large])
+        .onAppear { key = engine.activeDesk?.key }
     }
 }
 
@@ -263,7 +266,7 @@ struct PairSheet: View {
 
     private func tryPair(_ text: String) {
         guard let url = URL(string: text.trimmingCharacters(in: .whitespacesAndNewlines)) else { return }
-        if engine.pair(with: url) { dismiss() }
+        if engine.pair(with: url, confirmed: true) { dismiss() }
     }
 }
 

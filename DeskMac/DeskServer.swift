@@ -6,6 +6,7 @@ final class DeskServer: @unchecked Sendable {
     static let shared = DeskServer()
     private var listener: NWListener?
     private let queue = DispatchQueue(label: "desk.server")
+    private var seenNonces: [String: Date] = [:]    // replay protection (queue-confined)
 
     func start() {
         Task { @MainActor in
@@ -18,7 +19,8 @@ final class DeskServer: @unchecked Sendable {
         do {
             let l = try NWListener(using: .tcp)
             l.service = NWListener.Service(name: macID, type: DeskLock.bonjourType)
-            l.stateUpdateHandler = { [weak self] state in
+            l.stateUpdateHandler = { [weak self, weak l] state in
+                guard let l else { return }
                 let text: String
                 switch state {
                 case .ready: text = "listening on port \(l.port?.rawValue ?? 0)"
@@ -73,12 +75,19 @@ final class DeskServer: @unchecked Sendable {
     private func respond(_ c: NWConnection, line: Data) {
         let dec = JSONDecoder(); dec.dateDecodingStrategy = .secondsSince1970
         guard let req = try? dec.decode(PresenceRequest.self, from: line) else { c.cancel(); return }
+        let now = Date()
+        seenNonces = seenNonces.filter { now.timeIntervalSince($0.value) < 2 * PresenceRequest.maxRequestAge }
+        guard req.isFresh(now: now), seenNonces[req.nonce] == nil else {
+            Task { @MainActor in DeskState.shared.log.log("rejected stale or replayed request") }
+            c.cancel(); return
+        }
         Task { @MainActor in
             let state = DeskState.shared
             guard req.macID == state.identity.macID, req.isAuthentic(secret: state.identity.secret) else {
                 state.log.log("rejected unauthenticated request")
                 c.cancel(); return
             }
+            self.queue.async { self.seenNonces[req.nonce] = now }
             let locked = Presence.screenLocked
             let idle = Presence.idleSeconds
             let confirmed = state.confirmedSecondsAgo

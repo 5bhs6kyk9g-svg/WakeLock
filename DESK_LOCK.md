@@ -89,7 +89,8 @@ Regression tests cover this: old schedule and ledger JSON decode as wake, wake k
 
 | Check | Result |
 |---|---|
-| `swift test` | **47 tests, 0 failures.** 34 existing plus 13 Desk Lock, including RFC 6238 SHA-256 vectors, replay, forgery, stale-answer and presence-policy checks, and the regression tests. |
+| `swift test` | **49 tests, 0 failures.** 34 existing plus 15 Desk Lock, including RFC 6238 SHA-256 vectors, one-time codes, replay, forgery, stale-answer, request freshness and presence-policy checks, and the regression tests. |
+| Independent code review | 11 findings. Fixed: <br>• pairing links need in-app confirmation and are refused during a session<br>• automatic paths end only a session that is ringing or has started, never an upcoming one<br>• proof and override end only the Desk Lock session they target<br>• I'M UP never silences desk alarms<br>• missed sessions are recorded before reconcile drops them<br>• emergency disarm is recorded as an override<br>• one shared in-flight Mac check<br>• Keychain updated in place and reloaded on foreground<br>• attendance history never overwritten by an unreadable file<br>• each code works once, with lockout after 5 wrong codes<br>• the Mac rejects stale or replayed requests<br>• listener leak fixed<br>Not fixed (documented): Bonjour rename on name collision; presence faked by screen sharing or synthetic input; possible new-key twin while editing a running session. |
 | iOS build, simulator and device | Succeeded. Installed on the iPhone as **v1.1 (build 2)** and launched. |
 | Mac app build | Succeeded, signed "Apple Development: LIAM P M GLEESON", team U3SZLD2NU2. Installed at `/Applications/WakeLock Desk.app` and running. |
 | [TESTED-MAC] Code from the running Mac app, verified with the iPhone verification code | VERIFIED. A wrong code was REJECTED. |
@@ -105,12 +106,16 @@ Regression tests cover this: old schedule and ledger JSON decode as wake, wake k
 2. **iOS Local Network permission:** asked when you pair. If you deny it, only code/QR works.
 3. **"At desk" alarm button:** may never run on your device (reported on iOS 27). That's why it is experimental (test DL6).
 4. **Sleeping or locked Mac:** it can't answer. You wake and unlock it, then it answers or shows the code. That is by design.
-5. **Cheating:**
+5. **Self-cheating that remains possible** (this is an accountability tool, not a security boundary):
+   - pairing a fake "Mac" outside a session with an authenticator app holding the secret
+   - Screen Sharing or Universal Control input counting as presence
+6. **Bonjour name collision:** if two instances run, or after some sleep cases, the Mac's service may be renamed and Wi-Fi checks fail. The code still works.
+7. **Cheating:**
    - Screen-sharing to the Mac from bed would defeat it.
    - So would a photo of the code, but only within about 90 s.
    - A mouse-jiggler fakes Wi-Fi presence but not the code.
-6. **Background launch of WakeLock for the intent:** this relies on SwiftUI `App.init` setting the bridge, which is unverified.
-7. **The physical escape hatch still exists:** a physical button stops the *current* alert, and the next one comes 5 s later. Deleting the app, or turning off its Alarms permission, ends everything. This is intended: you're never trapped.
+8. **Background launch of WakeLock for the intent:** this relies on SwiftUI `App.init` setting the bridge, which is unverified.
+9. **The physical escape hatch still exists:** a physical button stops the *current* alert, and the next one comes 5 s later. Deleting the app, or turning off its Alarms permission, ends everything. This is intended: you're never trapped.
 
 ## 5. Design (Figma, awaiting your approval)
 

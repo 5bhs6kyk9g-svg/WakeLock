@@ -42,6 +42,13 @@ struct HomeView: View {
             .sheet(isPresented: $creating) { ScheduleEditorView(schedule: .newDefault(), isNew: true) }
             .sheet(isPresented: $showSettings) { SettingsView() }
             .overlay(alignment: .bottom) { BannerView() }
+            .alert("Pair with \(engine.pendingPairing?.macName ?? "this Mac")?",
+                   isPresented: Binding(get: { engine.pendingPairing != nil }, set: { if !$0 { engine.pendingPairing = nil } })) {
+                Button("Pair") { engine.confirmPendingPairing() }
+                Button("Cancel", role: .cancel) { engine.pendingPairing = nil }
+            } message: {
+                Text("Its codes will be able to end your Desk Lock sessions. Only pair your own Mac.")
+            }
         }
     }
 

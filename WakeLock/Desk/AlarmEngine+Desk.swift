@@ -23,8 +23,26 @@ enum DeskLinkState: Equatable {
 extension AlarmEngine {
     static let shared = AlarmEngine()
 
+    /// The Desk Lock session a user-initiated proof (code / QR / override) would end: ringing,
+    /// running, or starting within the hour.
     var activeDesk: ArmedOccurrence? {
         activeOccurrence(now: Date()).flatMap { $0.deskLock ? $0 : nil }
+    }
+
+    /// The Desk Lock session AUTOMATIC paths (Wi-Fi poll, alarm button) may end: only one that is
+    /// ringing or has started. Never an upcoming one, so being at the Mac early can't pre-empt it.
+    var startedDesk: ArmedOccurrence? {
+        guard let d = activeDesk else { return nil }
+        let alerting = Set(systemAlarms.filter(\.isAlerting).map(\.id))
+        return (d.start <= Date() || d.alarms.keys.contains(where: alerting.contains)) ? d : nil
+    }
+
+    func reloadDeskState() {
+        // An empty read may just mean the Keychain is still locked (before first unlock): keep
+        // what we have. Unpairing updates `pairings` directly.
+        let p = DeskKeychain.load()
+        if !p.isEmpty { pairings = p }
+        if let a = AttendanceStore.load() { attendance = a }
     }
 
     func sessionLabel(_ occ: Occurrence) -> String {
@@ -46,12 +64,21 @@ extension AlarmEngine {
 
     // MARK: Pairing
 
+    /// Pairing from a link (Camera app / pasted). Never during a Desk Lock session, so a pairing
+    /// can't be used to skip one. `confirmed` is false for links opened from outside the app,
+    /// which then wait for an in-app confirmation (`pendingPairing`).
     @discardableResult
-    func pair(with url: URL) -> Bool {
+    func pair(with url: URL, confirmed: Bool) -> Bool {
         guard let p = DeskPairing(pairingURL: url) else {
             banner = "That isn't a WakeLock pairing code."
             return false
         }
+        if let d = activeDesk {
+            log.log("Pairing refused during Desk Lock session \(Self.dayTime(d.start, calendar: calendar))")
+            banner = "You can't pair a Mac during a Desk Lock session. Pair after it ends."
+            return false
+        }
+        guard confirmed else { pendingPairing = p; return false }
         var list = pairings.filter { $0.macID != p.macID }
         list.append(p)
         guard DeskKeychain.save(list) else {
@@ -60,6 +87,7 @@ extension AlarmEngine {
             return false
         }
         pairings = list
+        pendingPairing = nil
         log.log("Desk Lock: paired with \(p.macName) (\(p.macID.prefix(8)))")
         banner = "Paired with \(p.macName)."
         // Ask for Local Network access now, in the foreground (a background request is silently denied).
@@ -67,9 +95,15 @@ extension AlarmEngine {
         return true
     }
 
+    func confirmPendingPairing() {
+        guard let p = pendingPairing else { return }
+        pair(with: p.pairingURL, confirmed: true)
+        pendingPairing = nil
+    }
+
     func unpair(_ macID: String) {
         let list = pairings.filter { $0.macID != macID }
-        DeskKeychain.save(list)
+        guard DeskKeychain.save(list) else { banner = "Couldn't update the Keychain."; return }
         pairings = list
         log.log("Desk Lock: unpaired \(macID.prefix(8))")
     }
@@ -80,7 +114,7 @@ extension AlarmEngine {
         log.log("Opened URL \(url.scheme ?? "")://\(url.host ?? "")")
         switch url.host {
         case "pair":
-            pair(with: url)
+            pair(with: url, confirmed: false)
         case "desk":
             guard let link = DeskCodeLink(url: url) else { banner = "Unreadable desk code."; return }
             Task { await endAtDesk(link, method: .qr) }
@@ -96,61 +130,83 @@ extension AlarmEngine {
 
     // MARK: Ending with proof
 
-    /// Verifies a scanned or typed code offline and ends the active Desk Lock sequence.
+    private static let lastStepKey = "deskLastStep.v1"
+
+    /// Verifies a scanned or typed code offline and ends the active Desk Lock session (only that
+    /// one). Each code works once; 5 wrong codes in a minute lock entry for 30 s.
     @discardableResult
     func endAtDesk(_ link: DeskCodeLink, method: AttendanceRecord.Method) async -> Bool {
         refreshSystem(reason: "desk code")
+        if pairings.isEmpty { reloadDeskState() }
         guard !pairings.isEmpty else { banner = "Pair your Mac first (Settings → Desk Lock)."; return false }
-        guard let mac = link.verify(against: pairings, at: Date()) else {
+        guard let desk = activeDesk else { banner = "No Desk Lock session is running."; return false }
+        let now = Date()
+        codeFailures.removeAll { now.timeIntervalSince($0) > 60 }
+        if codeFailures.count >= 5, let last = codeFailures.last, now.timeIntervalSince(last) < 30 {
+            banner = "Too many wrong codes. Wait 30 seconds."
+            return false
+        }
+        var used = (UserDefaults.standard.dictionary(forKey: Self.lastStepKey) as? [String: Int64]) ?? [:]
+        guard let match = link.match(against: pairings, at: now, lastUsed: used) else {
+            codeFailures.append(now)
             log.log("Desk Lock: code rejected (\(method.rawValue))")
             banner = "That code didn't match. Use the code on your Mac right now."
             return false
         }
-        guard activeOccurrence(now: Date()) != nil || isRinging else {
-            banner = "Code accepted, but no session is running."
-            return false
-        }
-        log.log("Desk Lock: code verified from \(mac.macName) via \(method.rawValue)")
-        return await endActive(attendance: (.atDesk, method))
+        used[match.pairing.macID] = match.step
+        UserDefaults.standard.set(used, forKey: Self.lastStepKey)
+        log.log("Desk Lock: code verified from \(match.pairing.macName) via \(method.rawValue)")
+        return await endActive(attendance: (.atDesk, method), expectKey: desk.key)
     }
 
-    /// Asks every paired Mac over the local network. Ends the active Desk Lock session if one
-    /// returns a signed "present" answer and `endIfPresent` is set.
+    /// One Mac check at a time; concurrent callers (poll, intent, pairing) share its result.
+    func probeMacs() async -> DeskLinkState {
+        if let running = deskProbe { return await running.value }
+        let pairs = pairings, sessions = deskSessions
+        let task = Task<DeskLinkState, Never> {
+            var last: DeskLinkState = .unreachable("No paired Mac answered")
+            for p in pairs {
+                switch await DeskLAN.check(p, sessions: sessions) {
+                case .present(let name): return .present(name)
+                case .notPresent(let why): last = .notPresent("\(p.macName): \(why)")
+                case .unreachable(let why): last = .unreachable(why)
+                }
+            }
+            return last
+        }
+        deskProbe = task
+        deskLink = .checking
+        let result = await task.value
+        deskProbe = nil
+        deskLink = result
+        return result
+    }
+
+    /// Asks the paired Macs over the local network. Ends the Desk Lock session that had already
+    /// started when the check began, if a Mac returns a signed "present" and `endIfPresent` is set.
     @discardableResult
     func checkMacs(reason: String, endIfPresent: Bool) async -> Bool {
+        if pairings.isEmpty { reloadDeskState() }
         guard !pairings.isEmpty else { return false }
-        if case .checking = deskLink { return false }
-        deskLink = .checking
-        let sessions = deskSessions
-        var last: DeskLinkState = .unreachable("No paired Mac answered")
-        for p in pairings {
-            switch await DeskLAN.check(p, sessions: sessions) {
-            case .present(let name):
-                deskLink = .present(name)
-                if endIfPresent, activeDesk != nil {
-                    log.log("Desk Lock: \(name) confirmed presence over the network (\(reason))")
-                    return await endActive(attendance: (.atDesk, reason == "intent" ? .intent : .lan))
-                }
-                return true
-            case .notPresent(let why): last = .notPresent("\(p.macName): \(why)")
-            case .unreachable(let why): last = .unreachable(why)
-            }
-        }
-        deskLink = last
-        return false
+        let target = endIfPresent ? startedDesk : nil
+        guard case .present(let name) = await probeMacs() else { return false }
+        guard let target else { return true }
+        log.log("Desk Lock: \(name) confirmed presence over the network (\(reason))")
+        return await endActive(attendance: (.atDesk, reason == "intent" ? .intent : .lan), expectKey: target.key)
     }
 
-    /// Runs while the home screen is visible: during a Desk Lock session, polls the Mac every 3 s;
-    /// otherwise refreshes the Mac's session list every 10 minutes.
+    /// Runs while the home screen is visible: during a started Desk Lock session, polls the Mac
+    /// every 3 s; otherwise refreshes the Mac's session list every 10 minutes.
     func deskPollLoop() async {
         var lastSync = Date.distantPast
         while !Task.isCancelled {
             if !pairings.isEmpty {
-                if activeDesk != nil {
+                if startedDesk != nil {
                     await checkMacs(reason: "poll", endIfPresent: true)
                     try? await Task.sleep(for: .seconds(3))
                     continue
-                } else if Date().timeIntervalSince(lastSync) > 600 {
+                } else if activeDesk != nil || Date().timeIntervalSince(lastSync) > 600 {
+                    // Imminent session: keep the Mac's status fresh, but never end it early.
                     lastSync = Date()
                     await checkMacs(reason: "sync", endIfPresent: false)
                 }
@@ -159,18 +215,21 @@ extension AlarmEngine {
         }
     }
 
-    /// Emergency override: always ends the active Desk Lock session. Logged as a break in the streak.
-    func emergencyOverride() async {
+    /// Emergency override: always ends the Desk Lock session it was opened for. Recorded as an
+    /// override (breaks the streak).
+    func emergencyOverride(expectKey: String?) async {
         log.log("Desk Lock: EMERGENCY OVERRIDE")
-        await endActive(attendance: (.override, nil))
+        await endActive(attendance: (.override, nil), expectKey: expectKey)
     }
 
     /// "At desk" button on a ringing alarm. Runs in the background (possibly locked).
     func handleDeskIntent(alarmID: String) async {
+        log.log("deskIntent handler in \(ProcessInfo.processInfo.processName)")
         // Always stop the alarm that was tapped, so a failed check never leaves an alert stuck.
         if let id = UUID(uuidString: alarmID) { try? AlarmManager.shared.stop(id: id) }
         refreshSystem(reason: "desk intent")
-        guard activeDesk != nil else { log.log("deskIntent: no active Desk Lock session"); return }
+        reloadDeskState()
+        guard startedDesk != nil else { log.log("deskIntent: no started Desk Lock session"); return }
         let ended = await checkMacs(reason: "intent", endIfPresent: true)
         log.log("deskIntent: \(ended ? "ended the session" : "Mac did not confirm (\(deskLink)); sequence continues")")
     }
@@ -185,10 +244,11 @@ extension AlarmEngine {
         AttendanceStore.save(attendance)
     }
 
-    /// Desk Lock sessions whose sequence ran out without proof are recorded as missed.
-    func recordMissedDeskSessions(now: Date) {
-        let finished = ledger.occurrences.values.filter {
-            $0.deskLock && !$0.isTest && $0.end.addingTimeInterval(60) < now && ledger.dismissed[$0.key] == nil
+    /// Desk Lock sessions whose sequence ran out without proof are recorded as missed. Called
+    /// with the keys reconcile is about to drop, before they leave the ledger.
+    func recordMissedDeskSessions(now: Date, dropping: [String]) {
+        let finished = dropping.compactMap { ledger.occurrences[$0] }.filter {
+            $0.deskLock && !$0.isTest && $0.end < now && ledger.dismissed[$0.key] == nil
         }
         guard !finished.isEmpty else { return }
         let updated = Attendance.withMissed(attendance, finished: finished.map { ($0.key, $0.label, $0.start) })
