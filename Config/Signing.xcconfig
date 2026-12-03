@@ -13,5 +13,5 @@ WAKELOCK_BUNDLE_ID = com.wakelock.app74fca0
 //   1. Xcode → Settings → Accounts → sign in with the Apple ID of team U3SZLD2NU2.
 //   2. Uncomment the two lines below, then build/run from Xcode once (it registers the explicit
 //      App IDs, the App Group and the capabilities automatically). See BLOCKING.md.
-// WAKELOCK_APP_ENTITLEMENTS = Config/WakeLock.entitlements
-// WAKELOCK_MONITOR_ENTITLEMENTS = Config/ActivityMonitor.entitlements
+WAKELOCK_APP_ENTITLEMENTS = Config/WakeLock.entitlements
+WAKELOCK_MONITOR_ENTITLEMENTS = Config/ActivityMonitor.entitlements

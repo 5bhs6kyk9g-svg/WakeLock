@@ -2,8 +2,9 @@
 
 ## Status (3 Dec 2026)
 - **Implemented and compiled.** The code is in `Shared/Blocking/BlockingShared.swift`, `WakeLock/Sleep/BlockingManager.swift`, the `WakeLockActivityMonitor` extension and `WakeLock/Sleep/HealthSleep.swift`.
-- **Not signed, installed or device-tested.** This Mac has no Apple account in Xcode. `xcodebuild -allowProvisioningUpdates` fails with "No Accounts", and the team's wildcard profile (`U3SZLD2NU2.*`) can't carry Family Controls, HealthKit or App Groups.
-- **Off by default.** The capabilities are switched off in `Config/Signing.xcconfig`. The app installs as before and these sections say "Needs the … capability build".
+- **Signed and installed (4 Dec 2026).** After the Xcode sign-in, automatic signing created explicit profiles for `com.wakelock.app74fca0` and `.activitymonitor`, carrying Family Controls, HealthKit (app only) and `group.com.wakelock.app74fca0`. The signed entitlements were checked with `codesign`. The build was installed on the iPhone.
+- **Not yet device-tested.** Screen Time authorisation, app selection, the bedtime shield and Health verification have not been exercised on the phone.
+- The capability lines are now **on** in `Config/Signing.xcconfig`. To fall back to the wildcard profile, comment them out again.
 
 ## Turning it on (about 5 minutes, no cost, development only)
 1. Open Xcode → Settings → Accounts → + → Apple ID. Use the account for team U3SZLD2NU2.
