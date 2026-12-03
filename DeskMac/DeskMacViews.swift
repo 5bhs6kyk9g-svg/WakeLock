@@ -95,9 +95,11 @@ struct CodeWindow: View {
                 .buttonStyle(.borderedProminent).tint(.orange).controlSize(.large)
             Text("If WakeLock is open on the same Wi-Fi, using this Mac or pressing the button ends it automatically.")
                 .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center)
+            Button("Pair iPhone…") { WindowController.shared.showPairing() }
+                .buttonStyle(.link)
         }
         .padding(36)
-        .frame(minWidth: 520, minHeight: 600)
+        .frame(minWidth: 520, minHeight: 640)
     }
 }
 
