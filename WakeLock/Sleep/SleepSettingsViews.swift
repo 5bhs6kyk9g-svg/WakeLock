@@ -1,32 +1,11 @@
-// Settings sections for wind-down, Apple Health, Sleep Focus guidance and distraction blocking.
-// Functional placeholders on the Signature tokens until the Figma designs are approved.
+// Settings sections for Apple Health, Sleep Focus guidance and distraction blocking (system
+// Forms on the Signature tokens).
 import SwiftUI
 import FamilyControls
 
-struct WindDownSection: View {
-    @EnvironmentObject private var engine: AlarmEngine
-    var body: some View {
-        let wd = engine.windDown
-        Section {
-            Toggle("Wind-down reminders", isOn: Binding(get: { wd.enabled }, set: { var w = wd; w.enabled = $0; engine.setWindDown(w) }))
-            if wd.enabled {
-                ForEach(Array(wd.offsets.enumerated()), id: \.offset) { i, off in
-                    Picker("Reminder \(i + 1)", selection: Binding(get: { off }, set: { var w = wd; w.offsets[i] = $0; engine.setWindDown(w) })) {
-                        ForEach(WindDownSettings.offsetOptions, id: \.self) { Text("\($0) min before").tag($0) }
-                    }
-                }
-                Toggle("At bedtime", isOn: Binding(get: { wd.atBedtime }, set: { var w = wd; w.atBedtime = $0; engine.setWindDown(w) }))
-            }
-            NavigationLink("Sleep Focus") { SleepFocusHelp() }
-        } header: {
-            Text("Wind-down")
-        } footer: {
-            Text(engine.hasSleepSchedule
-                 ? "Quiet notifications before each bedtime in your sleep schedule. Check in with \"I'm in bed\" below."
-                 : "Add a bedtime to a wake-up alarm (edit it › Commitment › Bedtime) to get wind-down reminders.")
-        }
-    }
-}
+// Wind-down and bedtime reminders are set in the Reminders sheet (SleepSheets.swift): one
+// offset (15/30/45/60 min) plus "At bedtime" (owner decision, 3 Dec 2026). The old multi-offset
+// WindDownSection and its "I'm in bed" text are gone.
 
 struct SleepFocusHelp: View {
     var body: some View {
@@ -59,7 +38,7 @@ struct HealthSection: View {
         } footer: {
             Text(health.isAvailable
                  ? "Reads in-bed and asleep times (from Apple Watch sleep tracking or Sleep Schedule) to check bedtime. No data means \"not verified\", never \"missed\"."
-                 : "Needs the Health capability build (see BLOCKING.md). Until then bedtime uses your check-in.")
+                 : "Needs the Health capability build (see BLOCKING.md). Until then bedtimes are \"not verified\" (never \"missed\"). There's no check-in: your phone stays outside the bedroom.")
         }
     }
 }

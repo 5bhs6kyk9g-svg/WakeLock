@@ -19,10 +19,11 @@ struct SettingsView: View {
                 sequence
                 readiness
                 setup
-                // v1.2 commitments: functional entry points, pending Figma approval.
-                CommitmentsSettingsGroup()
+                // v1.2: Sleep, Distraction blocking, Desk Lock (L10).
+                CommitmentSettingsGroups()
                 safety
                 help
+                advanced
                 Text("If WakeLock won't open, turn off Alarms for WakeLock in iOS Settings or delete the app.")
                     .font(.footnote)
                     .foregroundStyle(Color.textTertiary)
@@ -150,6 +151,16 @@ struct SettingsView: View {
             .accessibilityHint("Explains what happens, then asks you to hold to confirm.")
             NavigationLink { AboutView() } label: {
                 SettingsRow(title: "About WakeLock", value: Bundle.main.shortVersion)
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
+    /// L11: developer / device tests (TESTING.md C1, C2 …: Settings › Advanced › Device tests).
+    private var advanced: some View {
+        SettingsGroup(title: "Advanced") {
+            NavigationLink { CommitmentTestsScreen() } label: {
+                SettingsRow(title: "Device tests")
             }
             .buttonStyle(.plain)
         }
@@ -497,7 +508,7 @@ struct AboutView: View {
                     Text("Version \(Bundle.main.shortVersion) (\(Bundle.main.buildNumber))")
                         .font(.footnote)
                         .foregroundStyle(Color.textTertiary)
-                    Text("Wake up. Not your partner. Silent pulses on your Apple Watch; the morning ends when you press I'M UP on your iPhone.")
+                    Text("Wake up. Not your partner. Silent pulses on your Apple Watch; the morning ends when you hold I'M UP on your iPhone for 5 seconds.")
                         .font(.subheadline)
                         .foregroundStyle(Color.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)

@@ -1,10 +1,10 @@
-// v1.2 commitments: functional entry points for device testing (sleep schedule & wind-down,
-// distraction blocking, Apple Health, Desk Lock, consistency, developer tests).
+// v1.2 commitments settings: Sleep (target, reminders, bedtime countdown, sleep record, Apple
+// Health, Sleep Focus), Distraction blocking and Desk Lock groups in Settings, and the device
+// tests under Settings › Advanced (FEATURE_AUDIT L10, L11; restored 3 Dec 2026).
 //
-// VISUAL RULE: nothing here is a new design. These screens host the commitments-branch
-// sections (system Form) on the Signature tokens (true black, ember tint, dark only) so they don't
-// clash with the release-candidate UI. Final visuals await the owner's Figma approval
-// (docs/V1_2_INTEGRATION.md). They are reached from Settings › Commitments.
+// The Sleep target and Reminders sheets are the Figma "Integrated Home" designs
+// (SleepSheets.swift). Blocking, Health and Desk Lock still host the commitments-branch sections
+// (system Form) on the Signature tokens (true black, ember tint, dark only).
 import SwiftUI
 
 extension View {
@@ -18,51 +18,85 @@ extension View {
     }
 }
 
-/// Settings › Commitments group (rows built from the Signature SettingsRow).
-struct CommitmentsSettingsGroup: View {
+/// Settings › Sleep, Distraction blocking and Desk Lock groups (FEATURE_AUDIT L10, restored
+/// 3 Dec 2026: no longer behind "Commitments · preview"). Device tests moved to Settings ›
+/// Advanced (L11, `CommitmentTestsScreen`).
+struct CommitmentSettingsGroups: View {
     @EnvironmentObject private var engine: AlarmEngine
     @ObservedObject private var blocking = BlockingManager.shared
+    @ObservedObject private var health = HealthSleep.shared
+    @ObservedObject private var countdown = BedtimeActivityController.shared
+    @State private var showTarget = false
+    @State private var showReminders = false
 
-    private var streak: Int {
+    private var streaks: String {
         let cal = Calendar.autoupdatingCurrent
-        return Adherence.streaks(engine.attendance, category: nil, today: DayStamp(Date(), calendar: cal), calendar: cal).current
+        let today = DayStamp(Date(), calendar: cal)
+        let bed = Adherence.streaks(engine.attendance, category: .bedtime, today: today, calendar: cal).current
+        let wake = Adherence.streaks(engine.attendance, category: .wake, today: today, calendar: cal).current
+        return "Bed \(bed) · wake \(wake)"
+    }
+
+    private var remindersValue: String {
+        let wd = engine.windDown
+        guard wd.enabled else { return "Off" }
+        if wd.offsets.contains(where: { $0 > 0 }) { return "\(wd.windDownOffset) min before" }
+        return wd.atBedtime ? "At bedtime" : "Off"
     }
 
     var body: some View {
-        SettingsGroup(title: "Commitments · preview") {
-            NavigationLink { SleepPreviewScreen() } label: {
-                SettingsRow(title: "Sleep & wind-down", value: engine.hasSleepSchedule ? "On" : "No bedtime")
+        SettingsGroup(title: "Sleep") {
+            Button { showTarget = true } label: {
+                SettingsRow(title: "Sleep target", value: SleepPlan.compact(minutes: engine.sleepTarget.minutes))
             }
             .buttonStyle(.plain)
-            NavigationLink { BlockingPreviewScreen() } label: {
-                SettingsRow(title: "Distraction blocking", value: blocking.isProvisioned ? (blocking.enabled ? "On" : "Off") : "Needs build")
+            Button { showReminders = true } label: {
+                SettingsRow(title: "Wind-down & reminders", value: remindersValue)
             }
             .buttonStyle(.plain)
-            NavigationLink { DeskPreviewScreen() } label: {
-                SettingsRow(title: "Desk Lock", value: engine.pairings.isEmpty ? "Not paired" : "\(engine.pairings.count) Mac")
+            Button { showReminders = true } label: {
+                SettingsRow(title: "Bedtime countdown",
+                            value: countdown.userEnabled ? (countdown.systemAllowed ? "On" : "Live Activities off") : "Off")
             }
             .buttonStyle(.plain)
+            .accessibilityHint("Lock Screen and Dynamic Island countdown to bedtime.")
             NavigationLink { AdherenceView() } label: {
-                SettingsRow(title: "Consistency", value: "\(streak) day streak")
+                SettingsRow(title: "Sleep record", value: streaks)
             }
             .buttonStyle(.plain)
-            NavigationLink { CommitmentTestsScreen() } label: {
-                SettingsRow(title: "Device tests")
+            NavigationLink { HealthScreen() } label: {
+                SettingsRow(title: "Apple Health", value: health.isEnabled ? "On" : "Off")
+            }
+            .buttonStyle(.plain)
+            NavigationLink { SleepFocusHelp() } label: {
+                SettingsRow(title: "Sleep Focus")
+            }
+            .buttonStyle(.plain)
+        }
+        .sheet(isPresented: $showTarget) { SleepTargetSheet() }
+        .sheet(isPresented: $showReminders) { RemindersSheet() }
+
+        SettingsGroup(title: "Distraction blocking") {
+            NavigationLink { BlockingPreviewScreen() } label: {
+                SettingsRow(title: "Block apps at bedtime", value: blocking.isProvisioned ? (blocking.enabled ? "On" : "Off") : "Needs build")
+            }
+            .buttonStyle(.plain)
+        }
+
+        SettingsGroup(title: "Desk Lock") {
+            NavigationLink { DeskPreviewScreen() } label: {
+                SettingsRow(title: "Paired Macs", value: engine.pairings.isEmpty ? "Not paired" : "\(engine.pairings.count) Mac")
             }
             .buttonStyle(.plain)
         }
     }
 }
 
-struct SleepPreviewScreen: View {
+struct HealthScreen: View {
     var body: some View {
-        Form {
-            BedtimeCheckInSection()
-            WindDownSection()
-            HealthSection()
-        }
-        .navigationTitle("Sleep")
-        .wlForm()
+        Form { HealthSection() }
+            .navigationTitle("Apple Health")
+            .wlForm()
     }
 }
 
@@ -79,41 +113,6 @@ struct DeskPreviewScreen: View {
         Form { DeskSettingsSection() }
             .navigationTitle("Desk Lock")
             .wlForm()
-    }
-}
-
-/// "I'm in bed" check-in for tonight's bedtime (was a Home card on the commitments branch).
-struct BedtimeCheckInSection: View {
-    @EnvironmentObject private var engine: AlarmEngine
-
-    var body: some View {
-        Section {
-            TimelineView(.periodic(from: .now, by: 30)) { context in
-                row(now: context.date)
-            }
-        } header: {
-            Text("Bedtime check-in")
-        } footer: {
-            Text("Counts for your consistency when you check in by bedtime plus 15 minutes, or Apple Health shows you in bed by then.")
-        }
-    }
-
-    @ViewBuilder
-    private func row(now: Date) -> some View {
-        if let b = engine.checkInTarget(now: now) {
-            if engine.hasCheckedIn(b) {
-                Label("Checked in for \(ClockFormat.short(b.bedtime))", systemImage: "checkmark.circle.fill")
-                    .foregroundStyle(Color.statusArmed)
-            } else if now < b.bedtime.addingTimeInterval(BedtimeVerifier.resolveAfter) {
-                Button { engine.checkInForBed() } label: {
-                    LabeledContent("I'm in bed", value: "Bedtime \(ClockFormat.short(b.bedtime))")
-                }
-            } else {
-                Text("Tonight's bedtime has passed.").foregroundStyle(Color.textSecondary)
-            }
-        } else {
-            Text("No bedtime to check in for right now.").foregroundStyle(Color.textSecondary)
-        }
     }
 }
 
