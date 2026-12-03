@@ -4,12 +4,17 @@
 //
 // Rules (also shown to the user in the app):
 //  - A commitment is KEPT when its sequence was completed with its dismissal requirement
-//    (I'M UP on iPhone, or proof at the Mac), or, for bedtime, when a check-in or Apple Health
-//    sleep data shows bed by bedtime + grace.
-//  - MISSED: the sequence ran out without being completed, or Health / a late check-in shows
-//    bed after bedtime + grace.
+//    (I'M UP on iPhone, or proof at the Mac), or, for bedtime, when Apple Health sleep data
+//    shows bed / asleep by bedtime + grace.
+//  - MISSED: the sequence ran out without being completed, or Health shows bed after
+//    bedtime + grace.
 //  - OVERRIDDEN: ended with the emergency override (never counts as kept).
-//  - UNVERIFIED: a bedtime with no check-in and no Health data. Neither kept nor missed.
+//  - UNVERIFIED: a bedtime with no Health data (Health off, not authorised, or no samples).
+//    Neither kept nor missed, so it never breaks a streak.
+//  - v1.2 Home (owner, 3 Dec 2026): there is NO "I'm in bed" check-in any more (the phone is
+//    meant to stay outside the bedroom). Check-in records saved by earlier builds still decode
+//    and still count as they were recorded; new bedtimes use Health only
+//    (`BedtimeVerifier.outcome(bedtime:healthSleepStart:now:)`).
 //  - Days with no commitments are UNSCHEDULED; days after today are FUTURE.
 //  - A day is SUCCESSFUL when every commitment recorded on it was kept. Any miss makes it
 //    missed; otherwise any override makes it overridden; otherwise any unverified bedtime makes
@@ -141,8 +146,9 @@ public enum Adherence {
 
 // MARK: - Bedtime
 
-/// Bedtime verification. WakeLock never claims you were asleep: it records that a check-in or
-/// Apple Health's in-bed/asleep data shows you in bed by bedtime + grace.
+/// Bedtime verification. WakeLock never claims you were asleep: it records that Apple Health's
+/// in-bed/asleep data shows you in bed by bedtime + grace. (Earlier builds also accepted a
+/// self-reported check-in; that path is kept only so old data and tests stay valid.)
 public enum BedtimeVerifier {
     public static let grace: TimeInterval = 15 * 60
     /// Check-ins earlier than this before bedtime don't count (can't check in at noon).
@@ -150,7 +156,15 @@ public enum BedtimeVerifier {
     /// A bedtime is resolved (unverified if no data) this long after it.
     public static let resolveAfter: TimeInterval = 8 * 3600
 
-    /// nil = not resolved yet.
+    /// v1.2 Home: Apple Health only. Kept / missed from the first in-bed or asleep sample;
+    /// otherwise UNVERIFIED once `resolveAfter` has passed (a later Health sample still upgrades
+    /// it: see `AlarmEngine.recordBedtime`). nil = not resolved yet. Never "missed" for lack of data.
+    public static func outcome(bedtime: Date, healthSleepStart: Date?, now: Date)
+        -> (AttendanceRecord.Outcome, AttendanceRecord.Method?, Date?)? {
+        outcome(bedtime: bedtime, checkIn: nil, healthSleepStart: healthSleepStart, now: now)
+    }
+
+    /// Pre-v1.2-Home rules (check-in accepted). nil = not resolved yet.
     public static func outcome(bedtime: Date, checkIn: Date?, healthSleepStart: Date?, now: Date)
         -> (AttendanceRecord.Outcome, AttendanceRecord.Method?, Date?)? {
         if let h = healthSleepStart {
@@ -200,6 +214,14 @@ public enum SleepPlan {
         if m == 0 { return "\(h) hr" }
         if h == 0 { return "\(m) min" }
         return "\(h) hr \(m) min"
+    }
+
+    /// "8 h", "7 h 45", "45 min" (the Signature screens' style).
+    public static func compact(minutes: Int) -> String {
+        let h = minutes / 60, m = minutes % 60
+        if h == 0 { return "\(m) min" }
+        if m == 0 { return "\(h) h" }
+        return "\(h) h \(m < 10 ? "0" : "")\(m)"
     }
 
     /// Bedtimes of wake schedules with a sleep schedule, in [from, to). Each bedtime is the
@@ -280,16 +302,20 @@ public enum WindDown {
         var out: [WindDownReminder] = []
         for b in beds {
             let wakeText = b.wake.formatted(date: .omitted, time: .shortened)
+            let bedText = b.bedtime.formatted(date: .omitted, time: .shortened)
+            let sleep = SleepPlan.compact(minutes: max(Int(b.wake.timeIntervalSince(b.bedtime) / 60), 0))
             for off in Set(settings.offsets).sorted(by: >) where off > 0 {
                 let d = SleepPlan.windDownTime(bedtime: b.bedtime, offsetMinutes: off)
                 guard d > now else { continue }
-                let title = off >= 20 ? "Time to wind down" : "Bedtime in \(off) min"
+                // v1.2 Home: no check-in. The phone is meant to stay outside the bedroom; tapping
+                // the notification opens WakeLock, which starts the bedtime countdown.
+                let title = off >= 20 ? "Wind down" : "Bedtime in \(off) min"
                 out.append(WindDownReminder(id: "winddown-\(Int(b.bedtime.timeIntervalSince1970))-\(off)", date: d,
-                                            title: title, body: "Bed at \(b.bedtime.formatted(date: .omitted, time: .shortened)). Wake at \(wakeText)."))
+                                            title: title, body: "Bed at \(bedText) gives you \(sleep) before your \(wakeText) alarm."))
             }
             if settings.atBedtime, b.bedtime > now {
                 out.append(WindDownReminder(id: "winddown-\(Int(b.bedtime.timeIntervalSince1970))-0", date: b.bedtime,
-                                            title: "Bedtime", body: "Check in when you're in bed. Wake at \(wakeText)."))
+                                            title: "Bedtime", body: "Phone outside the bedroom, then lights out. Wake at \(wakeText)."))
             }
         }
         return Array(out.sorted { $0.date < $1.date }.prefix(maxPending))

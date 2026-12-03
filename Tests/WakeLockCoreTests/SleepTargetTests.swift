@@ -192,13 +192,27 @@ final class SleepTargetTests: XCTestCase {
         XCTAssertEqual(SleepPlan.normalizedEdit(other, previous: nil, targetMinutes: 480).bedtimeMode, .manual)
     }
 
-    func testEditOfALegacyBedtimeStaysManualEvenAtWakeMinusTarget() {
+    func testEditOfALegacyDefaultBedtimeBecomesRecommended() {
+        // Owner decision (3 Dec 2026): a legacy bedtime exactly wake − 8 h is the old editor's
+        // untouched default, so it is treated as recommended.
         let legacy = WakeSchedule(hour: 6, minute: 0, days: Weekday.everyDay, bedtime: t(22, 0))
+        var edited = legacy
+        edited.label = "Gym"
+        let saved = SleepPlan.normalizedEdit(edited, previous: legacy, targetMinutes: 450)
+        XCTAssertEqual(saved.bedtimeMode, .recommended)
+        XCTAssertEqual(saved.bedtime, t(22, 30), "follows wake − target (7 h 30)")
+    }
+
+    func testEditOfAnyOtherLegacyBedtimeStaysManual() {
+        let legacy = WakeSchedule(hour: 6, minute: 0, days: Weekday.everyDay, bedtime: t(22, 15))
         var edited = legacy
         edited.label = "Gym"
         let saved = SleepPlan.normalizedEdit(edited, previous: legacy, targetMinutes: 480)
         XCTAssertEqual(saved.bedtimeMode, .manual)
-        XCTAssertEqual(saved.bedtime, t(22, 0))
+        XCTAssertEqual(saved.bedtime, t(22, 15))
+        XCTAssertTrue(SleepPlan.isLegacyDefault(bedtime: t(20, 45), wake: t(4, 45)))
+        XCTAssertTrue(SleepPlan.isLegacyDefault(bedtime: t(16, 30), wake: t(0, 30)), "wraps midnight")
+        XCTAssertFalse(SleepPlan.isLegacyDefault(bedtime: t(22, 15), wake: t(6, 0)))
     }
 
     func testEditOfWorkSessionOrBedtimeOffIsUnchanged() {
@@ -222,18 +236,22 @@ final class SleepTargetTests: XCTestCase {
     // MARK: Migration
 
     func testMigrationKeepsManualBedtimesAndAddsRecommendedOnlyWhenSleepIsOn() {
-        let withBed = WakeSchedule(hour: 6, minute: 0, days: Weekday.everyDay, bedtime: t(22, 0))
+        let withBed = WakeSchedule(hour: 6, minute: 0, days: Weekday.everyDay, bedtime: t(22, 15))
+        let legacyDefault = WakeSchedule(hour: 6, minute: 0, days: Weekday.everyDay, bedtime: t(22, 0))
         let noBed = WakeSchedule(hour: 4, minute: 45, days: Weekday.weekdays)
         let work = WakeSchedule(hour: 9, minute: 0, days: Weekday.weekdays, kind: .work)
         let already = WakeSchedule(hour: 5, minute: 0, days: Weekday.everyDay, bedtimeMode: .recommended)
 
-        let off = SleepPlan.migratedBedtimeModes([withBed, noBed, work, already], sleepFeatureEnabled: false, targetMinutes: 480)
+        let off = SleepPlan.migratedBedtimeModes([withBed, noBed, work, already, legacyDefault], sleepFeatureEnabled: false,
+                                                 targetMinutes: 450)
         XCTAssertEqual(off[0].bedtimeMode, .manual)
-        XCTAssertEqual(off[0].bedtime, t(22, 0), "even though it equals wake − 8 h, it stays the user's manual bedtime")
+        XCTAssertEqual(off[0].bedtime, t(22, 15), "a bedtime the user chose stays their manual bedtime")
         XCTAssertNil(off[1].bedtime, "never enabled the sleep feature: no bedtime, so no new notifications")
         XCTAssertNil(off[1].bedtimeMode)
         XCTAssertEqual(off[2], work)
         XCTAssertEqual(off[3], already)
+        XCTAssertEqual(off[4].bedtimeMode, .recommended, "exactly wake − 8 h = the old default → recommended (owner)")
+        XCTAssertEqual(off[4].bedtime, t(22, 30), "and it now follows wake − target")
 
         let on = SleepPlan.migratedBedtimeModes([withBed, noBed, work], sleepFeatureEnabled: true, targetMinutes: 480)
         XCTAssertEqual(on[0].bedtimeMode, .manual)
@@ -290,6 +308,11 @@ final class SleepTargetTests: XCTestCase {
         let onTime = BedtimeVerifier.outcome(bedtime: b.bedtime, checkIn: date(2026, 12, 7, 20, 50), healthSleepStart: nil,
                                              now: date(2026, 12, 8, 6))
         XCTAssertEqual(onTime?.0, .atDesk)
+        // v1.2 Home (no check-in): Apple Health decides.
+        XCTAssertEqual(BedtimeVerifier.outcome(bedtime: b.bedtime, healthSleepStart: date(2026, 12, 7, 20, 55),
+                                               now: date(2026, 12, 8, 6))?.0, .atDesk)
+        XCTAssertEqual(BedtimeVerifier.outcome(bedtime: b.bedtime, healthSleepStart: date(2026, 12, 7, 21, 30),
+                                               now: date(2026, 12, 8, 6))?.0, .missed)
         // The blocking window uses it too.
         XCTAssertNotNil(SleepPlan.activeWindow(for: [s], now: date(2026, 12, 7, 21), calendar: cal, targetMinutes: 480))
         XCTAssertNil(SleepPlan.activeWindow(for: [s], now: date(2026, 12, 7, 20, 30), calendar: cal, targetMinutes: 480))

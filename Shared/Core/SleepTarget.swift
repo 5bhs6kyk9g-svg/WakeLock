@@ -9,7 +9,9 @@
 //    (4:45 − 8 h = 20:45; 6:30 − 7 h 45 = 22:45; 0:30 − 8 h = 16:30 the day before).
 //  - Each wake schedule's bedtime is either RECOMMENDED (follows wake − target, so it moves
 //    whenever the wake time or the target changes) or MANUAL (a fixed clock time the user set,
-//    e.g. by dragging the bedtime handle). nil mode = saved before this feature = manual.
+//    e.g. by dragging the bedtime handle). nil mode = saved before this feature = manual, EXCEPT
+//    a legacy bedtime exactly wake − 8 h (the old editor's untouched default), which the owner
+//    decided (3 Dec 2026) is treated as recommended (`isLegacyDefault`).
 //  - Recommended bedtimes are CLOCK times, exactly like manual ones: on a daylight-saving night
 //    the bedtime stays at wake − target on the clock and the real night is 1 h longer or shorter
 //    (matches Apple's Sleep Schedule and the existing manual-bedtime behaviour).
@@ -142,7 +144,8 @@ extension SleepPlan {
     /// Decides the bedtime mode of an edited schedule before it is saved.
     ///
     /// - An explicit `.manual` stays manual, and so does a bedtime saved before modes existed
-    ///   (previous schedule had a bedtime and no mode).
+    ///   (previous schedule had a bedtime and no mode) unless it is exactly the old editor's
+    ///   default, previous wake − 8 h (owner decision: treated as recommended).
     /// - Otherwise, a bedtime the user did not change stays (or becomes) recommended and is
     ///   recalculated for the new wake time. "Not changed" means it equals wake − target for the
     ///   new wake time, the previous recommended value, or the editor's opening default
@@ -152,7 +155,7 @@ extension SleepPlan {
     /// Work sessions and schedules without a bedtime are returned unchanged.
     public static func normalizedEdit(_ edited: WakeSchedule, previous: WakeSchedule?, targetMinutes: Int) -> WakeSchedule {
         guard edited.kind == .wake, let bed = edited.bedtime, edited.bedtimeMode != .manual else { return edited }
-        if edited.bedtimeMode == nil, previous?.bedtime != nil {
+        if edited.bedtimeMode == nil, let p = previous, let pb = p.bedtime, !isLegacyDefault(bedtime: pb, wake: p.time) {
             var s = edited
             s.bedtimeMode = .manual
             return s
@@ -161,7 +164,9 @@ extension SleepPlan {
         var untouched: Set<ClockTime> = [recommended]
         if let p = previous {
             if let pb = p.bedtime {
-                if p.bedtimeMode == .recommended { untouched.insert(pb) }
+                if p.bedtimeMode == .recommended || (p.bedtimeMode == nil && isLegacyDefault(bedtime: pb, wake: p.time)) {
+                    untouched.insert(pb)
+                }
             } else {
                 untouched.insert(ClockTime(minutes: p.time.minutes - editorDefaultMinutes))
             }
@@ -179,8 +184,17 @@ extension SleepPlan {
     /// The v1.2 editor's hard-coded opening bedtime (wake − 8 h) when a bedtime is switched on.
     static let editorDefaultMinutes = 8 * 60
 
+    /// A bedtime saved before modes existed that is exactly wake − 8 h: the old editor's untouched
+    /// default. Owner decision (3 Dec 2026): such bedtimes are treated as RECOMMENDED; any other
+    /// legacy bedtime stays a manual override.
+    public static func isLegacyDefault(bedtime: ClockTime, wake: ClockTime) -> Bool {
+        bedtime == ClockTime(minutes: wake.minutes - editorDefaultMinutes)
+    }
+
     /// One-time upgrade of schedules saved before bedtime modes existed:
-    /// - a schedule with a bedtime keeps it as a MANUAL override;
+    /// - a bedtime exactly wake − 8 h (the old editor's default) becomes RECOMMENDED and follows
+    ///   wake − target from now on (owner decision, 3 Dec 2026);
+    /// - any other bedtime is kept as a MANUAL override;
     /// - a wake-up without a bedtime gets a RECOMMENDED bedtime only when the sleep feature is
     ///   enabled (`sleepFeatureEnabled`, the app passes wind-down on), so nobody who never turned
     ///   wind-down on starts getting bedtime notifications;
@@ -191,8 +205,13 @@ extension SleepPlan {
         schedules.map { s in
             guard s.bedtimeMode == nil else { return s }
             var t = s
-            if s.bedtime != nil {
-                t.bedtimeMode = .manual
+            if let bed = s.bedtime {
+                if s.kind == .wake && isLegacyDefault(bedtime: bed, wake: s.time) {
+                    t.bedtimeMode = .recommended
+                    t.bedtime = recommendedBedtime(wake: s.time, targetMinutes: targetMinutes)
+                } else {
+                    t.bedtimeMode = .manual
+                }
             } else if s.kind == .wake && sleepFeatureEnabled {
                 t.bedtimeMode = .recommended
                 t.bedtime = recommendedBedtime(wake: s.time, targetMinutes: targetMinutes)
