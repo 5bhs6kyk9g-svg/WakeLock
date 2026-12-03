@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# WakeLock release-candidate check (run on the Mac, from the repo root).
+# WakeLock release-candidate / v1.2 integration check (run on the Mac, from the repo root).
 #   ./scripts/rc_check.sh            -> unit tests + simulator build
 #   ./scripts/rc_check.sh device     -> also builds and installs on the first connected iPhone
 set -uo pipefail
@@ -20,6 +20,14 @@ if xcodebuild -project WakeLock.xcodeproj -scheme WakeLock -destination 'generic
      -derivedDataPath build/dd build >>"$LOG" 2>&1; then pass "builds"; else fail "simulator build"
   grep -E "error:" "$LOG" | sort -u | head -20; fi
 echo "   warnings: $(grep -c 'warning:' "$LOG" || true)"
+echo "   targets: $(xcodebuild -list -project WakeLock.xcodeproj 2>/dev/null | awk '/Targets:/{f=1;next} /^$/{f=0} f{printf "%s ", $1}')"
+
+echo "2b. Desk Lock Mac companion (macOS build)"
+if [[ -d DeskMac/WakeLockDesk.xcodeproj ]]; then
+  if xcodebuild -project DeskMac/WakeLockDesk.xcodeproj -scheme WakeLockDesk -destination 'generic/platform=macOS' \
+       -derivedDataPath build/dd-mac CODE_SIGNING_ALLOWED=NO build >>"$LOG" 2>&1; then pass "DeskMac builds"; else fail "DeskMac build"
+    grep -E "error:" "$LOG" | sort -u | head -20; fi
+fi
 
 if [[ "${1:-}" == "device" ]]; then
   echo "3. Device build + install"

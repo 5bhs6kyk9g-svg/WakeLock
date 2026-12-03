@@ -302,3 +302,6 @@ Pass: step 2 does not silence the Desk Lock alarms.
 **C14. Health** (capability build, Apple Watch sleep tracking on). Turn on Verify bedtime with Health. After a night, bedtime should show kept or missed with method "health".
 
 **C15. Mac.** For a Work Lock session dismissed on the Mac, the Mac's code window should open at start and show its name.
+
+## v1.2 on the release candidate (`feature/v1.2-on-rc`)
+The commitments were merged onto the Signature RC. See `docs/V1_2_INTEGRATION.md` for what was merged, the status table, the duration/alarm-budget model and the extra device tests L1 (AlarmKit limit probe) and L2 (Watch mirroring). On that branch the tests above are under **Settings › Commitments · preview › Device tests** (not Settings → Advanced) and Consistency is under **Settings › Commitments · preview** (no Home streak strip until the Figma designs are approved).
