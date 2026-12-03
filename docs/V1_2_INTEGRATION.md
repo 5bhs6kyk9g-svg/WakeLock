@@ -167,7 +167,8 @@ None of the v1.2 work on this branch has been compiled or run yet: this Linux en
 | Independent work-start alarms (Work Lock) | Implemented, untested | C1, C3, C4. Scoping is unit-tested. |
 | Configurable duration 5 to 90 min, default 15 | Implemented, untested | Budget maths unit-tested. L1 and L2 on device. |
 | Per-morning cap with automatic spacing; pending cap with fewer mornings armed | Implemented, untested | `V12IntegrationTests`. |
-| Sleep schedule (wheel, weekday/weekend/custom) | Implemented, untested | C6. |
+| Sleep schedule (weekday/weekend/custom bedtime per wake-up) | Implemented, untested | C6. **The circular wheel (`SleepWheel`) is compiled but not used** on this branch: the editor sets bedtime with a Bedtime toggle and a plain time picker. The wheel was on `feature/commitments` and was left out of the merge pending the Figma designs (FEATURE_AUDIT L1). |
+| Target sleep duration and recommended bedtime | Implemented (logic), untested; **UI pending Figma** | `Shared/Core/SleepTarget.swift`, `AlarmEngine+Sleep` (`sleepTarget`, `setSleepTarget`, `tonight`). Target 6–10 h in 15-min steps (default 8 h); bedtime = wake − target unless overridden per schedule; reminders, check-in, adherence and blocking use the effective bedtime. `SleepTargetTests`. No screen sets the target yet. |
 | Sleep Focus | Guidance only | iOS has no public API to turn Sleep Focus on or off. The app explains how to set it up in Settings. |
 | Wind-down reminders | Implemented, untested | C7. |
 | Bedtime check-in | Implemented, untested | C8. Moved to Settings › Commitments › Sleep. |
@@ -175,9 +176,22 @@ None of the v1.2 work on this branch has been compiled or run yet: this Linux en
 | Scheduled distraction blocking (FamilyControls + DeviceActivity monitor) | Implemented, untested | C13. Needs the Family Controls entitlement, which for distribution must first be approved (§8). |
 | Monthly adherence calendar and streaks | Implemented, untested | C9. Reached from Settings › Commitments › Consistency, not Home. |
 | Missed and override records | Implemented, untested | C10, C11. |
-| Upgrade migration (v1.0/1.1 → 1.2, 15 min notice) | Implemented (RC device-tested for 1.1→RC) | C0. Check that a 45 to 90 min choice survives relaunch. |
+| Upgrade migration (v1.0/1.1 → 1.2, 15 min notice) | Implemented (RC device-tested for 1.1→RC) | C0. The rules are unit-tested (`EngineRulesTests`: 45 to 90 min survive relaunch, legacy 30/3 → 15/2 once, stale sound → silent); still check on device. |
 | Final visual design of the new screens | **Not implemented** | Awaits Figma approval. |
-| Home streak strip and bedtime card (commitments Home) | **Not implemented** | Deliberately left out of the RC Home until the Figma designs are approved. |
+| Home streak strip and bedtime card (commitments Home) | **Built on `feature/commitments`, left out of this merge** | `HomeView.consistencyStrip` and `bedtimeCard` exist on `feature/commitments` (`c9a1022`) and were deliberately not carried into the RC Home until the Figma designs are approved. Their services are here; the check-in and Consistency screens are reachable from Settings › Commitments · preview. |
+
+### 5a. Target sleep and recommended bedtime: rules (logic only, UI pending Figma)
+
+- **Target:** default 8 h; 6–10 h in 15-min steps; 7–9 h flagged healthy. Stored as `sleepTarget.v1`.
+- **Recommended bedtime** = wake − target as a clock time, wrapping midnight (4:45 → 20:45; 6:30 − 7 h 45 → 22:45; 0:30 → 16:30 the evening before).
+- **Per schedule:** `bedtimeMode` is `.recommended` (follows wake − target) or `.manual` (fixed time).
+  - A schedule saved with a bedtime before this change counts as manual.
+  - A dragged bedtime derives target = wake − bedtime (mod 24 h). It is rejected outside 6–10 h.
+- **Edits through the current editor** (`AlarmEngine.upsert` → `sleepAdjusted`): the bedtime stays recommended when the user did not change it, and moves with the new wake time. Any other bedtime becomes a manual override.
+- **Tonight** (`SleepPlan.nextNight`): the earliest enabled **wake-up** due within 24 h. Work Lock sessions are ignored, even when earlier. It returns nil when no wake-up is due, and marks "bedtime passed" between bedtime and wake.
+- **Daylight saving:** recommended bedtimes are clock times, like manual ones. On a DST night the real night is 1 h shorter or longer.
+- **Reminders:** wind-down = bedtime − offset; reminders also fire at bedtime. They are rebuilt on every reconcile (wake-time edits) and on `setSleepTarget`. `WindDownSettings.bedtimeOffsetOptions = [15, 30, 45, 60]`, default 30, are for the new screens. The existing Settings screen still offers 5–90 min with two reminders (default 30 and 10).
+- **Migration (once):** a bedtime saved before this change becomes manual. A wake-up without a bedtime gets a recommended bedtime **only if wind-down reminders are on**. Users who never enabled them get no new notifications.
 
 ## 6. Project and targets
 

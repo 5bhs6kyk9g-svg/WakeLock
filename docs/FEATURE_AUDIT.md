@@ -2,7 +2,7 @@
 
 Date: 3 Dec 2026. Audited by reading every branch on `origin` (`git fetch` first). Method: `git grep` and `git show` per branch, file-list diffs against `feature/v1.2-on-rc`, a symbol diff of the 11 files that both sides changed in merge `475c26d`, and a line-by-line comparison of `feature/commitments` `HomeView.swift` (502 lines) against `feature/v1.2-on-rc` `HomeView.swift` (946 lines).
 
-**No code was changed.** This document is the only file added. No branch other than `feature/v1.2-on-rc` was touched.
+**No code was changed** by the audit itself. No branch other than `feature/v1.2-on-rc` was touched. *Updated 3 Dec 2026 after the non-visual sleep-target work and regression tests (§3 rows 18–19, §5, §6).*
 
 ## 0. Short answer for the owner
 
@@ -11,9 +11,9 @@ Date: 3 Dec 2026. Audited by reading every branch on `origin` (`git fetch` first
 - **The sleep dial was built**, as `SleepWheel`, on `feature/commitments`. It was **dropped from the UI in the v1.2 merge.**
   - On `feature/v1.2-on-rc`, `WakeLock/Sleep/SleepWheel.swift` is still compiled into the target, but **nothing instantiates it**.
   - The editor's "Commitment" rows offer only a "Bedtime" toggle and a plain "Planned bedtime" time picker.
-- **The recommended bedtime calculation was never built on any branch.** Nothing turns "4:45 wake + 8 h target" into "20:45" automatically.
-  - No branch has a "target sleep duration" setting.
-  - The only related code is a one-off default when the editor opens: bedtime = stored wake time − 8 h, hard-coded. It is not recalculated when the wake time changes, and it is not a setting.
+- **The recommended bedtime calculation was never built on any branch before 3 Dec 2026.** It is now **implemented (logic), untested, UI pending Figma** on `feature/v1.2-on-rc` (see §5).
+  - `Shared/Core/SleepTarget.swift`: target sleep duration (6–10 h, 15-min steps, default 8 h), recommended bedtime = wake − target ("4:45 wake + 8 h target" → 20:45), per-schedule recommended/manual mode, tonight's plan. The engine keeps reminders, check-in, adherence and blocking on the effective bedtime.
+  - No screen sets the target yet: the editor still opens a new bedtime at wake − 8 h, and the engine treats that untouched default as "recommended".
 - **The Home bedtime card ("I'm in bed") and the streak strip were built on `feature/commitments` and left off the v1.2 Home.**
   - `docs/V1_2_INTEGRATION.md` lists them as "Not implemented". More accurately, they were **implemented on commitments and deliberately not carried into the RC Home**, pending Figma approval.
   - The check-in survives in Settings › Commitments · preview › Sleep. The calendar and streaks survive in Settings › Commitments · preview › Consistency.
@@ -31,7 +31,7 @@ Date: 3 Dec 2026. Audited by reading every branch on `origin` (`git fetch` first
 | `release/v1.0-overnight-pass` (`07696b1`) | Hardware-tested fallback | — | — | — | — | — | — | — | — |
 | `design/signature` RC (`d1c941b`) | **QUICKSTART / RC_HANDOVER: most likely the installed build** | — | — | — | — | — | — | — | — |
 | `feature/commitments` (`c9a1022`) | Pre-RC UI (system List style). Installed as 1.2 (3) on 3 Dec, never launched (TESTING.md) | **Yes**, in the editor when "Sleep schedule" is on | Yes: wheel, plus "Bed 8:10 PM · 8 hr" on the Home alarm row | — | **Home card** "I'm in bed" | **Home strip**: streak, 7 dots, % this month; tap opens the calendar | Yes | Yes | — |
-| `feature/v1.2-on-rc` (`516ce09`) | `docs/V1_2_INTEGRATION.md` §7. Never compiled | **No** (file compiled, unused) | Toggle + time picker in the editor. Not shown on Home | — | Settings › Commitments · preview › Sleep | Settings › Commitments · preview › Consistency | Yes (editor rows; "End at your Mac" sheet) | Yes (editor rows) | — |
+| `feature/v1.2-on-rc` (`516ce09`) | `docs/V1_2_INTEGRATION.md` §7. Never compiled | **No** (file compiled, unused) | Toggle + time picker in the editor. Not shown on Home | Logic only (no UI yet) | Settings › Commitments · preview › Sleep | Settings › Commitments · preview › Consistency | Yes (editor rows; "End at your Mac" sheet) | Yes (editor rows) | — |
 | `feature/subscriptions` (`8c87e28`) | Not for install (flag off) | — | — | — | — | — | — | — | Code present, OFF |
 
 ## 2. Branch map
@@ -102,8 +102,8 @@ The RC and v1.2 have never been compiled (RC_HANDOVER, V1_2_INTEGRATION §5), so
 | 15d | Override | — | — | ✅ | ✅ | — | Desk sheet › Emergency override (hold) | IU (C10) | `DeskViews.swift` |
 | 16 | Independent work-start alarms (Work Lock) | — | — | ✅ | ✅ | — | Editor › Type: Wake/Work. **Home does not distinguish work sessions** (§4) | IU (scoping unit-tested) | `CommitmentKind` |
 | 17 | Sleep scheduling with a circular Apple-style dial | — | — | ✅ `SleepWheel` | **❌ dial not used** | — | Editor: Bedtime toggle + plain time picker | **Left behind** | `Sleep/SleepWheel.swift` (dead code on v1.2) |
-| 18 | Adjustable target sleep duration | — | — | — | — | — | — | **NB** | none |
-| 19 | Auto-calculated recommended bedtime from the wake alarm | — | — | — (fixed −8 h default when the editor opens) | — (same) | — | — | **NB** | `ScheduleEditorView` init, `- 8 * 60` |
+| 18 | Adjustable target sleep duration | — | — | — | logic | — | No screen yet | **Implemented (logic), untested, UI pending Figma** | `SleepTarget`, `AlarmEngine+Sleep.sleepTarget/setSleepTarget` |
+| 19 | Auto-calculated recommended bedtime from the wake alarm | — | — | — (fixed −8 h default when the editor opens) | logic | — | Engine (reminders, check-in, adherence, blocking) | **Implemented (logic), untested, UI pending Figma** | `SleepPlan.recommendedBedtime`, `BedtimeMode`, `SleepPlan.nextNight`, `SleepTargetTests` |
 | 20 | Wind-down and bedtime reminders | — | — | ✅ | ✅ | — | Settings › Commitments · preview › Sleep | IU (C7) | `WindDown`, `AlarmEngine+Sleep.scheduleWindDown` |
 | 21 | Bedtime check-in | — | — | ✅ **Home card** | ✅ **Settings only** | — | Settings › Commitments · preview › Sleep (`BedtimeCheckInSection`) | **Left behind on Home**; IU (C8) | `checkInForBed()` |
 | 22 | Bedtime and wake adherence tracking | — | — | ✅ | ✅ | — | Engine; shown in Consistency | IU | `Adherence`, `BedtimeVerifier`, `recordMissedSessions` |
@@ -179,11 +179,9 @@ Every item below exists in full on `feature/commitments` (`c9a1022`). The engine
 
 Searched every branch (code and docs) for target/recommended/goal/desired sleep terms. None were found.
 
-1. **Adjustable target sleep duration**: no setting, model field or UI. The only constant is the `- 8 * 60` default in `ScheduleEditorView`'s init (both commitments and v1.2).
-2. **Automatically calculated recommended bedtime** (wake − target, for example 4:45 + 8 h → 20:45, updated whenever the wake time or target changes): not built.
-   - Commitments' `SleepWheel` sets bedtime and wake **manually** and only *displays* the resulting duration.
-   - v1.2's time picker sets bedtime manually.
-   - `SleepPlan` (`Shared/Core/Adherence.swift` L190) has `durationMinutes(bedtime:wake:)` but no inverse.
+1. **Adjustable target sleep duration**: *update 3 Dec 2026:* **implemented (logic), untested, UI pending Figma** on `feature/v1.2-on-rc` (`SleepTarget`, persisted as `sleepTarget.v1`). No screen sets it yet.
+2. **Automatically calculated recommended bedtime** (wake − target, for example 4:45 + 8 h → 20:45, updated whenever the wake time or target changes): *update 3 Dec 2026:* **implemented (logic), untested, UI pending Figma** on `feature/v1.2-on-rc` (`SleepPlan.recommendedBedtime`, `BedtimeMode`, `SleepPlan.nextNight`; reminders reschedule on every reconcile and on a target change).
+   - Before this, commitments' `SleepWheel` set bedtime and wake **manually** and only *displayed* the resulting duration, and v1.2's time picker set bedtime manually.
 3. **A "promise" or pledge commitment screen**: nothing beyond the commitment model (type, end on, alarm mode, locked while running).
 4. **Subscriptions on the v1.2 line**: exists only on `feature/subscriptions` (RC-based, OFF). Merging it into v1.2 has not been done.
 5. **Emergency-disarm App Shortcut** and **Notifications result screen** (RC_HANDOVER "Not done").
@@ -203,7 +201,7 @@ Run `swift test` (and `scripts/rc_check.sh`) before and after. The behaviours be
 | Behaviour | Covered by (Tests/WakeLockCoreTests) | Gap |
 |---|---|---|
 | 5 s silent pulses; count per duration; spacing widens only above the cap | `PlannerTests.testShippingDefaultsAre5sFor15MinTwoMorningsAhead`, `testAlarmCountForEveryDurationOptionAt5s`, `testAlarmCountClampsToMinimumInterval`; `V12IntegrationTests.testEffectiveIntervalWidensOnlyWhenTheCapWouldBeExceeded`, `testEveryOptionCombinationStaysWithinBothCapsAndCoversItsDuration`, `testPlannerUsesTheEffectiveSpacing` | |
-| Silent only unless opted in; escalation timing | `CommitmentTests.testSilentSequenceHasNoAudibleAlarms`, `testSilentScheduleNeverEscalatesEvenWithStoredDelay`, `testEscalationStartsAudibleExactlyAfterDelay`, `testEscalationBeyondSequenceNeverTurnsAudible`; `V12.testEscalationDelayHoldsAtWidenedSpacing` | **No test that a missing `silence.caf` refuses to arm** (`soundAvailable` / `isBundled` is app-side). **No test that audible falls back to silent, never the system default** (`AudibleSound.alertSound`) |
+| Silent only unless opted in; escalation timing | `CommitmentTests.testSilentSequenceHasNoAudibleAlarms`, `testSilentScheduleNeverEscalatesEvenWithStoredDelay`, `testEscalationStartsAudibleExactlyAfterDelay`, `testEscalationBeyondSequenceNeverTurnsAudible`; `V12.testEscalationDelayHoldsAtWidenedSpacing` | *Closed at the logic level (3 Dec):* `EngineRulesTests` cover the arming refusal without `silence.caf` (`AlarmSoundPolicy.mayArm`) and audible → silent fallback (`audibleFallbackFile`). The bundle check itself (`isBundled`) is still device-only |
 | Stop ends one pulse only; Open stops only its alert | none (app intents) | **Device only** (T4, T9b, RC device test #3). No unit coverage of `StopWakeAlarmIntent` / `OpenWakeLockIntent` |
 | I'M UP ends only this morning (and only iPhone sequences) and keeps the next | `ReconcilerTests.testImUpEndsOnlyThatMorningAndKeepsTheNext`, `testEndPlanEndsTheMorningAndRecordsItsWindow`, `testEndTargetPrefersRingingOverEarlierRunning`, `testEndTargetEarlyWindowBoundary`, `testMergedOverlappingMorningEndsWithOneImUpAndKeepsFutureMornings`, `testEndPlanAlsoCancelsAReKeyedCopyOfTheSameMorning`; `V12.testImUpEndsOnlyTheWakeUpWhileAWorkSessionRingsToo`, `testReKeyedCopyEndsButAnOverlappingOtherCommitmentDoesNot`; `CommitmentTests.testDismissingWakeDoesNotDismissOverlappingWorkSession` | Slide gesture → `endMorning` is UI (device test) |
 | Repeat-press guard; arming race | `testRapidSecondTapIsIgnoredSoASeparateBackupSurvives`, `testRepeatPressGuardNeverBlocksARingingAlarm`, `testArmingPassRacingImUpCannotResurrectTheMorning` | |
@@ -214,11 +212,11 @@ Run `swift test` (and `scripts/rc_check.sh`) before and after. The behaviours be
 | 2 mornings ahead; budget; next morning first | `testBudgetLimitsHorizonButAlwaysArmsNextMorning`, `testShrinkingBudgetCancelsFurthestOccurrence`, `testTwoMorningsOf180FitThe360BudgetAndAThirdDoesNot`, `testNextMorningOverALearnedLimitIsStillToppedUp`, `testRunningMorningDoesNotCountAgainstTheBudget`, `PlannerTests.testHorizonBudgetNeverExceedsPendingCap`, `testOneMorningAheadBudgetIsOneSequence`; `V12.testArmAheadIsReducedAutomaticallyForLongSequences`, `testBudgetCoversNextMorningsWithinTheHorizon`, `testSixtyMinuteMorningArmsTheNextMorningFullyAndOnlyThat`, `testRunningSequenceReservesItsRemainingAlarms`, `testThirtyMinuteRunningMorningStillLeavesRoomForTomorrow`, `testLearnedLimitLowersTheCap`, `testIndependentWorkStartCountsAgainstTheSameBudget` | |
 | Overlap merge (same profile only) | `PlannerTests.testIdenticalSchedulesMergeIntoOneSequence`, `testOverlappingWindowsMergeWithoutDuplicates`, `testBackToBackSchedulesMergeIntoOneLongMorning`, `testScheduleStartingMoreThanOneIntervalLaterStaysSeparate`, `testOverlapOnlyOnSharedDays`; `CommitmentTests.testSameProfileOverlapStillMergesToAvoidDuplicates`, `testDifferentAlarmModesDoNotMerge`, `testWakeAndWorkSessionsAreSeparateSequences`; `DeskLockTests.testPlannerKeepsOverlappingWakeAndDeskIndependent` | |
 | Orphans and duplicates; idempotent arming | `testFreshArmSchedulesEverythingThenIsIdempotent`, `testMissingAlarmsAreToppedUp`, `testFutureOrphansAreCancelledButRingingOrphansAreNot`, `testOrphansAreLeftAloneWhileAnythingRings`, `testDuplicateEntriesInAlarmKitListDoNotCauseRescheduling`, `testFiredAlarmsAreForgottenNotRecreated`, `testPartialSchedulingIsToppedUpOnNextReconcile` | |
-| Emergency disarm / pause keeps the running morning to the engine | `testPausedPlanCancelsFutureButKeepsTheRunningMorning` | **`AlarmEngine.emergencyDisarm()` itself is untested** (fallback when the list can't be read; adherence override record) |
+| Emergency disarm / pause keeps the running morning to the engine | `testPausedPlanCancelsFutureButKeepsTheRunningMorning` | *Logic covered (3 Dec):* `EngineRulesTests` (`EmergencyDisarmRules`: override selection, cancel set when AlarmKit can't be read, dismissed mornings kept). The AlarmKit calls themselves are device-only |
 | "Armed" only when truly armed; coverage; permission revoked | `testHealthCountsOnlyAlarmsStillToFire`, `testCoverageReportsArmedThroughAndFirstGap`, `testCoverageStopsAtAPartialMorning`, `testCoverageSkipsDismissedMornings`, `testPermissionRevokedMeansNothingCountsAsArmed` | |
 | Not-armed reminder notification | none | **Gap**: scheduling logic is in `AlarmEngine` (~L1120–1140), not unit-tested (D10) |
 | DST, time zones, midnight | `testSpringForward…`, `testFallBack…`, `testUSSpringForwardWakeTimeInsideTheGap`, `testUSFallBackRepeatedHourRingsOnce`, `testSequenceSpanning…`, `testTravelToAnotherZoneKeepsLocalWakeTime`, `testTimeZoneChangeReplacesFutureOccurrences`, `testSequenceCrossingMidnightStaysPlannedAfterMidnight`, `CommitmentTests.testBedtimeAcrossDaylightSavingKeepsChosenClockTime` | |
-| Upgrade migration (v1.0 / 1.1 / RC → v1.2), keys unchanged, tolerant decoding | `PlannerTests.testLegacyDefaultsAreRecognised`; `CommitmentTests.testV10ScheduleDecodesAsSilentWakeWithIPhoneDismissal`, `testV11DeskScheduleDecodesAsSilentWorkSessionWithMacDismissal`, `testKeysUnchangedForV10AndV11ProfilesSoUpgradeDoesNotReArm`, `testOldLedgerOccurrenceDecodesWithEmptyScheduleIDs`; `ReconcilerTests.testOldLedgerJSONWithoutWindowsDecodes`, `testArmedOccurrenceJSONWithoutOptionalFieldsStillDecodes`; `V12.testLedgerRecordDecodesTolerantlyWithNewFields`; `DeskLockTests.testOldScheduleJSONDecodesAsWake`, `testOldLedgerDecodesAsWake`, `testWakeKeysUnchangedAndDeskKeysDistinct` | **Gaps:** (a) `AlarmEngine.migrateToMVPDefaults` is app-side: no test that a 45–90 min choice survives relaunch, or that legacy 30/3 moves to 15/2 exactly once with the banner. (b) No test that a stale non-silent `sound.v1` falls back to `.silence` |
+| Upgrade migration (v1.0 / 1.1 / RC → v1.2), keys unchanged, tolerant decoding | `PlannerTests.testLegacyDefaultsAreRecognised`; `CommitmentTests.testV10ScheduleDecodesAsSilentWakeWithIPhoneDismissal`, `testV11DeskScheduleDecodesAsSilentWorkSessionWithMacDismissal`, `testKeysUnchangedForV10AndV11ProfilesSoUpgradeDoesNotReArm`, `testOldLedgerOccurrenceDecodesWithEmptyScheduleIDs`; `ReconcilerTests.testOldLedgerJSONWithoutWindowsDecodes`, `testArmedOccurrenceJSONWithoutOptionalFieldsStillDecodes`; `V12.testLedgerRecordDecodesTolerantlyWithNewFields`; `DeskLockTests.testOldScheduleJSONDecodesAsWake`, `testOldLedgerDecodesAsWake`, `testWakeKeysUnchangedAndDeskKeysDistinct` | *Closed at the logic level (3 Dec):* `EngineRulesTests` (`SettingsMigration`: 45–90 min survive relaunch, legacy 30/3 → 15/2 once with the banner, clamping, waits while a morning runs; `AlarmSoundPolicy.resolveStored`: stale `sound.v1` → silent with one re-arm). Bedtime-mode migration: `SleepTargetTests` |
 | Sleep, adherence and Desk rules (the services behind L1–L11) | `CommitmentTests` (sleep, wind-down, verification, streaks, month stats), `DeskLockTests` (TOTP, presence, pairing) | **No UI tests anywhere.** Restoring the Home card or strip is covered only by device tests C8/C9 |
 
 **Device-only behaviours to re-run on any new build:**
@@ -234,7 +232,9 @@ Run `swift test` (and `scripts/rc_check.sh`) before and after. The behaviours be
    - in the editor, bedtime follows wake − target unless the user drags it ("Recommended 20:45 · reset").
 
    Wind-down, check-in and blocking already key off `schedule.bedtime`, so no engine change is needed.
+
+   *Status 3 Dec:* the target setting, `SleepPlan.recommendedBedtime`, per-schedule recommended/manual mode and tests are done (logic only, `Shared/Core/SleepTarget.swift`). The engine now passes the target to every bedtime calculation. **Still to do, after Figma approval:** the target picker, the "Recommended 20:45 · reset" editor row and the dial wiring.
 3. **Restore L3 and L4 on the Signature Home**, below the chips, with existing tokens until the Figma screens are approved. Then L5 and L6 as small chip sub-labels.
-4. **Correct `docs/V1_2_INTEGRATION.md` §5** as described in §4.
-5. **Add the missing tests** listed under "Gap" in §6 before any further engine change.
+4. ~~**Correct `docs/V1_2_INTEGRATION.md` §5** as described in §4.~~ Done 3 Dec.
+5. **Add the missing tests** listed under "Gap" in §6 before any further engine change. *Done at the logic level on 3 Dec (`EngineRulesTests`, `SleepTargetTests`); not-armed reminder and app intents remain.*
 6. **Decide on subscriptions:** port `feature/subscriptions` onto v1.2 (still OFF) or keep it separate.
