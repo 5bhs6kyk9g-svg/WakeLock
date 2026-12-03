@@ -41,6 +41,7 @@ struct HomeView: View {
             .sheet(isPresented: $creating) { ScheduleEditorView(schedule: .newDefault(), isNew: true) }
             .sheet(isPresented: $showSettings) { SettingsView() }
             .overlay(alignment: .bottom) { BannerView() }
+            .overlay(alignment: .top) { UpdatingPill() }
             .alert("Pair with \(engine.pendingPairing?.macName ?? "this Mac")?",
                    isPresented: Binding(get: { engine.pendingPairing != nil }, set: { if !$0 { engine.pendingPairing = nil } })) {
                 Button("Pair") { engine.confirmPendingPairing() }
@@ -492,6 +493,44 @@ private struct ScheduleRow: View {
         if cal.isDateInToday(date) { return "Once, today" }
         if cal.isDateInTomorrow(date) { return "Once, tomorrow" }
         return "Once, \(date.formatted(.dateTime.weekday(.abbreviated).day().month()))"
+    }
+}
+
+/// Shown while alarms are being cancelled or armed, so a slow save never looks like a freeze.
+struct UpdatingPill: View {
+    @EnvironmentObject private var engine: AlarmEngine
+    @State private var visible = false
+
+    var body: some View {
+        // Only after 0.4 s, so quick no-op checks (e.g. on every app open) don't flash it.
+        Group { if visible { pill } }
+            .task(id: engine.updating) {
+                if engine.updating {
+                    try? await Task.sleep(for: .milliseconds(400))
+                    if engine.updating { withAnimation { visible = true } }
+                } else {
+                    withAnimation { visible = false }
+                }
+            }
+    }
+
+    private var pill: some View {
+        Group {
+            HStack(spacing: 8) {
+                ProgressView().controlSize(.small)
+                if let p = engine.progress, p.total > 0 {
+                    Text("Arming alarms \(p.done)/\(p.total)").monospacedDigit()
+                } else {
+                    Text("Updating alarms…")
+                }
+            }
+            .font(.footnote.weight(.semibold))
+            .padding(.horizontal, 14).padding(.vertical, 8)
+            .background(.regularMaterial, in: Capsule())
+            .padding(.top, 4)
+            .transition(.move(edge: .top).combined(with: .opacity))
+            .accessibilityLabel("Updating alarms")
+        }
     }
 }
 

@@ -63,6 +63,8 @@ final class AlarmEngine: ObservableObject {
     @Published private(set) var horizon: [Occurrence] = []
     @Published private(set) var beyondBudget: [Occurrence] = []
     @Published private(set) var progress: ArmProgress?
+    /// True while alarms are being cancelled or armed; Home shows an "Updating alarms" pill.
+    @Published private(set) var updating = false
     @Published private(set) var lastReconcile: Date?
     @Published private(set) var lastReconcileSummary = ""
     @Published var banner: String?
@@ -342,7 +344,8 @@ final class AlarmEngine: ObservableObject {
     func reconcile(reason: String) async {
         if reconciling { reconcileAgain = true; return }
         reconciling = true
-        defer { reconciling = false }
+        updating = true
+        defer { reconciling = false; updating = false }
         repeat {
             reconcileAgain = false
             await reconcileOnce(reason: reason)
