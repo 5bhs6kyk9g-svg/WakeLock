@@ -32,6 +32,7 @@ enum AudibleSound {
     static let file = "alert_audible.caf"
     static var isBundled: Bool { Bundle.main.url(forResource: file, withExtension: nil) != nil }
     static var alertSound: AlertConfiguration.AlertSound {
-        isBundled ? .named(file) : SoundOption.default.alertSound
+        // Rule in Shared/Core/EngineRules.swift (unit-tested): audible file, else the silent one.
+        .named(AlarmSoundPolicy.audibleFallbackFile(audibleBundled: isBundled))
     }
 }

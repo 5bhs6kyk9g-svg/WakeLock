@@ -125,10 +125,11 @@ final class AlarmEngine: ObservableObject {
         let d = UserDefaults.standard
         schedules = d.data(forKey: Key.schedules).flatMap { try? JSONDecoder().decode([WakeSchedule].self, from: $0) } ?? []
         settings = d.data(forKey: Key.settings).flatMap { try? JSONDecoder().decode(SequenceSettings.self, from: $0) } ?? SequenceSettings()
-        sound = d.string(forKey: Key.sound).flatMap(SoundOption.init(rawValue:)) ?? .default
         // Only silence.caf ships now. Mornings armed earlier with a removed test sound would
         // name a file that is no longer in the bundle, so re-arm future mornings once.
-        if let raw = d.string(forKey: Key.sound), raw != SoundOption.silence.rawValue {
+        let storedSound = AlarmSoundPolicy.resolveStored(d.string(forKey: Key.sound))
+        sound = SoundOption(rawValue: storedSound.file) ?? .default
+        if storedSound.needsRearm {
             pendingRearm = true
             d.set(SoundOption.silence.rawValue, forKey: Key.sound)
         }
@@ -163,29 +164,16 @@ final class AlarmEngine: ObservableObject {
     private func migrateToMVPDefaults(_ d: UserDefaults) {
         guard stateLoaded else { return }
         let now = Date()
-        let busy = ledger.occurrences.values.contains { $0.start <= now.addingTimeInterval(3600) && $0.end >= now }
-        if busy { return }
-        var s = settings
-        if !d.bool(forKey: Key.mvpDefaults), s == SequenceSettings.legacyDefaults { s = SequenceSettings() }
-        let intervals = SequenceSettings.intervalOptions
-        if !intervals.contains(s.intervalSeconds) {
-            s.intervalSeconds = intervals.first(where: { $0 >= s.intervalSeconds }) ?? (intervals.last ?? 5)
-        }
-        let durations = SequenceSettings.durationOptions
-        if !durations.contains(s.durationMinutes) {
-            s.durationMinutes = durations.last(where: { $0 <= s.durationMinutes }) ?? (durations.first ?? 5)
-        }
-        // v1.2: durations up to 90 min (spacing widens automatically) and up to 3 mornings
-        // (reduced automatically to fit the pending cap): clamp only to the offered ranges.
-        s.durationMinutes = min(s.durationMinutes, durations.last ?? 90)
-        s.armAhead = min(max(s.armAhead, 1), SequenceSettings.armAheadOptions.last ?? 2)
+        // Rules in Shared/Core/EngineRules.swift (SettingsMigration), unit-tested.
+        if SettingsMigration.isMorningInProgress(ledger, now: now) { return }
+        let s = SettingsMigration.migrated(settings, mvpDefaultsDone: d.bool(forKey: Key.mvpDefaults))
         if s != settings {
-            let oldMinutes = settings.durationMinutes
+            let old = settings
             settings = s
             if let data = try? JSONEncoder().encode(s) { d.set(data, forKey: Key.settings) }
             learnedCapacity = nil
-            if s.durationMinutes != oldMinutes {
-                banner = "Mornings now last \(s.durationMinutes) minutes. Change it in Settings › Vibration."
+            if let minutes = SettingsMigration.bannerMinutes(old: old, new: s) {
+                banner = "Mornings now last \(minutes) minutes. Change it in Settings › Vibration."
             }
         }
         d.set(true, forKey: Key.mvpDefaults)
@@ -402,7 +390,7 @@ final class AlarmEngine: ObservableObject {
     func canEnd(now: Date) -> Bool { untrackedRinging || activePhoneOccurrence(now: now) != nil }
 
     var isRinging: Bool { systemAlarms.contains { $0.isAlerting } }
-    var soundAvailable: Bool { sound.isBundled }
+    var soundAvailable: Bool { AlarmSoundPolicy.mayArm(silentBundled: sound.isBundled) }
     var enabledSchedules: [WakeSchedule] { schedules.filter(\.isEnabled) }
 
     func status(now: Date) -> HomeStatus {
@@ -849,8 +837,7 @@ final class AlarmEngine: ObservableObject {
         // commitments that pass while arming is paused are recorded too (recordPausedCommitments).
         let now = Date()
         let alerting = Set(systemAlarms.filter(\.isAlerting).map(\.id))
-        for occ in ledger.occurrences.values where !occ.isTest && (occ.isRunning(at: now) || occ.alarms.keys.contains(where: alerting.contains)
-                                                                     || (occ.start > now && occ.start <= now.addingTimeInterval(Self.earlyDismissWindow))) {
+        for occ in EmergencyDisarmRules.overridden(in: ledger, alerting: alerting, now: now, earlyWindow: Self.earlyDismissWindow) {
             recordAttendance(occ, outcome: .override, method: nil, at: now)
         }
         defaults.set(now, forKey: Key.pausedSince)
@@ -861,18 +848,14 @@ final class AlarmEngine: ObservableObject {
             // If AlarmKit can't be read, still cancel everything WakeLock knows about (ledger +
             // last known list) rather than nothing.
             let read = readSystem()
-            for a in read ?? systemAlarms where a.isAlerting { try? manager.stop(id: a.id) }
-            let ids = Set((read ?? systemAlarms).map(\.id)).union(read == nil ? ledger.allIDs : [])
+            for id in EmergencyDisarmRules.toStop(read: read, lastKnown: systemAlarms) { try? manager.stop(id: id) }
+            let ids = EmergencyDisarmRules.toCancel(read: read, lastKnown: systemAlarms, ledgerIDs: ledger.allIDs)
             for id in ids {
                 cancelQuietly(id)
                 cleared.insert(id)
             }
         }
-        let dismissed = ledger.dismissed
-        let dismissedWindows = ledger.dismissedWindows
-        ledger = Ledger()
-        ledger.dismissed = dismissed
-        ledger.dismissedWindows = dismissedWindows
+        ledger = EmergencyDisarmRules.ledgerAfterDisarm(ledger)
         saveLedger()
         refreshSystem(reason: "emergency")
         let left = systemAlarms.count
