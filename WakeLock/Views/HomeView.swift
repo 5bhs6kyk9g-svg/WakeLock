@@ -322,7 +322,9 @@ private struct HeroCard: View {
         ClockText(date: next.start, size: 84, weight: .ultraLight)
             .padding(.vertical, -4)
         VStack(alignment: .leading, spacing: 4) {
-            Text(isWork ? (engine.sessionLabel(next) == "Desk Lock" ? "Work Lock" : engine.sessionLabel(next)) : "Wake")
+            // The commitment's own name when it has one ("GET UP NOW"), else its type.
+            let name = engine.sessionLabel(next)
+            Text(["Desk Lock", "Wake up"].contains(name) ? (isWork ? "Work Lock" : "Wake") : name)
                 .font(.title2.weight(.semibold))
             Text("\(dayWord(next.start)) · \(countdown(to: next.start))")
                 .font(.subheadline.monospacedDigit())
