@@ -209,7 +209,8 @@ final class PlannerTests: XCTestCase {
 
     func testAlarmCountClampsToMinimumInterval() {
         XCTAssertEqual(SequenceSettings(intervalSeconds: 1, durationMinutes: 30).alarmCount, 360)
-        XCTAssertEqual(SequenceSettings(intervalSeconds: 5, durationMinutes: 60).alarmCount, 360, "capped at maxAlarmsPerSequence")
+        XCTAssertEqual(SequenceSettings(intervalSeconds: 5, durationMinutes: 60).alarmCount, 720, "60 min at 5 s = the per-sequence cap")
+        XCTAssertEqual(SequenceSettings(intervalSeconds: 5, durationMinutes: 90).alarmCount, 675, "90 min widens to 8 s instead of exceeding the cap")
         XCTAssertEqual(SequenceSettings(intervalSeconds: 60, durationMinutes: 5).alarmCount, 5)
     }
 
@@ -434,7 +435,7 @@ final class PlannerTests: XCTestCase {
 
     func testAlarmCountForEveryDurationOptionAt5s() {
         let counts = SequenceSettings.durationOptions.map { SequenceSettings(intervalSeconds: 5, durationMinutes: $0).alarmCount }
-        XCTAssertEqual(counts, [60, 120, 180, 240, 360])
+        XCTAssertEqual(counts, [60, 120, 180, 240, 360, 540, 720, 675])
     }
 
     func testOneMorningAheadBudgetIsOneSequence() {

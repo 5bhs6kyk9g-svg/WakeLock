@@ -2,6 +2,10 @@ import XCTest
 @testable import WakeLockCore
 
 final class DeskLockTests: XCTestCase {
+    /// The commitments branch was written against 5 s × 30 min; the RC default is 15 min. These
+    /// tests pin 30 min so their overlap assumptions don't depend on the shipping default.
+    static let thirtyMinutes = SequenceSettings(intervalSeconds: 5, durationMinutes: 30, armAhead: 3)
+
     let rfcSecret = Data("12345678901234567890123456789012".utf8)
 
     // RFC 6238 appendix B, SHA-256 vectors (last 6 of the 8 digits).
@@ -159,7 +163,7 @@ final class DeskLockTests: XCTestCase {
         let desk = WakeSchedule(hour: 4, minute: 10, days: Weekday.weekdays, label: "Deep work", endMode: .desk)
         let evening = WakeSchedule(hour: 17, minute: 30, days: Weekday.weekdays, label: "Build", endMode: .desk)
         let weekend = WakeSchedule(hour: 6, minute: 0, days: [.saturday], label: "Weekend", endMode: .desk)
-        let occ = Planner.occurrences(for: [wake, desk, evening, weekend], settings: SequenceSettings(), now: now, calendar: cal, days: 7)
+        let occ = Planner.occurrences(for: [wake, desk, evening, weekend], settings: Self.thirtyMinutes, now: now, calendar: cal, days: 7)
         // Monday: 4:00 wake and 4:10 desk overlap → two independent sequences, then 17:30 desk.
         XCTAssertFalse(occ[0].deskLock)
         XCTAssertEqual(occ[0].scheduleIDs, [wake.id])
@@ -171,7 +175,7 @@ final class DeskLockTests: XCTestCase {
         XCTAssertTrue(sat.deskLock)
         XCTAssertEqual(cal.component(.hour, from: sat.start), 6)
         // A wake-only schedule stays wake.
-        let only = Planner.occurrences(for: [wake], settings: SequenceSettings(), now: now, calendar: cal, days: 2)
+        let only = Planner.occurrences(for: [wake], settings: Self.thirtyMinutes, now: now, calendar: cal, days: 2)
         XCTAssertFalse(only[0].deskLock)
     }
 

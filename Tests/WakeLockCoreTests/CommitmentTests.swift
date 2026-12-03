@@ -4,6 +4,10 @@ import XCTest
 /// v1.2 commitments: alarm modes, escalation, independent wake / work sequences, edit locking,
 /// sleep schedule, wind-down, adherence rules, and migration from v1.0 / v1.1 data.
 final class CommitmentTests: XCTestCase {
+    /// The commitments branch was written against 5 s × 30 min; the RC default is 15 min. These
+    /// tests pin 30 min so their overlap assumptions don't depend on the shipping default.
+    static let thirtyMinutes = SequenceSettings(intervalSeconds: 5, durationMinutes: 30, armAhead: 3)
+
     var cal: Calendar = {
         var c = Calendar(identifier: .gregorian)
         c.timeZone = TimeZone(identifier: "Australia/Sydney")!
@@ -99,7 +103,7 @@ final class CommitmentTests: XCTestCase {
         let wake = WakeSchedule(hour: 4, minute: 45, days: Weekday.everyDay, label: "Wake")
         let deep = WakeSchedule(hour: 5, minute: 0, days: Weekday.everyDay, label: "Morning deep work", endMode: .desk)
         let biz = WakeSchedule(hour: 18, minute: 0, days: Weekday.everyDay, label: "Business", endMode: .desk)
-        let occ = Planner.occurrences(for: [wake, deep, biz], settings: SequenceSettings(), now: monday, calendar: cal, days: 1)
+        let occ = Planner.occurrences(for: [wake, deep, biz], settings: Self.thirtyMinutes, now: monday, calendar: cal, days: 1)
         XCTAssertEqual(occ.map(\.scheduleIDs), [[wake.id], [deep.id], [biz.id]])
         XCTAssertEqual(occ.map(\.deskLock), [false, true, true])
         XCTAssertLessThan(occ[1].start, occ[0].end, "4:45 (30 min) and 5:00 overlap and stay separate")
@@ -108,7 +112,7 @@ final class CommitmentTests: XCTestCase {
     func testSameProfileOverlapStillMergesToAvoidDuplicates() {
         let a = WakeSchedule(hour: 4, minute: 45, days: Weekday.everyDay)
         let b = WakeSchedule(hour: 4, minute: 50, days: Weekday.everyDay)
-        let occ = Planner.occurrences(for: [a, b], settings: SequenceSettings(), now: monday, calendar: cal, days: 1)
+        let occ = Planner.occurrences(for: [a, b], settings: Self.thirtyMinutes, now: monday, calendar: cal, days: 1)
         XCTAssertEqual(occ.count, 1)
         XCTAssertEqual(Set(occ[0].scheduleIDs), [a.id, b.id])
     }
@@ -116,14 +120,14 @@ final class CommitmentTests: XCTestCase {
     func testDifferentAlarmModesDoNotMerge() {
         let a = WakeSchedule(hour: 4, minute: 45, days: Weekday.everyDay)
         let b = WakeSchedule(hour: 4, minute: 50, days: Weekday.everyDay, alarmMode: .escalate, escalateAfterMinutes: 5)
-        let occ = Planner.occurrences(for: [a, b], settings: SequenceSettings(), now: monday, calendar: cal, days: 1)
+        let occ = Planner.occurrences(for: [a, b], settings: Self.thirtyMinutes, now: monday, calendar: cal, days: 1)
         XCTAssertEqual(occ.count, 2)
     }
 
     func testDismissingWakeDoesNotDismissOverlappingWorkSession() {
         let wake = WakeSchedule(hour: 4, minute: 45, days: Weekday.everyDay)
         let deep = WakeSchedule(hour: 5, minute: 0, days: Weekday.everyDay, endMode: .desk)
-        let occ = Planner.occurrences(for: [wake, deep], settings: SequenceSettings(), now: monday, calendar: cal, days: 1)
+        let occ = Planner.occurrences(for: [wake, deep], settings: Self.thirtyMinutes, now: monday, calendar: cal, days: 1)
         var ledger = Ledger()
         ledger.dismiss(key: occ[0].key, start: occ[0].start, end: occ[0].end, scheduleIDs: occ[0].scheduleIDs)
         XCTAssertTrue(ledger.isDismissed(occ[0]))
@@ -351,11 +355,11 @@ final class CommitmentTests: XCTestCase {
 
     func testScheduleAddedAfterEarlyDismissalStillRings() {
         let a = WakeSchedule(hour: 7, minute: 0, days: Weekday.everyDay)
-        let first = Planner.occurrences(for: [a], settings: SequenceSettings(), now: monday, calendar: cal, days: 1)[0]
+        let first = Planner.occurrences(for: [a], settings: Self.thirtyMinutes, now: monday, calendar: cal, days: 1)[0]
         var ledger = Ledger()
         ledger.dismiss(key: first.key, start: first.start, end: first.end, scheduleIDs: [a.id])
         let c = WakeSchedule(hour: 7, minute: 5, days: Weekday.everyDay)
-        let merged = Planner.occurrences(for: [a, c], settings: SequenceSettings(), now: monday, calendar: cal, days: 1)[0]
+        let merged = Planner.occurrences(for: [a, c], settings: Self.thirtyMinutes, now: monday, calendar: cal, days: 1)[0]
         XCTAssertEqual(Set(merged.scheduleIDs), [a.id, c.id])
         XCTAssertFalse(ledger.isDismissed(merged), "C was never dismissed")
     }
