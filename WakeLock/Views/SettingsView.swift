@@ -7,6 +7,7 @@ struct SettingsView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var confirmDisarm = false
     @State private var confirmEscalationTest = false
+    @State private var overlapStarting = false
 
     var body: some View {
         NavigationStack {
@@ -138,7 +139,10 @@ struct SettingsView: View {
                     Button("Start escalation test") { Task { await engine.runQuickTest(audibleAfter: 60) } }
                 }
             Button("Run Overlap Test (wake + Desk Lock)") {
+                guard !overlapStarting else { return }
+                overlapStarting = true
                 Task {
+                    defer { overlapStarting = false }
                     await engine.runQuickTest(desk: true, startIn: 25)
                     await engine.runQuickTest(startIn: 15)
                 }

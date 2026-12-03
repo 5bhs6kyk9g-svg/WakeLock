@@ -215,11 +215,27 @@ extension AlarmEngine {
         }
     }
 
-    /// Emergency override: always ends the Desk Lock session it was opened for. Recorded as an
-    /// override (breaks the streak).
+    /// Emergency override: ends the Desk Lock session it was opened for, then every other
+    /// sequence that is ringing or has started, so nothing keeps ringing after an emergency.
+    /// Each one is recorded as an override (breaks the streak).
     func emergencyOverride(expectKey: String?) async {
         log.log("Desk Lock: EMERGENCY OVERRIDE")
-        await endActive(attendance: (.override, nil), expectKey: expectKey)
+        if let k = expectKey, ledger.occurrences[k] != nil {
+            await endActive(attendance: (.override, nil), expectKey: k)
+        }
+        var ended = Set<String>()
+        for _ in 0..<20 {
+            let now = Date()
+            let alerting = Set(systemAlarms.filter(\.isAlerting).map(\.id))
+            guard let next = activeOccurrence(now: now, matching: { occ in
+                !ended.contains(occ.key) && (occ.start <= now || occ.alarms.keys.contains(where: alerting.contains))
+            }) else { break }
+            ended.insert(next.key)
+            await endActive(attendance: (.override, nil), expectKey: next.key)
+        }
+        // Anything still ringing that WakeLock doesn't track.
+        if systemAlarms.contains(where: \.isAlerting) { await endActive(attendance: (.override, nil)) }
+        banner = "Overridden. Everything ringing has stopped; recorded as an override."
     }
 
     /// "At desk" button on a ringing alarm. Runs in the background (possibly locked).

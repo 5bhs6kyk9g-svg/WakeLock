@@ -20,7 +20,18 @@ struct DeskMacApp: App {
 final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ n: Notification) {
         if CommandLine.handled() { exit(0) }
-        Task { @MainActor in DeskState.shared.start() }
+        Task { @MainActor in
+            DeskState.shared.start()
+            // Opened by hand (Spotlight, Finder): show the code so the app is visibly there.
+            WindowController.shared.showCode()
+        }
+    }
+
+    /// Opening the app again while it's already running (Spotlight, Finder, Dock) shows the code
+    /// window instead of doing nothing. The app otherwise lives only in the menu bar.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        Task { @MainActor in WindowController.shared.showCode() }
+        return true
     }
 }
 

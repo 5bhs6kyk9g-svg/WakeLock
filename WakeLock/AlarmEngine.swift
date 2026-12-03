@@ -82,6 +82,7 @@ final class AlarmEngine: ObservableObject {
     private var started = false
     private var lastStates: [UUID: Bool] = [:]     // id → isAlerting
     var deskProbe: Task<DeskLinkState, Never>?      // single in-flight Mac check, shared by callers
+    var lastDeskSync: [DeskSession]? = nil         // sessions last sent to the Mac
     var codeFailures: [Date] = []
     @Published var pendingPairing: DeskPairing?
 
@@ -433,6 +434,12 @@ final class AlarmEngine: ObservableObject {
         }
         await updateReminder(now: Date())
         await refreshSleep()
+        // Keep the paired Mac's session list current, so it shows its code when a session starts.
+        let sessions = deskSessions
+        if !pairings.isEmpty && sessions != lastDeskSync {
+            lastDeskSync = sessions
+            Task { _ = await probeMacs() }
+        }
         submitBackgroundRefresh()
     }
 
@@ -728,6 +735,12 @@ final class AlarmEngine: ObservableObject {
         guard soundAvailable else { banner = "Silent sound missing; not arming."; return }
         // Serialise with reconcile so a concurrent pass can't mistake test alarms for orphans.
         while reconciling { try? await Task.sleep(for: .milliseconds(200)) }
+        // A second tap must not start a duplicate test of the same kind while one is still on.
+        if ledger.occurrences.values.contains(where: { $0.isTest && $0.deskLock == desk && $0.end > Date() && !$0.alarms.isEmpty }) {
+            log.log("Quick test refused: a \(desk ? "Desk Lock " : "")test is already running")
+            banner = "A test is already running. End it first."
+            return
+        }
         reconciling = true
         let start = Date().addingTimeInterval(startIn)
         let length: TimeInterval = (desk || audibleAfter != nil) ? 175 : 55
@@ -755,6 +768,8 @@ final class AlarmEngine: ObservableObject {
         banner = "\(desk ? "Desk Lock test" : "Quick test"): \(armed.alarms.count) alarms from \(Self.clock(start)), 5 s apart. "
             + (desk ? "Scan your Mac's code to end." : "Press I'M UP to end.")
         reconciling = false
+        // Tell the paired Mac now, so it puts its code on screen when the test starts.
+        if desk && !pairings.isEmpty { Task { _ = await probeMacs() } }
         if reconcileAgain {
             reconcileAgain = false
             await reconcile(reason: "deferred during quick test")
