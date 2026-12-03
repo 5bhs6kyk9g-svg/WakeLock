@@ -42,6 +42,8 @@ end
 %w[
   Shared/Core/DeskLock.swift
   Shared/Core/Adherence.swift
+  Shared/Core/SleepTarget.swift
+  Shared/Core/EngineRules.swift
   Shared/DeskCheckIntent.swift
   Shared/Blocking/BlockingShared.swift
   WakeLock/Desk/DeskStore.swift
