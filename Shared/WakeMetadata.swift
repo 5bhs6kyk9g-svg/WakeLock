@@ -6,3 +6,17 @@ struct WakeMetadata: AlarmMetadata {
     var index: Int      // 1-based position in the sequence
     var count: Int      // total alarms in the sequence
 }
+
+import ActivityKit
+
+/// Bedtime Live Activity (Lock Screen + Dynamic Island), started by the app from 90 min before a
+/// sleep-schedule bedtime until the wake-up. Before bedtime it counts down to bedtime; after it
+/// (the content goes stale at bedtime) it shows the night and counts down to the wake-up.
+struct BedtimeActivityAttributes: ActivityAttributes {
+    struct ContentState: Codable, Hashable {
+        var bedtime: Date
+        var wake: Date
+    }
+    /// Identifies the night ("bed-<ts>"), so the app can tell whether the running activity is current.
+    var key: String
+}

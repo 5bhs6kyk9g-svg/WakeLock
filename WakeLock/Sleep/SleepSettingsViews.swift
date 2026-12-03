@@ -17,12 +17,14 @@ struct WindDownSection: View {
                 }
                 Toggle("At bedtime", isOn: Binding(get: { wd.atBedtime }, set: { var w = wd; w.atBedtime = $0; engine.setWindDown(w) }))
             }
+            Toggle("Bedtime Live Activity", isOn: Binding(get: { engine.bedtimeActivityEnabled },
+                                                           set: { engine.bedtimeActivityEnabled = $0; engine.objectWillChange.send() }))
             NavigationLink("Sleep Focus") { SleepFocusHelp() }
         } header: {
             Text("Wind-down")
         } footer: {
             Text(engine.hasSleepSchedule
-                 ? "Quiet notifications before each bedtime in your sleep schedule. Check in with \"I'm in bed\" on the Home screen."
+                 ? "Quiet notifications before each bedtime in your sleep schedule. The Live Activity shows a bedtime countdown on the Lock Screen from 90 min before; open WakeLock (e.g. tap a wind-down reminder) to start it."
                  : "Add a sleep schedule to a wake-up alarm (edit it → Sleep schedule) to get wind-down reminders.")
         }
     }

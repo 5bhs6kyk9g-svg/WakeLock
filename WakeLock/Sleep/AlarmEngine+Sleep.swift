@@ -10,6 +10,7 @@
 // or from Apple Health in-bed/asleep data — never from the phone being locked.
 import Foundation
 import UserNotifications
+import ActivityKit
 
 extension AlarmEngine {
     private static let windDownKey = "windDown.v1"
@@ -111,5 +112,50 @@ extension AlarmEngine {
         resolveBedtimes()
         await scheduleWindDown()
         BlockingManager.shared.sync(schedules: schedules)
+        await syncBedtimeActivity()
+    }
+
+    // MARK: Bedtime Live Activity
+
+    static let bedtimeActivityKey = "bedtimeLiveActivity.v1"
+    /// On unless turned off in Settings → Sleep.
+    var bedtimeActivityEnabled: Bool {
+        get { UserDefaults.standard.object(forKey: Self.bedtimeActivityKey) as? Bool ?? true }
+        set { UserDefaults.standard.set(newValue, forKey: Self.bedtimeActivityKey); Task { await syncBedtimeActivity() } }
+    }
+
+    /// Shows the bedtime Live Activity from 90 min before bedtime until the wake-up, and ends any
+    /// other. iOS only lets an app START one while it's open, so it appears the first time
+    /// WakeLock is opened in that window (e.g. from a wind-down notification). Once started it
+    /// counts down by itself and iOS removes it after the night.
+    func syncBedtimeActivity(now: Date = Date()) async {
+        let lead: TimeInterval = 90 * 60
+        let tonight = bedtimeActivityEnabled
+            ? SleepPlan.bedtimes(for: schedules, from: now.addingTimeInterval(-16 * 3600), to: now.addingTimeInterval(lead), calendar: calendar)
+                .first { $0.bedtime.addingTimeInterval(-lead) <= now && now < $0.wake }
+            : nil
+        var hasCurrent = false
+        for a in Activity<BedtimeActivityAttributes>.activities {
+            if let t = tonight, a.attributes.key == t.key, a.activityState == .active || a.activityState == .stale {
+                hasCurrent = true
+                let state = BedtimeActivityAttributes.ContentState(bedtime: t.bedtime, wake: t.wake)
+                if a.content.state != state {
+                    await a.update(ActivityContent(state: state, staleDate: t.bedtime))
+                }
+            } else {
+                await a.end(nil, dismissalPolicy: .immediate)
+                log.log("Bedtime Live Activity ended")
+            }
+        }
+        guard let t = tonight, !hasCurrent, ActivityAuthorizationInfo().areActivitiesEnabled else { return }
+        do {
+            let state = BedtimeActivityAttributes.ContentState(bedtime: t.bedtime, wake: t.wake)
+            _ = try Activity.request(attributes: BedtimeActivityAttributes(key: t.key),
+                                     content: ActivityContent(state: state, staleDate: t.bedtime, relevanceScore: 50),
+                                     pushType: nil)
+            log.log("Bedtime Live Activity started for \(Self.dayTime(t.bedtime, calendar: calendar))")
+        } catch {
+            log.log("Bedtime Live Activity could not start: \(error)")
+        }
     }
 }
