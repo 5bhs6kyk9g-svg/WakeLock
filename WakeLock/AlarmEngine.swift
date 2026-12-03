@@ -679,7 +679,7 @@ final class AlarmEngine: ObservableObject {
         // the silent file, later ones the audible one (explicit opt-in per commitment).
         let desk = profile.deskLock
         let name = profile.kind == .work ? "Work Lock" : "WakeLock"
-        let title = desk ? "\(name) · scan your Mac to end" : "\(name) · open WakeLock and slide to end"
+        let title = desk ? "\(name) · scan your Mac to end" : "\(name) · open WakeLock and hold to end"
         let alert = AlarmPresentation.Alert(
             title: LocalizedStringResource(stringLiteral: title),
             secondaryButton: desk
@@ -951,8 +951,8 @@ final class AlarmEngine: ObservableObject {
         } else {
             log.log("Quick test armed: \(armed.alarms.count)/\(occ.count), first at \(Self.clock(start))")
             banner = audibleAfter == nil
-                ? "Quick test armed: \(armed.alarms.count) silent pulses start in about \(Int(startIn)) s. Slide to end them."
-                : "Escalation test armed: silent first, audible after \(audibleAfter ?? 0) s. Slide to end it."
+                ? "Quick test armed: \(armed.alarms.count) silent pulses start in about \(Int(startIn)) s. Hold I'M UP to end them."
+                : "Escalation test armed: silent first, audible after \(audibleAfter ?? 0) s. Hold I'M UP to end it."
         }
         reconciling = false
         if reconcileAgain {

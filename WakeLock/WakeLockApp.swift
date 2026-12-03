@@ -20,7 +20,10 @@ struct WakeLockApp: App {
                 .tint(Color.ember)
                 .preferredColorScheme(.dark)
                 .task { engine.start() }
-                .onOpenURL { engine.handle(url: $0) }
+                .onOpenURL { url in
+                    // Live Activity taps (alarm → ringing Home, bedtime countdown → Home).
+                    if !AppRouter.shared.handle(url) { engine.handle(url: url) }
+                }
                 .onChange(of: scenePhase) { _, phase in
                     if phase == .active { engine.foregrounded() }
                 }

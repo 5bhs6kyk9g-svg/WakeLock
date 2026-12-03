@@ -1,4 +1,4 @@
-// Sleep schedule, wind-down reminders, bedtime check-in and bedtime adherence.
+// Sleep schedule, wind-down reminders, the bedtime countdown Live Activity and bedtime adherence.
 //
 // The sleep schedule is NOT a second alarm system: a wake-up schedule simply carries a planned
 // bedtime. Its wake time goes through the same Planner / Reconciler / AlarmKit engine as every
@@ -6,14 +6,16 @@
 // distraction-blocking window.
 //
 // WakeLock never turns Apple's Sleep Focus on or off (no public API) and never calls its own
-// state "Sleep Focus". Bedtime is recorded as kept from a check-in in WakeLock (self-reported)
-// or from Apple Health in-bed/asleep data — never from the phone being locked.
+// state "Sleep Focus". Bedtime is recorded as kept only from Apple Health in-bed/asleep data —
+// never from the phone being locked. v1.2 Home (owner, 3 Dec 2026): the "I'm in bed" check-in is
+// gone (the phone is meant to stay outside the bedroom); without Health a bedtime is "not
+// verified", which never breaks a streak. Check-ins saved by earlier builds
+// (`bedtimeCheckIns.v1`) are no longer read; the attendance records they produced are kept.
 import Foundation
 import UserNotifications
 
 extension AlarmEngine {
     private static let windDownKey = "windDown.v1"
-    private static let checkInsKey = "bedtimeCheckIns.v1"
     private static let sleepTargetKey = "sleepTarget.v1"
     private static let bedtimeModesMigratedKey = "bedtimeModes.migrated.v1"
 
@@ -27,7 +29,10 @@ extension AlarmEngine {
     func setWindDown(_ s: WindDownSettings) {
         UserDefaults.standard.set(try? JSONEncoder().encode(s), forKey: Self.windDownKey)
         objectWillChange.send()
-        Task { await scheduleWindDown() }
+        Task {
+            await scheduleWindDown()
+            await syncBedtimeCountdown()
+        }
     }
 
     // MARK: Target sleep and recommended bedtime (rules in Shared/Core/SleepTarget.swift)
@@ -48,7 +53,10 @@ extension AlarmEngine {
         log.log("Sleep target → \(SleepPlan.describe(minutes: target.minutes))")
         applySleepFields(SleepPlan.syncingRecommended(schedules, targetMinutes: target.minutes))
         // Also when Alarms permission is off (reconcile then stops before refreshSleep).
-        Task { await scheduleWindDown() }
+        Task {
+            await scheduleWindDown()
+            await syncBedtimeCountdown()
+        }
     }
 
     /// Hook called by `upsert` before saving: decides recommended vs manual bedtime for the edit
@@ -57,8 +65,7 @@ extension AlarmEngine {
         SleepPlan.normalizedEdit(edited, previous: schedules.first { $0.id == edited.id }, targetMinutes: sleepTarget.minutes)
     }
 
-    /// Tonight's plan: bedtime from the earliest wake-up of the next morning (for Home, pending
-    /// the Figma design).
+    /// Tonight's plan: bedtime from the earliest wake-up of the next morning (Home dial).
     func tonight(now: Date = Date()) -> NightPlan? {
         SleepPlan.nextNight(for: schedules, now: now, calendar: calendar, targetMinutes: sleepTarget.minutes)
     }
@@ -89,20 +96,36 @@ extension AlarmEngine {
         return n
     }
 
+    /// Home dial / Sleep target sheet: a manual bedtime for one wake-up (moon handle dragged, or
+    /// "Set my own bedtime"). Rejected (false) outside 6–10 h before the wake time.
+    @discardableResult
+    func setManualBedtime(_ bed: ClockTime, for scheduleID: UUID) -> Bool {
+        guard let s = schedules.first(where: { $0.id == scheduleID }), let updated = s.withManualBedtime(bed) else { return false }
+        upsert(updated, askForNotifications: false)
+        return true
+    }
+
+    /// "Use recommended" / "Recommended · reset": the bedtime follows wake − target again. Also
+    /// switches a sleep schedule on for a wake-up that had none.
+    func useRecommendedBedtime(for scheduleID: UUID) {
+        guard let s = schedules.first(where: { $0.id == scheduleID }), s.kind == .wake else { return }
+        upsert(s.withRecommendedBedtime(targetMinutes: sleepTarget.minutes), askForNotifications: false)
+    }
+
+    /// Wake-ups (enabled, kind .wake) grouped by identical wake time for the "Each night" rows:
+    /// "Mon–Fri nights · 4:45 am alarm → bed 8:45 pm".
+    func nightlyRows() -> [(schedule: WakeSchedule, bedtime: ClockTime?)] {
+        schedules.filter { $0.isEnabled && $0.kind == .wake }
+            .sorted { ($0.hour, $0.minute) < ($1.hour, $1.minute) }
+            .map { ($0, $0.effectiveBedtime(targetMinutes: sleepTarget.minutes)) }
+    }
+
     var hasSleepSchedule: Bool { schedules.contains { $0.isEnabled && $0.kind == .wake && $0.bedtime != nil } }
 
-    /// Next bedtime (for Home and the check-in button).
+    /// Next bedtime (for Home).
     func nextBedtime(now: Date = Date()) -> Bedtime? {
         SleepPlan.bedtimes(for: schedules, from: now.addingTimeInterval(-BedtimeVerifier.grace), to: now.addingTimeInterval(2 * 86_400),
                            calendar: calendar, targetMinutes: sleepTarget.minutes).first
-    }
-
-    /// The bedtime a check-in now would count for: from 1 h before it until 8 h after.
-    func checkInTarget(now: Date = Date()) -> Bedtime? {
-        SleepPlan.bedtimes(for: schedules, from: now.addingTimeInterval(-BedtimeVerifier.resolveAfter),
-                           to: now.addingTimeInterval(BedtimeVerifier.earliestCheckIn), calendar: calendar,
-                           targetMinutes: sleepTarget.minutes)
-            .last { $0.bedtime.addingTimeInterval(-BedtimeVerifier.earliestCheckIn) <= now }
     }
 
     // MARK: Wind-down notifications
@@ -132,42 +155,42 @@ extension AlarmEngine {
         log.log("Wind-down: \(reminders.count) reminders scheduled, first \(Self.dayTime(reminders[0].date, calendar: calendar))")
     }
 
-    // MARK: Bedtime check-in and adherence
+    // MARK: Bedtime adherence (Apple Health only)
 
-    private var checkIns: [String: Date] {
-        get { (UserDefaults.standard.dictionary(forKey: Self.checkInsKey) as? [String: Date]) ?? [:] }
-        set { UserDefaults.standard.set(newValue.filter { $0.value > Date().addingTimeInterval(-40 * 86_400) }, forKey: Self.checkInsKey) }
-    }
-
-    /// "I'm in bed": a self-reported check-in for the current bedtime.
-    func checkInForBed() {
-        let now = Date()
-        guard let b = checkInTarget(now: now) else { banner = "No bedtime to check in for right now."; return }
-        var c = checkIns
-        if c[b.key] == nil { c[b.key] = now }
-        checkIns = c
-        log.log("Bedtime check-in for \(Self.dayTime(b.bedtime, calendar: calendar))")
-        resolveBedtimes(now: now)
-        BlockingManager.shared.enforce(reason: "check-in")
-        banner = now <= b.bedtime.addingTimeInterval(BedtimeVerifier.grace) ? "Checked in. Good night." : "Checked in late. Recorded as a missed bedtime."
-    }
-
-    func hasCheckedIn(_ b: Bedtime) -> Bool { checkIns[b.key] != nil }
-
-    /// Records outcomes for recent bedtimes: Health data first, then check-ins, else unverified
-    /// once 8 h have passed.
+    /// Records outcomes for recent bedtimes from Apple Health; unverified once 8 h have passed
+    /// without Health data (a later Health sample still upgrades it).
     func resolveBedtimes(now: Date = Date()) {
         // Adherence uses the effective bedtime (recommended or manual).
         let beds = SleepPlan.bedtimes(for: schedules, from: now.addingTimeInterval(-3 * 86_400), to: now, calendar: calendar,
                                       targetMinutes: sleepTarget.minutes)
         let samples = HealthSleep.shared.cachedSamples
-        let c = checkIns
         for b in beds {
             let h = HealthSleep.shared.isEnabled ? BedtimeVerifier.sleepStart(around: b.bedtime, samples: samples) : nil
-            guard let (outcome, method, at) = BedtimeVerifier.outcome(bedtime: b.bedtime, checkIn: c[b.key], healthSleepStart: h, now: now)
+            guard let (outcome, method, at) = BedtimeVerifier.outcome(bedtime: b.bedtime, healthSleepStart: h, now: now)
             else { continue }
             recordBedtime(key: b.key, bedtime: b.bedtime, outcome: outcome, method: method, at: at)
         }
+    }
+
+    /// Last night's bedtime record (for the ringing "Last night" card and the You're up screen).
+    func lastNightBedtime(now: Date = Date()) -> AttendanceRecord? {
+        attendance.filter { $0.category == .bedtime && $0.scheduledStart <= now && $0.scheduledStart > now.addingTimeInterval(-20 * 3600) }
+            .max { $0.scheduledStart < $1.scheduledStart }
+    }
+
+    /// Last night's bedtime from the schedule (when no record exists yet).
+    func lastNightPlannedBedtime(now: Date = Date()) -> Bedtime? {
+        SleepPlan.bedtimes(for: schedules, from: now.addingTimeInterval(-20 * 3600), to: now, calendar: calendar,
+                           targetMinutes: sleepTarget.minutes).last
+    }
+
+    // MARK: Bedtime countdown Live Activity
+
+    /// Starts / schedules / ends the countdown for tonight (BedtimeCountdown rules).
+    func syncBedtimeCountdown(now: Date = Date()) async {
+        let morning = isMorningRunning(now: now) || activeOccurrence(now: now) != nil
+        await BedtimeActivityController.shared.sync(plan: tonight(now: now), windDown: windDown, morningActive: morning,
+                                                    now: now) { [log] in log.log($0) }
     }
 
     /// Called on foreground / reconcile.
@@ -176,6 +199,7 @@ extension AlarmEngine {
         if HealthSleep.shared.isEnabled { await HealthSleep.shared.refresh() }
         resolveBedtimes()
         await scheduleWindDown()
+        await syncBedtimeCountdown()
         BlockingManager.shared.sync(schedules: schedules)
     }
 }
