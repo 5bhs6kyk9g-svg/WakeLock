@@ -202,11 +202,13 @@ public enum SleepPlan {
         return "\(h) hr \(m) min"
     }
 
-    /// Bedtimes of wake schedules with a sleep schedule, in [from, to). Each bedtime is the clock
-    /// time the user picked, on the evening before the wake-up (or the same day when the bedtime
-    /// is after midnight), so on a daylight-saving night it stays at the chosen clock time and
-    /// the real sleep window is an hour longer or shorter.
-    public static func bedtimes(for schedules: [WakeSchedule], from: Date, to: Date, calendar: Calendar) -> [Bedtime] {
+    /// Bedtimes of wake schedules with a sleep schedule, in [from, to). Each bedtime is the
+    /// schedule's effective clock time (the user's manual bedtime, or wake − `targetMinutes` in
+    /// recommended mode; see SleepTarget.swift), on the evening before the wake-up (or the same
+    /// day when the bedtime is after midnight), so on a daylight-saving night it stays at that
+    /// clock time and the real sleep window is an hour longer or shorter.
+    public static func bedtimes(for schedules: [WakeSchedule], from: Date, to: Date, calendar: Calendar,
+                                targetMinutes: Int = SleepTarget.defaultMinutes) -> [Bedtime] {
         var out: [Bedtime] = []
         let startDay = calendar.startOfDay(for: from.addingTimeInterval(-86_400))
         var day = startDay
@@ -214,13 +216,11 @@ public enum SleepPlan {
             let weekday = Weekday(rawValue: calendar.component(.weekday, from: day))
             let stamp = DayStamp(day, calendar: calendar)
             for s in schedules where s.isEnabled && s.kind == .wake {
-                guard let bed = s.bedtime else { continue }
+                guard let bed = s.effectiveBedtime(targetMinutes: targetMinutes) else { continue }
                 let matches = s.isOneOff ? (s.oneOffDay == stamp) : (weekday.map { s.days.contains($0) } ?? false)
                 guard matches, let wake = Planner.startDate(hour: s.hour, minute: s.minute, on: day, calendar: calendar)
                 else { continue }
-                let bedDay = bed.minutes > s.time.minutes || bed == s.time
-                    ? (calendar.date(byAdding: .day, value: -1, to: day) ?? day) : day
-                guard let b = Planner.startDate(hour: bed.hour, minute: bed.minute, on: bedDay, calendar: calendar) else { continue }
+                guard let b = bedtimeDate(bed, wake: s.time, wakeDay: day, calendar: calendar) else { continue }
                 if b >= from && b < to { out.append(Bedtime(scheduleID: s.id, bedtime: b, wake: wake, isOneOff: s.isOneOff)) }
             }
             guard let next = calendar.date(byAdding: .day, value: 1, to: day) else { break }
@@ -234,8 +234,10 @@ public enum SleepPlan {
     }
 
     /// The bedtime → wake window containing `now`, if any (for distraction blocking).
-    public static func activeWindow(for schedules: [WakeSchedule], now: Date, calendar: Calendar) -> Bedtime? {
-        bedtimes(for: schedules, from: now.addingTimeInterval(-86_400), to: now.addingTimeInterval(1), calendar: calendar)
+    public static func activeWindow(for schedules: [WakeSchedule], now: Date, calendar: Calendar,
+                                    targetMinutes: Int = SleepTarget.defaultMinutes) -> Bedtime? {
+        bedtimes(for: schedules, from: now.addingTimeInterval(-86_400), to: now.addingTimeInterval(1), calendar: calendar,
+                 targetMinutes: targetMinutes)
             .first { $0.bedtime <= now && now < $0.wake }
     }
 }
@@ -268,15 +270,18 @@ public enum WindDown {
     public static let maxPending = 48
 
     public static func reminders(for schedules: [WakeSchedule], settings: WindDownSettings, now: Date,
-                                 calendar: Calendar, days: Int = 7) -> [WindDownReminder] {
+                                 calendar: Calendar, days: Int = 7,
+                                 targetMinutes: Int = SleepTarget.defaultMinutes) -> [WindDownReminder] {
         guard settings.enabled else { return [] }
+        // Follows each schedule's effective bedtime (recommended or manual), so a new wake time
+        // or target moves the reminders on the next `scheduleWindDown` (every reconcile).
         let beds = SleepPlan.bedtimes(for: schedules, from: now, to: now.addingTimeInterval(TimeInterval(days) * 86_400),
-                                      calendar: calendar)
+                                      calendar: calendar, targetMinutes: targetMinutes)
         var out: [WindDownReminder] = []
         for b in beds {
             let wakeText = b.wake.formatted(date: .omitted, time: .shortened)
             for off in Set(settings.offsets).sorted(by: >) where off > 0 {
-                let d = b.bedtime.addingTimeInterval(-TimeInterval(off * 60))
+                let d = SleepPlan.windDownTime(bedtime: b.bedtime, offsetMinutes: off)
                 guard d > now else { continue }
                 let title = off >= 20 ? "Time to wind down" : "Bedtime in \(off) min"
                 out.append(WindDownReminder(id: "winddown-\(Int(b.bedtime.timeIntervalSince1970))-\(off)", date: d,

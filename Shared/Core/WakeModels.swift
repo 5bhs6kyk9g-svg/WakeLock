@@ -73,7 +73,13 @@ public struct WakeSchedule: Codable, Identifiable, Hashable, Sendable {
     /// Escalation only: minutes of silent alarms before the audible ones begin.
     public var escalateAfterMinutes: Int
     /// Wake-ups only: the planned bedtime the night before (sleep schedule). nil = none.
+    /// In `.recommended` mode this holds the last computed wake − target value (kept in sync by
+    /// the engine); use `effectiveBedtime(targetMinutes:)` for the bedtime that applies.
     public var bedtime: ClockTime?
+    /// How `bedtime` is set: follows wake − target sleep (`.recommended`) or the user's own time
+    /// (`.manual`). nil (schedules saved before v1.2 sleep targets) behaves as `.manual`.
+    /// See SleepTarget.swift.
+    public var bedtimeMode: BedtimeMode?
 
     public enum EndMode: String, Codable, Hashable, Sendable, CaseIterable {
         case wake       // I'M UP in the app
@@ -83,7 +89,8 @@ public struct WakeSchedule: Codable, Identifiable, Hashable, Sendable {
     public init(id: UUID = UUID(), hour: Int, minute: Int, days: Set<Weekday>,
                 oneOffDay: DayStamp? = nil, isEnabled: Bool = true, label: String = "", endMode: EndMode = .wake,
                 kind: CommitmentKind? = nil, alarmMode: AlarmMode = .silent, escalateAfterMinutes: Int = 5,
-                bedtime: ClockTime? = nil) {
+                bedtime: ClockTime? = nil, bedtimeMode: BedtimeMode? = nil) {
+        self.bedtimeMode = bedtimeMode
         self.id = id; self.hour = hour; self.minute = minute; self.days = days
         self.oneOffDay = oneOffDay; self.isEnabled = isEnabled; self.label = label; self.endMode = endMode
         self.kind = kind ?? (endMode == .desk ? .work : .wake)
@@ -91,7 +98,7 @@ public struct WakeSchedule: Codable, Identifiable, Hashable, Sendable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, hour, minute, days, oneOffDay, isEnabled, label, endMode, kind, alarmMode, escalateAfterMinutes, bedtime
+        case id, hour, minute, days, oneOffDay, isEnabled, label, endMode, kind, alarmMode, escalateAfterMinutes, bedtime, bedtimeMode
     }
 
     /// Schedules saved before Desk Lock existed decode as `.wake`.
@@ -111,6 +118,8 @@ public struct WakeSchedule: Codable, Identifiable, Hashable, Sendable {
         alarmMode = try c.decodeIfPresent(AlarmMode.self, forKey: .alarmMode) ?? .silent
         escalateAfterMinutes = try c.decodeIfPresent(Int.self, forKey: .escalateAfterMinutes) ?? 5
         bedtime = try c.decodeIfPresent(ClockTime.self, forKey: .bedtime)
+        // Tolerant: an unknown future value decodes as nil (manual), never as a decoding failure.
+        bedtimeMode = try? c.decodeIfPresent(BedtimeMode.self, forKey: .bedtimeMode)
     }
 
     public var isDesk: Bool { endMode == .desk }
