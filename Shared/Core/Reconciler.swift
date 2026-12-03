@@ -10,13 +10,32 @@ public struct ArmedOccurrence: Codable, Hashable, Sendable {
     /// AlarmKit alarm ID → its fire date.
     public var alarms: [UUID: Date]
     public var isTest: Bool
+    /// Ends only with Desk Lock proof (or emergency override).
+    public var deskLock: Bool
+    /// Schedule names, for the Mac's code screen and attendance history.
+    public var label: String
+    /// The schedules this sequence came from (for edit locking and adherence).
+    public var scheduleIDs: [UUID]
+    /// Alarm behaviour the sequence was armed with.
+    public var profile: SequenceProfile
 
-    public init(key: String, start: Date, end: Date, alarms: [UUID: Date] = [:], isTest: Bool = false) {
+    public init(key: String, start: Date, end: Date, alarms: [UUID: Date] = [:], isTest: Bool = false,
+                deskLock: Bool = false, label: String = "", scheduleIDs: [UUID] = [], profile: SequenceProfile? = nil) {
         self.key = key; self.start = start; self.end = end; self.alarms = alarms; self.isTest = isTest
+        self.deskLock = deskLock; self.label = label; self.scheduleIDs = scheduleIDs
+        self.profile = profile ?? SequenceProfile(kind: deskLock ? .work : .wake, deskLock: deskLock)
     }
+
+    private enum CodingKeys: String, CodingKey { case key, start, end, alarms, isTest, deskLock, label, scheduleIDs, profile }
+
+    public var kind: CommitmentKind { profile.kind }
+    /// Running at `now` (started, not past its last alarm).
+    public func isRunning(at now: Date) -> Bool { start <= now && now <= end.addingTimeInterval(30) }
 
     /// Tolerant decoding: a record missing `alarms` or `isTest` still loads, so one odd entry can
     /// never make the whole ledger unreadable (which would turn every alarm into an orphan).
+    /// Ledgers written by v1.0 have no deskLock/label/scheduleIDs/profile: they decode as wake
+    /// sequences (the engine adopts schedule IDs from the plan on the next reconcile).
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         key = try c.decode(String.self, forKey: .key)
@@ -24,15 +43,43 @@ public struct ArmedOccurrence: Codable, Hashable, Sendable {
         end = try c.decode(Date.self, forKey: .end)
         alarms = try c.decodeIfPresent([UUID: Date].self, forKey: .alarms) ?? [:]
         isTest = try c.decodeIfPresent(Bool.self, forKey: .isTest) ?? false
+        deskLock = try c.decodeIfPresent(Bool.self, forKey: .deskLock) ?? false
+        label = try c.decodeIfPresent(String.self, forKey: .label) ?? ""
+        scheduleIDs = try c.decodeIfPresent([UUID].self, forKey: .scheduleIDs) ?? []
+        profile = try c.decodeIfPresent(SequenceProfile.self, forKey: .profile)
+            ?? SequenceProfile(kind: deskLock ? .work : .wake, deskLock: deskLock)
+    }
+
+    /// True if `other` is (a copy of) the same commitment: they share a schedule, or one of them
+    /// has no schedule IDs (v1.0/v1.1 record) and they end the same way (iPhone vs Mac).
+    public func isSameCommitment(as other: ArmedOccurrence) -> Bool {
+        if scheduleIDs.isEmpty || other.scheduleIDs.isEmpty { return deskLock == other.deskLock }
+        return !Set(scheduleIDs).isDisjoint(with: other.scheduleIDs)
     }
 }
 
-/// A time window ended with I'M UP. Any sequence overlapping it is never (re-)armed, even if
-/// a settings or schedule change gives that morning a different key.
+/// A time window ended with I'M UP. Any sequence OF THE SAME COMMITMENT overlapping it is never
+/// (re-)armed, even if a settings or schedule change gives that morning a different key.
+/// `scheduleIDs` empty (v1.0/v1.1 windows, or untracked alarms) matches every sequence.
 public struct DismissedWindow: Codable, Hashable, Sendable {
     public var start: Date
     public var end: Date
-    public init(start: Date, end: Date) { self.start = start; self.end = end }
+    public var scheduleIDs: [UUID]
+    public init(start: Date, end: Date, scheduleIDs: [UUID] = []) {
+        self.start = start; self.end = end; self.scheduleIDs = scheduleIDs
+    }
+    private enum CodingKeys: String, CodingKey { case start, end, scheduleIDs }
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        start = try c.decode(Date.self, forKey: .start)
+        end = try c.decode(Date.self, forKey: .end)
+        scheduleIDs = try c.decodeIfPresent([UUID].self, forKey: .scheduleIDs) ?? []
+    }
+
+    func covers(_ occ: Occurrence) -> Bool {
+        guard occ.start <= end && occ.end >= start else { return false }
+        return scheduleIDs.isEmpty || !Set(scheduleIDs).isDisjoint(with: occ.scheduleIDs)
+    }
 }
 
 /// Persistent record of every alarm WakeLock scheduled, grouped by occurrence.
@@ -52,18 +99,29 @@ public struct Ledger: Codable, Equatable, Sendable {
     }
 
     /// Records that the morning covering `start...end` was ended with I'M UP.
-    public mutating func dismiss(key: String, start: Date, end: Date) {
+    public mutating func dismiss(key: String, start: Date, end: Date, scheduleIDs: [UUID] = []) {
         dismissed[key] = end
-        dismissedWindows.append(DismissedWindow(start: start, end: end))
+        dismissedWindows.append(DismissedWindow(start: start, end: end, scheduleIDs: scheduleIDs))
     }
 
+    /// A sequence is dismissed if its key was ended, a legacy (unscoped) window overlaps it, or
+    /// EVERY schedule in it was ended in an overlapping window. So a schedule added after another
+    /// was ended early is still armed even if the planner merges the two.
     public func isDismissed(_ occ: Occurrence) -> Bool {
-        isDismissed(key: occ.key, start: occ.start, end: occ.end)
+        isDismissed(key: occ.key, start: occ.start, end: occ.end, scheduleIDs: occ.scheduleIDs)
     }
 
-    /// True if `key` was ended with I'M UP, or `start...end` overlaps a window that was.
-    public func isDismissed(key: String, start: Date, end: Date) -> Bool {
-        dismissed[key] != nil || dismissedWindows.contains { start <= $0.end && end >= $0.start }
+    /// True if `key` was ended, or `start...end` overlaps a window that ends this commitment:
+    /// an unscoped (legacy / untracked) window, or windows that together cover every schedule in
+    /// `scheduleIDs`. A record with no schedule IDs (v1.0/v1.1, not yet adopted) is ended by any
+    /// overlapping window, as on the release candidate.
+    public func isDismissed(key: String, start: Date, end: Date, scheduleIDs: [UUID] = []) -> Bool {
+        if dismissed[key] != nil { return true }
+        let overlapping = dismissedWindows.filter { start <= $0.end && end >= $0.start }
+        if overlapping.isEmpty { return false }
+        if scheduleIDs.isEmpty || overlapping.contains(where: { $0.scheduleIDs.isEmpty }) { return true }
+        let ended = Set(overlapping.flatMap(\.scheduleIDs))
+        return scheduleIDs.allSatisfy(ended.contains)
     }
 
     public var allIDs: Set<UUID> { Set(occurrences.values.flatMap { $0.alarms.keys }) }
@@ -136,7 +194,8 @@ public enum Reconciler {
                             system: [SystemAlarm],
                             now: Date,
                             budget: Int,
-                            lead: TimeInterval = defaultLead) -> ReconcilePlan {
+                            lead: TimeInterval = defaultLead,
+                            forceFirstFuture: Bool = true) -> ReconcilePlan {
         var plan = ReconcilePlan()
         let systemByID = Dictionary(system.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         let known = ledger.allIDs
@@ -157,18 +216,27 @@ public enum Reconciler {
         for id in known where systemByID[id] == nil { plan.forget.insert(id) }
 
         // 3. Choose the rolling horizon within the alarm budget. Running/imminent occurrences
-        //    are always kept; the first future one is always chosen even if over budget.
+        //    are always kept; the first future one is chosen even if over budget, unless
+        //    `forceFirstFuture` is false (the engine passes false while a running sequence's
+        //    remaining alarms already use the total pending cap: see AlarmBudget).
         var used = 0
         var haveFuture = false
         var overBudget = false
+        // A sequence that has already started is never replaced by an edited twin: changing a
+        // commitment's time, mode or dismissal device while it runs can't be used to escape it.
+        let runningArmed = ledger.occurrences.values.filter { !$0.isTest && $0.start <= cutoff && $0.end >= now }
         for occ in desired where occ.end >= now && !ledger.isDismissed(occ) {
+            if runningArmed.contains(where: { $0.key != occ.key && $0.start <= occ.end && $0.end >= occ.start
+                && !Set($0.scheduleIDs).isDisjoint(with: occ.scheduleIDs) }) {
+                continue
+            }
             let running = occ.start <= cutoff
             if running {
                 plan.chosen.append(occ)
                 continue
             }
             if overBudget { plan.beyondBudget.append(occ); continue }
-            if !haveFuture || used + occ.count <= budget {
+            if (!haveFuture && forceFirstFuture) || used + occ.count <= budget {
                 plan.chosen.append(occ)
                 used += occ.count
                 haveFuture = true
@@ -187,7 +255,7 @@ public enum Reconciler {
             let presentIDs = armed.alarms.keys.filter { systemByID[$0] != nil }
             let ringing = presentIDs.contains { systemByID[$0]?.isAlerting == true }
             let running = armed.start <= cutoff && armed.end >= now
-            let dismissed = ledger.isDismissed(key: key, start: armed.start, end: armed.end)
+            let dismissed = ledger.isDismissed(key: key, start: armed.start, end: armed.end, scheduleIDs: armed.scheduleIDs)
             if (ringing || running) && !dismissed { continue }   // finish what is already happening
             presentIDs.forEach { plan.cancel.insert($0) }
             plan.dropKeys.insert(key)
@@ -210,8 +278,11 @@ public enum Reconciler {
             // schedule created at 00:05) is not started late, unless it is a re-keyed copy of
             // a tracked morning that is still running (then only its extra dates are added).
             let tracked = ledger.occurrences[occ.key] != nil
+            // Only a copy of the SAME commitment counts: an unrelated work session running at the
+            // same time must not make a never-armed wake-up start late.
             let overlapsTracked = ledger.occurrences.values.contains {
                 !$0.isTest && $0.key != occ.key && $0.start <= occ.end && $0.end >= occ.start
+                    && ($0.scheduleIDs.isEmpty || occ.scheduleIDs.isEmpty || !Set($0.scheduleIDs).isDisjoint(with: occ.scheduleIDs))
             }
             if !tracked && !overlapsTracked && occ.start < now.addingTimeInterval(-lead) { continue }
             let present: Set<Int> = Set((ledger.occurrences[occ.key]?.alarms ?? [:])
@@ -246,11 +317,14 @@ public enum Reconciler {
 
     /// The one tracked sequence I'M UP would end right now: the one ringing, else the one
     /// running, else the next one starting within `earlyWindow`. Never more than one.
+    /// `matching` restricts the candidates (commitments are independent: I'M UP looks only at
+    /// iPhone-dismissed sequences, Mac proof only at Desk Lock ones).
     public static func endTarget(ledger: Ledger, system: [SystemAlarm], now: Date,
-                                 earlyWindow: TimeInterval) -> ArmedOccurrence? {
+                                 earlyWindow: TimeInterval,
+                                 matching: (ArmedOccurrence) -> Bool = { _ in true }) -> ArmedOccurrence? {
         let present = Set(system.map(\.id))
         let alerting = Set(system.filter(\.isAlerting).map(\.id))
-        let live = ledger.occurrences.values.filter { $0.alarms.keys.contains(where: present.contains) }
+        let live = ledger.occurrences.values.filter { matching($0) && $0.alarms.keys.contains(where: present.contains) }
         if let ringing = live.filter({ $0.alarms.keys.contains(where: alerting.contains) }).min(by: { $0.start < $1.start }) {
             return ringing
         }
@@ -269,43 +343,58 @@ public enum Reconciler {
         return now >= last && now.timeIntervalSince(last) < window
     }
 
-    /// What one I'M UP press does. Pure: the engine applies it.
+    /// What one end action (I'M UP, Desk Lock proof, override) does. Pure: the engine applies it.
+    ///  - `matching`: which tracked sequences this action may end (see `endTarget`).
+    ///  - `includeUntracked`: whether untracked alarms (e.g. left by a crash mid-arm) are ended
+    ///    too. True for I'M UP and the override; Mac proof never ends untracked alarms.
+    ///  - `untrackedScope`: when only untracked alarms are ended, the schedules whose window is
+    ///    recorded as ended. nil = unscoped (release-candidate behaviour); [] = record nothing.
+    /// Only alarms of the ended sequence (and its re-keyed copies, and untracked ones in its
+    /// window) are stopped: another commitment ringing at the same time keeps ringing.
     public static func endPlan(ledger: Ledger, system: [SystemAlarm], now: Date,
-                               earlyWindow: TimeInterval, span: TimeInterval) -> EndPlan {
+                               earlyWindow: TimeInterval, span: TimeInterval,
+                               matching: (ArmedOccurrence) -> Bool = { _ in true },
+                               includeUntracked: Bool = true,
+                               untrackedScope: [UUID]? = nil) -> EndPlan {
         var plan = EndPlan()
+        let known = ledger.allIDs
         let alerting = system.filter(\.isAlerting)
-        let target = endTarget(ledger: ledger, system: system, now: now, earlyWindow: earlyWindow)
+        let untrackedAlerting = includeUntracked ? alerting.filter { !known.contains($0.id) } : []
+        let target = endTarget(ledger: ledger, system: system, now: now, earlyWindow: earlyWindow, matching: matching)
         plan.target = target
-        // Nothing tracked to end and nothing ringing: a no-op. In particular it records no
-        // dismissal window, so a stray press can never suppress a later morning.
-        if target == nil && alerting.isEmpty { return plan }
+        // Nothing tracked to end and nothing untracked ringing: a no-op. In particular it records
+        // no dismissal window, so a stray press can never suppress a later morning.
+        if target == nil && untrackedAlerting.isEmpty { return plan }
 
         // The window this press ends: the target sequence, or (if only untracked alarms are
         // ringing) the ringing alarms plus the next `span` of untracked ones.
-        let windowStart = target?.start ?? (alerting.compactMap(\.fireDate).min() ?? now)
+        let windowStart = target?.start ?? (untrackedAlerting.compactMap(\.fireDate).min() ?? now)
         let windowEnd = target?.end ?? now.addingTimeInterval(span)
-        let known = ledger.allIDs
-        let orphans = system.filter {
+        let orphans = includeUntracked ? system.filter {
             !known.contains($0.id)
                 && ($0.isAlerting || ($0.fireDate.map { $0 >= windowStart && $0 <= windowEnd.addingTimeInterval(60) } ?? false))
-        }.map(\.id)
-        plan.stop = Set(alerting.map(\.id))
+        }.map(\.id) : []
         plan.cancel = Set(target.map { Array($0.alarms.keys) } ?? []).union(orphans)
-        // Any other tracked copy of the same morning (re-keyed mid-sequence by a settings,
-        // schedule or time-zone change) ends with it, instead of pulsing until the next reconcile.
+        // Any other tracked copy of the SAME commitment (re-keyed mid-sequence by a settings,
+        // schedule or time-zone change) ends with it, instead of pulsing until the next
+        // reconcile. Other commitments overlapping it are untouched.
         if let target, !target.isTest {
             for other in ledger.occurrences.values
-            where !other.isTest && other.key != target.key && other.start <= target.end && other.end >= target.start {
+            where !other.isTest && other.key != target.key && other.start <= target.end && other.end >= target.start
+                && target.isSameCommitment(as: other) {
                 plan.cancel.formUnion(other.alarms.keys)
             }
         }
+        plan.stop = Set(alerting.map(\.id)).intersection(plan.cancel)
         if let target {
             // A Quick Test is just removed: recording its window would suppress any real
             // morning that overlaps it.
             if !target.isTest {
                 plan.dismissKey = target.key
-                plan.dismissWindow = DismissedWindow(start: target.start, end: target.end)
+                plan.dismissWindow = DismissedWindow(start: target.start, end: target.end, scheduleIDs: target.scheduleIDs)
             }
+        } else if let scope = untrackedScope {
+            if !scope.isEmpty { plan.dismissWindow = DismissedWindow(start: windowStart, end: windowEnd, scheduleIDs: scope) }
         } else {
             plan.dismissWindow = DismissedWindow(start: windowStart, end: windowEnd)
         }

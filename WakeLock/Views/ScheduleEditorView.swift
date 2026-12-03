@@ -1,5 +1,9 @@
 // Add / Edit alarm sheet (Figma: Alarm 01 Add 16:2341, Alarm 02 Edit 16:2446).
 // Time wheel, repeat chips with day chips, label, sequence (new) or enabled + delete (edit).
+//
+// v1.2 commitments (type, dismissal device, alarm mode, bedtime) are added as plain rows built
+// from the existing Signature components (SheetRow / SegmentButton). Their final visual design
+// awaits the owner's Figma approval (docs/V1_2_INTEGRATION.md); this is functional only.
 import SwiftUI
 
 struct ScheduleEditorView: View {
@@ -17,6 +21,9 @@ struct ScheduleEditorView: View {
     @State private var confirmDiscard = false
     @State private var showVibration = false
     @State private var saveCount = 0
+    @State private var useBedtime: Bool
+    @State private var bedTime: Date
+    @State private var pendingMode: AlarmMode?
     @FocusState private var labelFocused: Bool
 
     init(schedule: WakeSchedule, isNew: Bool) {
@@ -26,6 +33,17 @@ struct ScheduleEditorView: View {
         _time = State(initialValue: WakeSchedule.referenceDate(hour: schedule.hour, minute: schedule.minute))
         _mode = State(initialValue: RepeatChoice(days: schedule.days))
         _enabled = State(initialValue: isNew ? true : schedule.isEnabled)
+        _useBedtime = State(initialValue: schedule.bedtime != nil)
+        let bed = schedule.bedtime ?? ClockTime(minutes: schedule.hour * 60 + schedule.minute - 8 * 60)
+        _bedTime = State(initialValue: WakeSchedule.referenceDate(hour: bed.hour, minute: bed.minute))
+    }
+
+    /// A running commitment's type, dismissal device and alarm mode can't change until it ends.
+    private var locked: Bool { !isNew && engine.isLocked(draft.id) }
+
+    private var bedClock: ClockTime {
+        let c = Calendar.autoupdatingCurrent.dateComponents([.hour, .minute], from: bedTime)
+        return ClockTime(hour: c.hour ?? 0, minute: c.minute ?? 0)
     }
 
     private var isInvalid: Bool { mode == .custom && draft.days.isEmpty }
@@ -38,6 +56,10 @@ struct ScheduleEditorView: View {
         let days: Set<Weekday> = mode == .once ? [] : draft.days
         if days != original.days { return true }
         if !isNew && enabled != original.isEnabled { return true }
+        if draft.kind != original.kind || draft.endMode != original.endMode || draft.alarmMode != original.alarmMode
+            || draft.escalateAfterMinutes != original.escalateAfterMinutes { return true }
+        let bed: ClockTime? = (draft.kind == .wake && useBedtime) ? bedClock : nil
+        if bed != original.bedtime { return true }
         return false
     }
 
@@ -62,6 +84,8 @@ struct ScheduleEditorView: View {
                         .padding(.top, 16)
 
                     rows.padding(.top, 28)
+
+                    commitmentRows.padding(.top, 20)
 
                     notes
                         .padding(.horizontal, WL.margin)
@@ -89,6 +113,95 @@ struct ScheduleEditorView: View {
             Text("\(ClockFormat.short(time)) · \(Weekday.describe(draft.days)) will stop waking you. Other alarms aren't affected.")
         }
         .sensoryFeedback(.success, trigger: saveCount)
+        .alert(pendingMode == .audible ? "Play sound?" : "Escalate to sound?",
+               isPresented: Binding(get: { pendingMode != nil }, set: { if !$0 { pendingMode = nil } })) {
+            Button("Turn on sound") { if let m = pendingMode { draft.alarmMode = m }; pendingMode = nil }
+            Button("Keep silent", role: .cancel) { pendingMode = nil }
+        } message: {
+            Text(pendingMode == .audible
+                 ? "Every alarm in this sequence plays an audible tone through the iPhone speaker, and on Apple Watch if iOS mirrors it. Use it only where sound is OK."
+                 : "Starts silent. If you haven't ended it after \(draft.escalateAfterMinutes) min, the remaining alarms play an audible tone.")
+        }
+    }
+
+    // MARK: Commitment (v1.2, functional; visuals await Figma approval)
+
+    private var commitmentRows: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Eyebrow(text: "Commitment").padding(.horizontal, WL.margin)
+            SheetRowGroup {
+                SheetRow(title: "Type") {
+                    HStack(spacing: 6) {
+                        SegmentButton(title: "Wake", selected: draft.kind == .wake) { draft.kind = .wake }
+                        SegmentButton(title: "Work", selected: draft.kind == .work) { draft.kind = .work }
+                    }
+                }
+                SheetRow(title: "End on") {
+                    HStack(spacing: 6) {
+                        SegmentButton(title: "iPhone", selected: draft.endMode == .wake) { draft.endMode = .wake }
+                        SegmentButton(title: "Mac", selected: draft.endMode == .desk) { draft.endMode = .desk }
+                    }
+                }
+                SheetRow(title: "Alarm") {
+                    HStack(spacing: 6) {
+                        SegmentButton(title: "Silent", selected: draft.alarmMode == .silent) { draft.alarmMode = .silent }
+                        SegmentButton(title: "Sound", selected: draft.alarmMode == .audible) { pendingMode = .audible }
+                        SegmentButton(title: "Escalate", selected: draft.alarmMode == .escalate) { pendingMode = .escalate }
+                    }
+                }
+                if draft.alarmMode == .escalate {
+                    SheetRow(title: "Sound after") {
+                        Menu {
+                            Picker("Sound after", selection: $draft.escalateAfterMinutes) {
+                                ForEach(AlarmMode.escalationOptions.filter { $0 < engine.settings.durationMinutes || $0 == draft.escalateAfterMinutes },
+                                        id: \.self) { m in Text("\(m) min").tag(m) }
+                            }
+                        } label: { RowValue(text: "\(draft.escalateAfterMinutes) min") }
+                    }
+                }
+                if draft.kind == .wake {
+                    SheetRow(title: "Bedtime") {
+                        Toggle("Bedtime", isOn: $useBedtime).labelsHidden().tint(Color.statusArmed)
+                    }
+                    if useBedtime {
+                        SheetRow(title: "Planned bedtime") {
+                            DatePicker("Planned bedtime", selection: $bedTime, displayedComponents: .hourAndMinute)
+                                .labelsHidden()
+                        }
+                    }
+                }
+            }
+            .disabled(locked)
+            .padding(.horizontal, WL.buttonMargin)
+            Text(commitmentNote)
+                .font(.footnote)
+                .foregroundStyle(locked ? Color.statusWarning : Color.textTertiary)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, WL.margin)
+        }
+    }
+
+    private var commitmentNote: String {
+        if locked { return "This alarm is running. Its type, how it ends and its sound can change after it ends." }
+        var parts: [String] = []
+        if draft.isDesk {
+            parts.append(engine.pairings.isEmpty
+                         ? "Ends only at your Mac. No Mac is paired yet: pair one in Settings › Desk Lock."
+                         : "Ends only with the code on your paired Mac. Emergency override stays available.")
+        }
+        let d = engine.settings.durationMinutes
+        switch draft.alarmMode {
+        case .silent: break
+        case .audible: parts.append("Plays a sound from the first pulse.")
+        case .escalate:
+            parts.append(draft.escalateAfterMinutes >= d
+                         ? "Sequences last \(d) min, so this would never reach sound."
+                         : "Silent for \(draft.escalateAfterMinutes) min, then a sound until you end it.")
+        }
+        if draft.kind == .wake && useBedtime {
+            parts.append("Bedtime drives wind-down reminders, the bedtime check-in and scheduled blocking.")
+        }
+        return parts.joined(separator: " ")
     }
 
     // MARK: Rows
@@ -165,9 +278,10 @@ struct ScheduleEditorView: View {
         let days: Set<Weekday> = mode == .once ? [] : draft.days
         guard !days.isEmpty else { return nil }
         let span = engine.settings.durationMinutes * 60
-        let gap = engine.settings.intervalSeconds
+        let gap = engine.settings.effectiveIntervalSeconds
         return engine.schedules.first { other in
-            guard other.id != draft.id, other.isEnabled, !other.days.isDisjoint(with: days) else { return false }
+            guard other.id != draft.id, other.isEnabled, other.profile == draft.profile,
+                  !other.days.isDisjoint(with: days) else { return false }
             let otherStart = (other.hour * 60 + other.minute) * 60
             return otherStart < start && start <= otherStart + span + gap
         }
@@ -186,6 +300,7 @@ struct ScheduleEditorView: View {
         if mode == .once { s.days = [] }
         // New alarms are always on. When editing, the Enabled switch decides.
         s.isEnabled = enabled
+        s.bedtime = (s.kind == .wake && useBedtime) ? bedClock : nil
         saveCount += 1
         engine.upsert(s)
         dismiss()

@@ -24,3 +24,14 @@ enum SoundOption: String, CaseIterable, Identifiable {
     /// True only if the file is really in the app bundle.
     var isBundled: Bool { Bundle.main.url(forResource: rawValue, withExtension: nil) != nil }
 }
+
+/// The ONE audible sound, used only by commitments the user explicitly set to Audible or
+/// Escalation (scripts/make_audible_sound.py). Never AlarmKit's system default. If the file is
+/// missing, audible alarms fall back to the silent sound, never to the system default.
+enum AudibleSound {
+    static let file = "alert_audible.caf"
+    static var isBundled: Bool { Bundle.main.url(forResource: file, withExtension: nil) != nil }
+    static var alertSound: AlertConfiguration.AlertSound {
+        isBundled ? .named(file) : SoundOption.default.alertSound
+    }
+}

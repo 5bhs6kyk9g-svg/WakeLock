@@ -1,0 +1,83 @@
+// WakeLock Desk: menu-bar companion that proves you are at your Mac.
+import SwiftUI
+import AppKit
+
+@main
+struct DeskMacApp: App {
+    @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
+    @StateObject private var state = DeskState.shared
+
+    var body: some Scene {
+        MenuBarExtra {
+            MenuPanel().environmentObject(state)
+        } label: {
+            Image(systemName: state.activeSession != nil ? "desktopcomputer.and.arrow.down" : "desktopcomputer")
+        }
+        .menuBarExtraStyle(.window)
+    }
+}
+
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    func applicationDidFinishLaunching(_ n: Notification) {
+        if CommandLine.handled() { exit(0) }
+        Task { @MainActor in DeskState.shared.start() }
+    }
+}
+
+extension CommandLine {
+    /// Terminal helpers for testing: --pairing-url, --code-url, --confirm (debug builds).
+    static func handled() -> Bool {
+        let args = arguments.dropFirst()
+        let id = DeskIdentity.loadOrCreate()
+        if args.contains("--pairing-url") { print(id.pairing.pairingURL.absoluteString); return true }
+        if args.contains("--code-url") {
+            print(DeskCodeLink(macID: id.macID, code: DeskLock.code(secret: id.secret, at: Date())).url.absoluteString)
+            return true
+        }
+        #if DEBUG
+        if args.contains("--confirm") {
+            DistributedNotificationCenter.default().postNotificationName(.init("com.wakelock.desk.confirm"), object: nil,
+                                                                         userInfo: nil, deliverImmediately: true)
+            return true
+        }
+        #endif
+        return false
+    }
+}
+
+/// Code and pairing windows (plain AppKit so they can open without a SwiftUI scene).
+@MainActor
+final class WindowController {
+    static let shared = WindowController()
+    private var code: NSWindow?
+    private var pair: NSWindow?
+
+    func showCode() {
+        code = present(code, title: "WakeLock Desk", size: NSSize(width: 560, height: 640), floating: true) {
+            CodeWindow().environmentObject(DeskState.shared)
+        }
+    }
+
+    func showPairing() {
+        pair = present(pair, title: "Pair iPhone", size: NSSize(width: 460, height: 600), floating: false) {
+            PairingWindow().environmentObject(DeskState.shared)
+        }
+    }
+
+    private func present<V: View>(_ existing: NSWindow?, title: String, size: NSSize, floating: Bool, view: () -> V) -> NSWindow {
+        let w = existing ?? {
+            let w = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.titled, .closable, .fullSizeContentView],
+                             backing: .buffered, defer: false)
+            w.titlebarAppearsTransparent = true
+            w.isReleasedWhenClosed = false
+            w.title = title
+            w.contentView = NSHostingView(rootView: view())
+            w.center()
+            return w
+        }()
+        w.level = floating ? .floating : .normal
+        NSApp.activate(ignoringOtherApps: true)
+        w.makeKeyAndOrderFront(nil)
+        return w
+    }
+}

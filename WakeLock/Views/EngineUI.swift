@@ -26,13 +26,13 @@ extension AlarmEngine {
 
     /// The hour before an alarm, when I'M UP is available but asks for confirmation.
     func isWakeWindowOpen(now: Date) -> Bool {
-        guard !isMorningRunning(now: now), let active = activeOccurrence(now: now) else { return false }
+        guard !isMorningRunning(now: now), let active = activePhoneOccurrence(now: now) else { return false }
         return now < active.start
     }
 
     /// Position inside a sequence, computed from its start/end and the pulse spacing.
     func pulseInfo(for occ: ArmedOccurrence, now: Date) -> PulseInfo {
-        let interval = max(occ.isTest ? 5 : settings.intervalSeconds, 1)
+        let interval = max(occ.isTest ? 5 : settings.effectiveIntervalSeconds, 1)
         let span = max(occ.end.timeIntervalSince(occ.start), 0)
         let total = Int(span) / interval + 1
         let elapsed = now.timeIntervalSince(occ.start)

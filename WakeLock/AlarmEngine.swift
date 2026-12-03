@@ -8,6 +8,8 @@
 //    time-zone change and background refresh tops it up (Reconciler in Shared/Core).
 //  - Nothing at wake-up time depends on WakeLock running: all alarms are already in AlarmKit.
 //  - Only I'M UP (or Emergency disarm) inside this app on the iPhone ends a sequence.
+//    Desk Lock sequences instead end only with proof from the paired Mac (AlarmEngine+Desk.swift)
+//    or the emergency override; I'M UP refuses them.
 //  - Silent only: alarms are never scheduled unless the silent sound file is in the bundle.
 import Foundation
 import UIKit
@@ -60,6 +62,8 @@ final class AlarmEngine: ObservableObject {
     @Published private(set) var planned: [Occurrence] = []
     @Published private(set) var horizon: [Occurrence] = []
     @Published private(set) var beyondBudget: [Occurrence] = []
+    /// The alarm budget of the last reconcile (caps, reserved by running sequences, horizon).
+    @Published private(set) var budgetInfo: AlarmBudget?
     @Published private(set) var progress: ArmProgress?
     @Published private(set) var lastReconcile: Date?
     @Published private(set) var lastReconcileSummary = ""
@@ -70,14 +74,18 @@ final class AlarmEngine: ObservableObject {
             if let banner, banner != oldValue { AccessibilityNotification.Announcement(banner).post() }
         }
     }
+    // Desk Lock (AlarmEngine+Desk.swift)
+    @Published var pairings: [DeskPairing] = DeskKeychain.load()
+    @Published var attendance: [AttendanceRecord] = AttendanceStore.load() ?? []
+    @Published var deskLink: DeskLinkState = .idle
 
-    private let manager = AlarmManager.shared
-    private let log = DiagnosticLog.shared
+    let manager = AlarmManager.shared
+    let log = DiagnosticLog.shared
     private let defaults = UserDefaults.standard
     private let ledgerURL: URL
-    private var calendar: Calendar { Calendar.autoupdatingCurrent }
-    private var reconciling = false
-    private var reconcileAgain = false
+    var calendar: Calendar { Calendar.autoupdatingCurrent }
+    var reconciling = false
+    var reconcileAgain = false
     private var pendingRearm = false
     private var started = false
     private var lastStates: [UUID: Bool] = [:]     // id → isAlerting
@@ -93,6 +101,9 @@ final class AlarmEngine: ObservableObject {
     /// and UserDefaults read as empty). Nothing is cancelled or armed until it has been re-read,
     /// so an empty in-memory copy can never be mistaken for "no schedules, all alarms orphans".
     private var stateLoaded = true
+    var deskProbe: Task<DeskLinkState, Never>?      // single in-flight Mac check, shared by callers
+    var codeFailures: [Date] = []
+    @Published var pendingPairing: DeskPairing?
 
     private enum Key {
         static let schedules = "schedules.v1"
@@ -102,6 +113,7 @@ final class AlarmEngine: ObservableObject {
         static let paused = "paused.v1"
         static let capacity = "capacity.v1"
         static let capacityDate = "capacityDate.v1"
+        static let pausedSince = "pausedSince.v1"
     }
 
     init() {
@@ -146,8 +158,8 @@ final class AlarmEngine: ObservableObject {
     /// defaults (5 s × 15 min, 2 mornings ahead: 360 pending; 30 min optional, ≤ 720). Only applies if the user never
     /// changed the defaults, and never while a morning is running or about to start (changing
     /// the shape mid-sequence would re-key it); in that case it is retried on a later launch.
-    /// Also clamps settings saved before the option lists shrank (e.g. 60 min or 5 mornings) to
-    /// at most 30 min and 2 mornings, so what Settings shows is what rings.
+    /// Also clamps settings saved outside the offered options (e.g. 7 mornings from a v1.1
+    /// test build) to the nearest offered value, so what Settings shows is what rings.
     private func migrateToMVPDefaults(_ d: UserDefaults) {
         guard stateLoaded else { return }
         let now = Date()
@@ -163,8 +175,10 @@ final class AlarmEngine: ObservableObject {
         if !durations.contains(s.durationMinutes) {
             s.durationMinutes = durations.last(where: { $0 <= s.durationMinutes }) ?? (durations.first ?? 5)
         }
-        s.durationMinutes = min(s.durationMinutes, 30)
-        s.armAhead = min(max(s.armAhead, 1), 2)
+        // v1.2: durations up to 90 min (spacing widens automatically) and up to 3 mornings
+        // (reduced automatically to fit the pending cap): clamp only to the offered ranges.
+        s.durationMinutes = min(s.durationMinutes, durations.last ?? 90)
+        s.armAhead = min(max(s.armAhead, 1), SequenceSettings.armAheadOptions.last ?? 2)
         if s != settings {
             let oldMinutes = settings.durationMinutes
             settings = s
@@ -226,9 +240,11 @@ final class AlarmEngine: ObservableObject {
     }
 
     func foregrounded() {
+        reloadDeskState()
         Task {
             await refreshNotificationStatus()
             await reconcile(reason: "foreground")
+            await refreshSleep()          // also when Alarms permission is off
         }
     }
 
@@ -252,10 +268,27 @@ final class AlarmEngine: ObservableObject {
 
     // MARK: - Editing
 
+    /// True while a sequence from this schedule is running or ringing: its dismissal device,
+    /// kind and alarm mode can't change until it ends (the running sequence would continue
+    /// anyway; see Reconciler), so a commitment can't be escaped by editing it.
+    func isLocked(_ scheduleID: UUID, now: Date = Date()) -> Bool {
+        let alerting = Set(systemAlarms.filter(\.isAlerting).map(\.id))
+        return ledger.occurrences.values.contains {
+            !$0.isTest && $0.scheduleIDs.contains(scheduleID)
+                && ($0.isRunning(at: now) || $0.alarms.keys.contains(where: alerting.contains))
+        }
+    }
+
     /// `askForNotifications: false` skips the notifications prompt (onboarding has its own step).
     func upsert(_ schedule: WakeSchedule, askForNotifications: Bool = true) {
         _ = ensureStateLoaded()   // never save over the real list with a not-yet-readable empty one
         var s = schedule
+        if let old = schedules.first(where: { $0.id == s.id }), isLocked(s.id),
+           old.endMode != s.endMode || old.kind != s.kind || old.alarmMode != s.alarmMode || old.escalateAfterMinutes != s.escalateAfterMinutes {
+            s.endMode = old.endMode; s.kind = old.kind; s.alarmMode = old.alarmMode; s.escalateAfterMinutes = old.escalateAfterMinutes
+            log.log("Edit of running commitment: dismissal/mode change refused until it ends")
+            banner = "This commitment is running. Its dismissal and alarm mode can change after it ends."
+        }
         if s.isOneOff {
             // Keep the existing day when only the label changed, so re-saving a one-off that
             // already rang this morning doesn't move it to tomorrow.
@@ -304,7 +337,8 @@ final class AlarmEngine: ObservableObject {
         learnedCapacity = nil           // re-learn the system limit for the new shape
         defaults.removeObject(forKey: Key.capacity)
         if let data = try? JSONEncoder().encode(new) { defaults.set(data, forKey: Key.settings) }
-        log.log("Settings: every \(new.intervalSeconds) s for \(new.durationMinutes) min (\(new.alarmCount) alarms), arm ahead \(new.armAhead)")
+        log.log("Settings: every \(new.intervalSeconds) s (effective \(new.effectiveIntervalSeconds) s) for \(new.durationMinutes) min "
+                + "(\(new.alarmCount) alarms), arm ahead \(new.armAhead) (effective \(new.effectiveArmAhead))")
         Task { await reconcile(reason: "settings changed") }
     }
 
@@ -342,14 +376,29 @@ final class AlarmEngine: ObservableObject {
         planned.first { $0.start > now && !ledger.isDismissed($0) }
     }
 
-    /// The one sequence I'M UP would end right now: the one ringing, else the one running,
-    /// else the next one starting within the hour. Never more than one.
-    func activeOccurrence(now: Date) -> ArmedOccurrence? {
-        Reconciler.endTarget(ledger: ledger, system: systemAlarms, now: now, earlyWindow: Self.earlyDismissWindow)
+    /// The one sequence an action would end right now among those `matching` (e.g. iPhone- or
+    /// Mac-dismissed): the one ringing, else the one running, else the next one starting within
+    /// the hour. Never more than one. Commitments are independent, so I'M UP looks only at
+    /// iPhone-dismissed sequences and Mac proof only at Desk Lock ones.
+    func activeOccurrence(now: Date, matching: (ArmedOccurrence) -> Bool = { _ in true }) -> ArmedOccurrence? {
+        Reconciler.endTarget(ledger: ledger, system: systemAlarms, now: now, earlyWindow: Self.earlyDismissWindow,
+                             matching: matching)
     }
 
-    /// I'M UP is available whenever anything is ringing, or a sequence is running or imminent.
-    func canEnd(now: Date) -> Bool { isRinging || activeOccurrence(now: now) != nil }
+    /// The iPhone-dismissed sequence I'M UP would end right now (Desk Lock ones end at the Mac).
+    func activePhoneOccurrence(now: Date) -> ArmedOccurrence? {
+        activeOccurrence(now: now, matching: { !$0.deskLock })
+    }
+
+    /// Untracked alarms (e.g. left by a crash mid-arm) are ringing: only I'M UP ends those.
+    var untrackedRinging: Bool {
+        let known = ledger.allIDs
+        return systemAlarms.contains { $0.isAlerting && !known.contains($0.id) }
+    }
+
+    /// I'M UP is available while an iPhone-dismissed sequence is ringing, running or imminent,
+    /// or untracked alarms ring. A Desk Lock session alone doesn't offer it (it ends at the Mac).
+    func canEnd(now: Date) -> Bool { untrackedRinging || activePhoneOccurrence(now: now) != nil }
 
     var isRinging: Bool { systemAlarms.contains { $0.isAlerting } }
     var soundAvailable: Bool { sound.isBundled }
@@ -468,14 +517,31 @@ final class AlarmEngine: ObservableObject {
             log.log("Re-arm: cleared \(n) future mornings to apply the new sound")
         }
 
+        // Sequences armed by v1.0/v1.1 have no schedule IDs: adopt them from the plan (same key),
+        // so edit locking, the no-twin rule and scoped dismissals apply to them too.
+        var adopted = 0
+        for occ in planned where ledger.occurrences[occ.key]?.scheduleIDs.isEmpty == true && ledger.occurrences[occ.key]?.isTest == false {
+            ledger.occurrences[occ.key]?.scheduleIDs = occ.scheduleIDs
+            ledger.occurrences[occ.key]?.profile = occ.profile
+            adopted += 1
+        }
+        if adopted > 0 { saveLedger(); log.log("Upgrade: adopted schedule IDs for \(adopted) armed sequence(s)") }
+
+        if paused { recordPausedCommitments(until: now) }
         let desired = paused ? [] : planned
-        let budget = min(settings.horizonBudget, learnedCapacity ?? .max)
-        let plan = Reconciler.plan(desired: desired, ledger: ledger, system: system, now: now, budget: budget)
+        // Honest budget (Shared/Core AlarmBudget): per-sequence and total pending caps, running
+        // sequences' remaining alarms count against the total, next sequence first.
+        let b = AlarmBudget.compute(desired: desired.filter { !ledger.isDismissed($0) }, settings: settings, now: now,
+                                    learnedCapacity: learnedCapacity)
+        budgetInfo = b
+        let plan = Reconciler.plan(desired: desired, ledger: ledger, system: system, now: now, budget: b.budget,
+                                   forceFirstFuture: b.reserved == 0)
         horizon = plan.chosen
         beyondBudget = plan.beyondBudget
 
         // Cancel first, so capacity is free before scheduling.
         for id in plan.cancel { cancelQuietly(id) }
+        recordMissedSessions(now: now, dropping: Array(plan.dropKeys))
         for key in plan.dropKeys { ledger.occurrences[key] = nil }
         if !plan.forget.isEmpty {
             for key in ledger.occurrences.keys {
@@ -504,6 +570,7 @@ final class AlarmEngine: ObservableObject {
                     + "dropped \(plan.dropKeys.count), beyond budget \(plan.beyondBudget.count). \(lastReconcileSummary)")
         }
         await updateReminder(now: Date())
+        await refreshSleep()
         submitBackgroundRefresh()
     }
 
@@ -534,7 +601,9 @@ final class AlarmEngine: ObservableObject {
         var failures = 0
         outer: for req in requests {
             let occ = req.occurrence
-            var armed = ledger.occurrences[occ.key] ?? ArmedOccurrence(key: occ.key, start: occ.start, end: occ.end)
+            var armed = ledger.occurrences[occ.key]
+                ?? ArmedOccurrence(key: occ.key, start: occ.start, end: occ.end, deskLock: occ.deskLock, label: sessionLabel(occ),
+                                   scheduleIDs: occ.scheduleIDs, profile: occ.profile)
             let indexByDate = Dictionary(occ.fireDates.enumerated().map { (Reconciler.secondKey($1), $0 + 1) },
                                          uniquingKeysWith: { a, _ in a })
             for date in req.missing {
@@ -549,7 +618,8 @@ final class AlarmEngine: ObservableObject {
                 let index = indexByDate[Reconciler.secondKey(date)] ?? 0
                 let id = UUID()
                 do {
-                    _ = try await manager.schedule(id: id, configuration: configuration(id: id, index: index, count: occ.count, fire: date))
+                    _ = try await manager.schedule(id: id, configuration: configuration(id: id, index: index, count: occ.count, fire: date,
+                                                                                               profile: occ.profile, audible: occ.isAudible(index: index)))
                     // I'M UP or Emergency disarm may have run while we were awaiting: never
                     // resurrect a morning that was just ended or disarmed.
                     if paused || ledger.isDismissed(occ) {
@@ -608,13 +678,24 @@ final class AlarmEngine: ObservableObject {
         return scheduled
     }
 
-    private func configuration(id: UUID, index: Int, count: Int, fire: Date) -> AlarmManager.AlarmConfiguration<WakeMetadata> {
+    private func configuration(id: UUID, index: Int, count: Int, fire: Date, profile: SequenceProfile,
+                               audible: Bool) -> AlarmManager.AlarmConfiguration<WakeMetadata> {
         // iOS 26.1+ draws its own Stop control (it stops this one alarm only). The secondary
-        // "Open" button just brings WakeLock to the front (OpenWakeLockIntent stops nothing):
-        // the morning still ends only with I'M UP inside the app.
+        // button never ends a sequence by itself:
+        //  - iPhone-dismissed sequences: "Open" just brings WakeLock to the front
+        //    (OpenWakeLockIntent stops only the alerting alarm); the morning ends with I'M UP.
+        //  - Desk Lock sequences: "At desk" asks the paired Mac (DeskCheckIntent); only a signed
+        //    "present" answer ends the sequence.
+        // Each alarm carries its own sound, which is how escalation works: the first alarms use
+        // the silent file, later ones the audible one (explicit opt-in per commitment).
+        let desk = profile.deskLock
+        let name = profile.kind == .work ? "Work Lock" : "WakeLock"
+        let title = desk ? "\(name) · scan your Mac to end" : "\(name) · open WakeLock and slide to end"
         let alert = AlarmPresentation.Alert(
-            title: LocalizedStringResource(stringLiteral: "WakeLock · open WakeLock and slide to end"),
-            secondaryButton: AlarmButton(text: "Open", textColor: .white, systemImageName: "iphone"),
+            title: LocalizedStringResource(stringLiteral: title),
+            secondaryButton: desk
+                ? AlarmButton(text: "At desk", textColor: .white, systemImageName: "desktopcomputer")
+                : AlarmButton(text: "Open", textColor: .white, systemImageName: "iphone"),
             secondaryButtonBehavior: .custom)
         let attributes = AlarmAttributes<WakeMetadata>(
             presentation: AlarmPresentation(alert: alert),
@@ -625,87 +706,153 @@ final class AlarmEngine: ObservableObject {
             schedule: .fixed(fire),
             attributes: attributes,
             stopIntent: StopWakeAlarmIntent(alarmID: id.uuidString),
-            secondaryIntent: OpenWakeLockIntent(alarmID: id.uuidString),
-            sound: sound.alertSound)
+            secondaryIntent: secondaryIntent(desk: desk, alarmID: id.uuidString),
+            sound: audible ? AudibleSound.alertSound : sound.alertSound)
+    }
+
+    private func secondaryIntent(desk: Bool, alarmID: String) -> (any LiveActivityIntent)? {
+        if desk { return DeskCheckIntent(alarmID: alarmID) }
+        return OpenWakeLockIntent(alarmID: alarmID)
     }
 
     // MARK: - Ending
 
-    /// I'M UP: stops everything ringing and cancels the ONE current (or imminent) sequence,
-    /// verifies it is gone, then tops up the next mornings. Other sequences are untouched.
+    /// I'M UP: ends the ONE current (or imminent) iPhone-dismissed sequence, verifies it is gone,
+    /// then tops up the next ones. Mac-dismissed (Desk Lock) sequences and every other
+    /// commitment are untouched.
     @discardableResult
     func imUp() async -> Bool {
+        refreshSystem(reason: "I'M UP check")
+        let now = Date()
+        if activeOccurrence(now: now, matching: { !$0.deskLock }) == nil, let desk = activeDesk {
+            log.log("I'M UP refused: \(desk.isTest ? "desk quick test" : Self.dayTime(desk.start, calendar: calendar)) is Desk Lock")
+            banner = "This session ends at your Mac. Scan the code on your Mac to end it."
+            return false
+        }
+        return await endActive(attendance: (.atDesk, .iphone))
+    }
+
+    /// Ends one active sequence (see `activeOccurrence`). Used by I'M UP, Desk Lock proof and the
+    /// emergency override:
+    ///  - I'M UP (method .iphone) only ends an iPhone-dismissed sequence.
+    ///  - Mac proof (code / QR / LAN / intent) only ends a Desk Lock sequence, and only the one
+    ///    `expectKey` names, if given.
+    ///  - The override (outcome .override) ends the sequence `expectKey` names, else any active one.
+    /// Only the target's alarms are stopped; other commitments ringing at the same time continue.
+    @discardableResult
+    func endActive(attendance outcome: (AttendanceRecord.Outcome, AttendanceRecord.Method?), expectKey: String? = nil) async -> Bool {
         let now = Date()
         _ = ensureStateLoaded()
         // If AlarmKit can't be read, act on the last known state rather than doing nothing, and
         // pick the target from the fresh read when there is one.
         let system = readSystem() ?? systemAlarms
         systemAlarms = system
+        let isOverride = outcome.0 == .override
+        let byIPhone = outcome.1 == .iphone
         let anyRinging = system.contains { $0.isAlerting }
-        // A second tap right after one that ended something (nothing ringing any more) is the
-        // same press: it must not go on to end a separate backup alarm due within the hour.
-        if Reconciler.isRepeatPress(lastEnded: lastImUp, now: now, anyRinging: anyRinging) {
+        // A second I'M UP tap right after one that ended something (nothing ringing any more) is
+        // the same press: it must not go on to end a separate backup alarm due within the hour.
+        if byIPhone && !isOverride && Reconciler.isRepeatPress(lastEnded: lastImUp, now: now, anyRinging: anyRinging) {
             log.log("I'M UP pressed again within \(Int(Reconciler.repeatPressWindow)) s; ignored (already ended)")
             return true
         }
+        let matching: (ArmedOccurrence) -> Bool = { occ in
+            if let k = expectKey, occ.key != k { return false }
+            if isOverride { return true }
+            return byIPhone ? !occ.deskLock : occ.deskLock
+        }
         let span = TimeInterval(settings.durationMinutes * 60)
-        // Pure decision (Shared/Core, unit-tested): the target sequence, or (if only untracked
-        // alarms are ringing) the ringing alarms plus the next `duration` of untracked ones.
+        // Untracked ringing alarms (e.g. left by a crash mid-arm) can only be ended by I'M UP or
+        // the override. Their window is recorded only for the iPhone-dismissed commitments it
+        // overlaps, so it can never suppress a Desk Lock / work session.
+        let includeUntracked = byIPhone || isOverride
+        let guessStart = min(system.filter(\.isAlerting).compactMap(\.fireDate).min() ?? now, now)
+        let guessEnd = now.addingTimeInterval(span)
+        let scope = planned.filter { !$0.deskLock && $0.start <= guessEnd && $0.end >= guessStart }
+            .flatMap(\.scheduleIDs)
+        // Pure decision (Shared/Core, unit-tested).
         let end = Reconciler.endPlan(ledger: ledger, system: system, now: now,
-                                     earlyWindow: Self.earlyDismissWindow, span: span)
+                                     earlyWindow: Self.earlyDismissWindow, span: span,
+                                     matching: matching, includeUntracked: includeUntracked,
+                                     untrackedScope: Array(Set(scope)))
         let target = end.target
+        if !byIPhone && !isOverride && target == nil {
+            log.log("Desk end refused: the active sequence is not the expected Desk Lock session")
+            banner = "No Desk Lock session to end right now."
+            return false
+        }
+        if isOverride && target == nil && expectKey != nil {
+            banner = "That session has already ended."
+            return false
+        }
         if end.isNoOp {
             // Nothing ringing and nothing due within the hour: record nothing, so a stray press
             // can never suppress a later morning.
-            log.log("I'M UP pressed with nothing ringing or due; nothing to end")
+            log.log("End pressed with nothing ringing or due; nothing to end")
             return true
         }
-        log.log("I'M UP pressed. Ending \(target.map { $0.isTest ? "quick test" : Self.dayTime($0.start, calendar: calendar) } ?? "untracked ringing alarms"); "
-                + "ringing now: \(end.stop.count)")
+        log.log("End (\(outcome.0.rawValue)/\(outcome.1?.rawValue ?? "-")). Ending \(target.map { $0.isTest ? "quick test" : Self.dayTime($0.start, calendar: calendar) + " " + $0.label } ?? "untracked ringing alarms"); "
+                + "stopping \(end.stop.count) ringing")
 
         let targets = end.cancel
         for id in end.stop { try? manager.stop(id: id) }
         for id in targets { cancelQuietly(id) }
         if let target { ledger.occurrences[target.key] = nil }
+        // Re-keyed copies of the same commitment were cancelled with it: forget them too.
+        for (key, armed) in ledger.occurrences where !armed.alarms.isEmpty && Set(armed.alarms.keys).isSubset(of: targets) {
+            ledger.occurrences[key] = nil
+        }
         if let w = end.dismissWindow {
             if let key = end.dismissKey {
-                ledger.dismiss(key: key, start: w.start, end: w.end)
+                ledger.dismiss(key: key, start: w.start, end: w.end, scheduleIDs: w.scheduleIDs)
             } else {
                 ledger.dismissedWindows.append(w)
             }
         }
         saveLedger()
 
-        // Verify, retry once.
-        // A failed read is not proof of success: fall back to what was there before.
-        var left = (readSystem() ?? system).filter { targets.contains($0.id) || $0.isAlerting }
+        // Verify, retry once. A failed read is not proof of success: fall back to what was there.
+        var left = (readSystem() ?? system).filter { targets.contains($0.id) || end.stop.contains($0.id) }
         if !left.isEmpty {
-            log.log("I'M UP: \(left.count) alarms still present, retrying")
+            log.log("End: \(left.count) alarms still present, retrying")
             for a in left { try? manager.stop(id: a.id); cancelQuietly(a.id) }
-            left = (readSystem() ?? left).filter { targets.contains($0.id) || $0.isAlerting }
+            left = (readSystem() ?? left).filter { targets.contains($0.id) || end.stop.contains($0.id) }
         }
-        refreshSystem(reason: "I'M UP")
+        if let target { recordAttendance(target, outcome: outcome.0, method: outcome.1, at: now) }
+        refreshSystem(reason: "end")
         if left.isEmpty {
-            lastImUp = now   // set before returning, so a quick second tap is a repeat
-            log.log("I'M UP verified: \(targets.count) alarms removed, none left from this sequence")
+            if byIPhone { lastImUp = now }   // set before returning, so a quick second tap is a repeat
+            log.log("End verified: \(targets.count) alarms removed, none left from this sequence")
             if let target {
-                banner = target.isTest ? "Quick test ended." : "Good morning. This morning's alarm is off."
+                banner = target.isTest ? "Quick test ended."
+                    : isOverride ? "Overridden. Recorded as an override, not kept."
+                    : target.deskLock ? "You're at your desk. Session started."
+                    : target.kind == .work ? "You're here. Session started." : "Good morning. This morning's alarm is off."
             } else {
                 banner = "Ringing alarms stopped."
             }
         } else {
-            log.log("I'M UP: \(left.count) alarms could NOT be removed")
+            log.log("End: \(left.count) alarms could NOT be removed")
             banner = "Some alarms couldn't be stopped. Use Emergency disarm to stop everything."
         }
         // Removal is verified above, so the caller can show the result now; topping up the next
         // mornings runs after (reconcile is serialised, so this can't overlap another pass).
-        Task { await self.reconcile(reason: "after I'M UP") }
+        Task { await self.reconcile(reason: "after end") }
         return left.isEmpty
     }
 
     /// Cancels every WakeLock alarm (two sweeps) and pauses automatic arming until resumed.
     func emergencyDisarm() async {
         log.log("EMERGENCY DISARM")
+        // Every commitment running, ringing or starting within the hour is recorded as overridden;
+        // commitments that pass while arming is paused are recorded too (recordPausedCommitments).
+        let now = Date()
+        let alerting = Set(systemAlarms.filter(\.isAlerting).map(\.id))
+        for occ in ledger.occurrences.values where !occ.isTest && (occ.isRunning(at: now) || occ.alarms.keys.contains(where: alerting.contains)
+                                                                     || (occ.start > now && occ.start <= now.addingTimeInterval(Self.earlyDismissWindow))) {
+            recordAttendance(occ, outcome: .override, method: nil, at: now)
+        }
+        defaults.set(now, forKey: Key.pausedSince)
         paused = true
         defaults.set(true, forKey: Key.paused)
         var cleared = Set<UUID>()
@@ -735,6 +882,8 @@ final class AlarmEngine: ObservableObject {
     }
 
     func resumeArming() async {
+        recordPausedCommitments(until: Date())
+        defaults.removeObject(forKey: Key.pausedSince)
         paused = false
         defaults.set(false, forKey: Key.paused)
         log.log("Arming resumed")
@@ -762,7 +911,9 @@ final class AlarmEngine: ObservableObject {
     }
 
     /// Quick test: 12 alarms 5 s apart starting in 15 s. End it with I'M UP.
-    func runQuickTest() async {
+    /// `audibleAfter`: escalation test, audible from this many seconds in (explicit opt-in in
+    /// Settings). `startIn`: seconds until the first alarm.
+    func runQuickTest(desk: Bool = false, audibleAfter: Int? = nil, startIn: TimeInterval = 15) async {
         if authorization == .notDetermined {
             authorization = (try? await manager.requestAuthorization()) ?? manager.authorizationState
         }
@@ -771,15 +922,22 @@ final class AlarmEngine: ObservableObject {
         // Serialise with reconcile so a concurrent pass can't mistake test alarms for orphans.
         while reconciling { try? await Task.sleep(for: .milliseconds(200)) }
         reconciling = true
-        let start = Date().addingTimeInterval(15)
-        let occ = Occurrence(start: start, end: start.addingTimeInterval(55), intervalSeconds: 5, scheduleIDs: [])
-        var armed = ArmedOccurrence(key: "test-" + occ.key, start: occ.start, end: occ.end, isTest: true)
+        let start = Date().addingTimeInterval(startIn)
+        let length: TimeInterval = (desk || audibleAfter != nil) ? 175 : 55
+        let profile = SequenceProfile(kind: desk ? .work : .wake, deskLock: desk, mode: audibleAfter == nil ? .silent : .escalate)
+        let occ = Occurrence(start: start, end: start.addingTimeInterval(length), intervalSeconds: 5, scheduleIDs: [], profile: profile)
+        let firstAudible = audibleAfter.map { $0 / 5 + 1 }
+        var armed = ArmedOccurrence(key: "test-" + occ.key, start: occ.start, end: occ.end, isTest: true,
+                                    deskLock: desk, label: desk ? "Desk Lock test" : "",
+                                    profile: profile)
         var ended = false
         let wasPaused = paused   // a Quick test still works while arming is paused
         for (i, date) in occ.fireDates.enumerated() {
             let id = UUID()
             do {
-                _ = try await manager.schedule(id: id, configuration: configuration(id: id, index: i + 1, count: occ.count, fire: date))
+                _ = try await manager.schedule(id: id, configuration: configuration(id: id, index: i + 1, count: occ.count, fire: date,
+                                                                                   profile: armed.profile,
+                                                                                   audible: firstAudible.map { i + 1 >= $0 } ?? false))
                 // I'M UP (which removes the test from the ledger) or Emergency disarm may have
                 // run while we were awaiting: never resurrect a test that was just ended.
                 if (paused && !wasPaused) || (!armed.alarms.isEmpty && ledger.occurrences[armed.key] == nil) {
@@ -803,9 +961,14 @@ final class AlarmEngine: ObservableObject {
         refreshSystem(reason: "quick test")
         if ended {
             banner = "Quick test ended."
+        } else if desk {
+            log.log("Desk Quick test armed: \(armed.alarms.count)/\(occ.count), first at \(Self.clock(start))")
+            banner = "Desk Lock test armed: \(armed.alarms.count) pulses from \(Self.clock(start)). Scan your Mac's code to end."
         } else {
             log.log("Quick test armed: \(armed.alarms.count)/\(occ.count), first at \(Self.clock(start))")
-            banner = "Quick test armed: \(armed.alarms.count) silent pulses start in about 15 s. Slide to end them."
+            banner = audibleAfter == nil
+                ? "Quick test armed: \(armed.alarms.count) silent pulses start in about \(Int(startIn)) s. Slide to end them."
+                : "Escalation test armed: silent first, audible after \(audibleAfter ?? 0) s. Slide to end it."
         }
         reconciling = false
         if reconcileAgain {
@@ -814,9 +977,36 @@ final class AlarmEngine: ObservableObject {
         }
     }
 
+    #if DEBUG
+    /// Saves (or removes, with nil) a test record in the ledger. For the DEBUG-only AlarmKit
+    /// limit probe (Dev/AlarmEngine+LimitProbe.swift); the ledger stays private(set).
+    func storeTestRecord(_ armed: ArmedOccurrence?, key: String) {
+        ledger.occurrences[key] = armed
+        saveLedger()
+    }
+    #endif
+
+    /// While Emergency disarm has paused arming, every commitment that would have started is
+    /// recorded as overridden, so disarming can't quietly keep a streak alive.
+    private func recordPausedCommitments(until now: Date) {
+        guard paused else { return }
+        let since = (defaults.object(forKey: Key.pausedSince) as? Date) ?? now
+        guard now > since else { return }
+        let days = Int(now.timeIntervalSince(since) / 86_400) + 2
+        let missed = Planner.occurrences(for: schedules, settings: settings, now: since, calendar: calendar, days: days)
+            .filter { $0.start > since && $0.start <= now }
+        let known = Set(attendance.map(\.sessionKey))
+        for occ in missed where !known.contains(occ.key) && !ledger.isDismissed(occ) {
+            let armed = ArmedOccurrence(key: occ.key, start: occ.start, end: occ.end, deskLock: occ.deskLock,
+                                        label: sessionLabel(occ), scheduleIDs: occ.scheduleIDs, profile: occ.profile)
+            recordAttendance(armed, outcome: .override, method: nil, at: occ.start)
+        }
+        defaults.set(now, forKey: Key.pausedSince)
+    }
+
     // MARK: - AlarmKit state
 
-    private func readSystem() -> [SystemAlarm]? {
+    func readSystem() -> [SystemAlarm]? {
         do {
             let alarms: [SystemAlarm] = try manager.alarms.map { a in
                 var fire: Date?
@@ -886,7 +1076,7 @@ final class AlarmEngine: ObservableObject {
         return "untracked \(id.uuidString.prefix(8))"
     }
 
-    private func cancelQuietly(_ id: UUID) {
+    func cancelQuietly(_ id: UUID) {
         do { try manager.cancel(id: id) } catch {
             // Expected for alarms that already fired or were stopped.
         }
@@ -964,7 +1154,7 @@ final class AlarmEngine: ObservableObject {
         if let data = try? JSONEncoder().encode(schedules) { defaults.set(data, forKey: Key.schedules) }
     }
 
-    private func saveLedger() {
+    func saveLedger() {
         if let data = try? JSONEncoder().encode(ledger) {
             try? data.write(to: ledgerURL, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
         }

@@ -22,6 +22,7 @@ struct HomeView: View {
     @State private var showDisarm = false
     @State private var showVibration = false
     @State private var pendingDelete: WakeSchedule?
+    @State private var showDeskSession = false
     @AppStorage(WatchChecks.storageKey) private var watchChecks = ""
 
     var body: some View {
@@ -66,6 +67,17 @@ struct HomeView: View {
             }
             .sensoryFeedback(.success, trigger: buttonEndCount)
             .sensoryFeedback(.error, trigger: failureCount)
+            // v1.2 Desk Lock (functional; visuals await Figma approval): ending a Mac-dismissed
+            // session, the LAN presence poll, and confirming a pairing opened from a link.
+            .sheet(isPresented: $showDeskSession) { DeskSessionSheet() }
+            .task { await engine.deskPollLoop() }
+            .alert("Pair with \(engine.pendingPairing?.macName ?? "this Mac")?",
+                   isPresented: Binding(get: { engine.pendingPairing != nil }, set: { if !$0 { engine.pendingPairing = nil } })) {
+                Button("Pair") { engine.confirmPendingPairing() }
+                Button("Cancel", role: .cancel) { engine.pendingPairing = nil }
+            } message: {
+                Text("Its codes will be able to end your Desk Lock sessions. Only pair your own Mac.")
+            }
         }
         .preferredColorScheme(.dark)
     }
@@ -341,6 +353,8 @@ struct HomeView: View {
             run { await engine.verifyNow() }
         case .openVibration:
             showVibration = true
+        case .endAtMac:
+            showDeskSession = true
         }
     }
 
@@ -357,7 +371,7 @@ struct HomeView: View {
     private func slideCompleted(fromButton: Bool) {
         let now = Date()
         // The quick test ends without the "end this morning early?" question.
-        if engine.isWakeWindowOpen(now: now), engine.activeOccurrence(now: now)?.isTest != true {
+        if engine.isWakeWindowOpen(now: now), engine.activePhoneOccurrence(now: now)?.isTest != true {
             earlyMessage = Self.earlyMessage(engine: engine, now: now)
             confirmEarly = true
         } else {
@@ -370,7 +384,7 @@ struct HomeView: View {
     /// Morning 02 copy: "The 6:30 pulses won't start today. Tomorrow stays locked in."
     /// Only claims the next morning is locked in when iOS really holds all of it.
     static func earlyMessage(engine: AlarmEngine, now: Date) -> String {
-        guard let active = engine.activeOccurrence(now: now) else {
+        guard let active = engine.activePhoneOccurrence(now: now) else {
             return "This morning's pulses won't start today."
         }
         let first = "The \(ClockFormat.digits(active.start)) pulses won't start today."
@@ -388,7 +402,7 @@ struct HomeView: View {
         ending = true
         let now = Date()
         // Captured before the press: "You're up" only for a morning that really existed (U9).
-        let active = engine.activeOccurrence(now: now)
+        let active = engine.activePhoneOccurrence(now: now)
         let pulses = active.map { engine.pulseInfo(for: $0, now: now).index } ?? 0
         let early = active.map { now < $0.start } ?? false
         let isTest = active?.isTest ?? false
@@ -448,6 +462,7 @@ struct HomeModel {
         case resume
         case rearm
         case openVibration
+        case endAtMac
 
         var title: String {
             switch self {
@@ -459,6 +474,7 @@ struct HomeModel {
             case .resume: return "Resume arming"
             case .rearm: return "Re-arm"
             case .openVibration: return "Shorten duration"
+            case .endAtMac: return "End at your Mac"
             }
         }
 
@@ -467,14 +483,14 @@ struct HomeModel {
             case .rearm: return "Re-arming…"
             case .resume: return "Resuming…"
             case .allowAlarms: return "Asking iOS…"
-            case .addAlarm, .turnOn, .openSettings, .openDenied, .openVibration: return title
+            case .addAlarm, .turnOn, .openSettings, .openDenied, .openVibration, .endAtMac: return title
             }
         }
 
         var isSecondary: Bool {
             switch self {
             case .rearm, .turnOn, .resume, .openVibration: return true
-            case .addAlarm, .allowAlarms, .openSettings, .openDenied: return false
+            case .addAlarm, .allowAlarms, .openSettings, .openDenied, .endAtMac: return false
             }
         }
     }
@@ -518,7 +534,11 @@ struct HomeModel {
     @MainActor
     init(engine: AlarmEngine, now: Date, watchReady: Bool = true) {
         let running = engine.isMorningRunning(now: now)
-        let active = engine.activeOccurrence(now: now)
+        // Commitments are independent: the slide ends iPhone-dismissed sequences only; a Desk
+        // Lock session ends at the Mac (primary "End at your Mac").
+        let phone = engine.activePhoneOccurrence(now: now)
+        let desk = engine.activeDesk
+        let active = phone ?? desk
 
         // Morning 03 / 04: ringing or running between pulses. The gear stays, so Emergency
         // disarm is always reachable.
@@ -543,6 +563,15 @@ struct HomeModel {
                             text: "Stopping a pulse on your Watch won't end the morning. Slide here when you're up.")
             slide = .ringing("Slide to end the alarm")
             showImUp = true
+            if let desk, desk.start <= now.addingTimeInterval(AlarmEngine.earlyDismissWindow) {
+                primary = .endAtMac
+                if phone == nil && !engine.untrackedRinging {
+                    notice = Notice(icon: "desktopcomputer", tint: .textTertiary,
+                                    text: "This session ends at your Mac. Scan or type the code shown on your Mac.")
+                    slide = nil
+                    showImUp = false
+                }
+            }
             return
         }
 
@@ -704,6 +733,9 @@ struct HomeModel {
                 break
             }
         }
+
+        // A Desk Lock session due within the hour can be completed early at the Mac.
+        if desk != nil && primary == nil { primary = .endAtMac }
 
         // U1: from the engine's verified coverage, never from the schedules alone.
         switch status {

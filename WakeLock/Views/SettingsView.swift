@@ -19,6 +19,8 @@ struct SettingsView: View {
                 sequence
                 readiness
                 setup
+                // v1.2 commitments: functional entry points, pending Figma approval.
+                CommitmentsSettingsGroup()
                 safety
                 help
                 Text("If WakeLock won't open, turn off Alarms for WakeLock in iOS Settings or delete the app.")
@@ -52,7 +54,7 @@ struct SettingsView: View {
         let s = engine.settings
         return SettingsGroup(title: "Sequence") {
             Button { showVibration = true } label: {
-                SettingsRow(title: "Vibration", value: "\(WakeText.seconds(s.intervalSeconds)) · \(s.durationMinutes) min")
+                SettingsRow(title: "Vibration", value: "\(WakeText.seconds(s.effectiveIntervalSeconds)) · \(s.durationMinutes) min")
             }
             .buttonStyle(.plain)
             .accessibilityHint("Interval and duration.")
@@ -63,11 +65,20 @@ struct SettingsView: View {
                     }
                 }
             } label: {
-                SettingsRow(title: "Mornings kept armed", value: WakeText.mornings(s.armAhead),
+                SettingsRow(title: "Mornings kept armed", value: WakeText.mornings(s.effectiveArmAhead),
                             trailingSymbol: "chevron.up.chevron.down")
             }
             .accessibilityLabel("Mornings kept armed")
-            .accessibilityValue(WakeText.mornings(s.armAhead))
+            .accessibilityValue(WakeText.mornings(s.effectiveArmAhead))
+            if s.effectiveArmAhead < s.armAhead {
+                Text("\(s.durationMinutes)-minute sequences: WakeLock keeps \(WakeText.mornings(s.effectiveArmAhead)) ready so iOS never holds more than \(SequenceSettings.maxPendingAlarms) alarms. Opening WakeLock, I'M UP and background refresh arm the next.")
+                    .font(.footnote)
+                    .foregroundStyle(Color.textTertiary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(16)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Color.bgRaised)
+            }
         }
     }
 
@@ -175,7 +186,7 @@ struct VibrationView: View {
     @EnvironmentObject private var engine: AlarmEngine
     @Environment(\.dismiss) private var dismiss
     @State private var interval = 5
-    @State private var duration = 30
+    @State private var duration = 15
     @State private var armAhead = 2
     @State private var loaded = false
 
@@ -211,8 +222,9 @@ struct VibrationView: View {
         SequenceSettings(intervalSeconds: interval, durationMinutes: duration, armAhead: armAhead)
     }
 
-    /// Pulses in the first two minutes (or the whole sequence, if shorter).
-    private var previewPulses: Int { max(min(120, duration * 60) / max(interval, 1), 1) }
+    /// Pulses in the first two minutes (or the whole sequence, if shorter), at the spacing
+    /// actually used (widened automatically for long durations).
+    private var previewPulses: Int { max(min(120, duration * 60) / max(draft.effectiveIntervalSeconds, 1), 1) }
 
     private var preview: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -279,7 +291,18 @@ struct VibrationView: View {
             Text("\(draft.alarmCount) pulses. \(ends)")
                 .font(.subheadline)
                 .foregroundStyle(Color.textSecondary)
-            if interval == SequenceSettings.minimumInterval {
+            if draft.isIntervalWidened {
+                // Budget model (AlarmLimits): one sequence never exceeds the per-sequence cap.
+                Text("At \(duration) min, pulses come every \(WakeText.seconds(draft.effectiveIntervalSeconds)) instead of \(WakeText.seconds(interval)), so one morning stays within \(SequenceSettings.maxAlarmsPerSequence) alarms.")
+                    .font(.footnote)
+                    .foregroundStyle(Color.statusWarning)
+            }
+            if draft.effectiveArmAhead < armAhead {
+                Text("WakeLock keeps \(WakeText.mornings(draft.effectiveArmAhead)) ready at this length (at most \(SequenceSettings.maxPendingAlarms) alarms in iOS); the next is armed when you open WakeLock, press I'M UP, or in the background.")
+                    .font(.footnote)
+                    .foregroundStyle(Color.statusWarning)
+            }
+            if draft.effectiveIntervalSeconds == SequenceSettings.minimumInterval {
                 Text("At \(interval) s the pulses stack on Apple Watch into one continuous vibration, so stopping one there doesn't end the morning.")
                     .font(.footnote)
                     .foregroundStyle(Color.textTertiary)
@@ -291,7 +314,7 @@ struct VibrationView: View {
             Text("Tip: turn on Prominent Haptic on your Watch for stronger pulses.")
                 .font(.footnote)
                 .foregroundStyle(Color.textTertiary)
-            Text("These settings apply to every alarm. WakeLock keeps \(WakeText.mornings(armAhead)) ready ahead; opening the app refreshes them.")
+            Text("These settings apply to every alarm. WakeLock keeps \(WakeText.mornings(draft.effectiveArmAhead)) ready ahead; opening the app refreshes them.")
                 .font(.footnote)
                 .foregroundStyle(Color.textTertiary)
         }

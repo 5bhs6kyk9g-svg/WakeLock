@@ -4,17 +4,40 @@
 <dict>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
+	<key>BGTaskSchedulerPermittedIdentifiers</key>
+	<array>
+		<string>wakelock.refresh</string>
+	</array>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>com.wakelock.desk</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>wakelock</string>
+			</array>
+		</dict>
+	</array>
 	<key>NSAlarmKitUsageDescription</key>
-	<string>WakeLock schedules silent wake-up alarms at the times you choose. They vibrate your iPhone and Apple Watch and repeat until you slide to end them in WakeLock (up to 30 minutes).</string>
+	<string>WakeLock schedules the wake-up and work-start alarms you set. They vibrate your iPhone and Apple Watch (silently unless you choose a sound for that alarm) and repeat until you end them in WakeLock or at your paired Mac.</string>
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_wakelockdesk._tcp</string>
+	</array>
+	<key>NSCameraUsageDescription</key>
+	<string>Desk Lock scans the code on your Mac to prove you are at your desk.</string>
+	<key>NSHealthShareUsageDescription</key>
+	<string>WakeLock reads your sleep (in bed / asleep times) to check whether you kept your bedtime. It never writes to Health.</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Desk Lock asks your paired Mac on this network whether you are at your desk, so it can end your session.</string>
 	<key>NSSupportsLiveActivities</key>
 	<true/>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>fetch</string>
 	</array>
-	<key>BGTaskSchedulerPermittedIdentifiers</key>
-	<array>
-		<string>wakelock.refresh</string>
-	</array>
+	<key>WakeLockAppGroup</key>
+	<string>group.$(WAKELOCK_BUNDLE_ID)</string>
 </dict>
 </plist>
