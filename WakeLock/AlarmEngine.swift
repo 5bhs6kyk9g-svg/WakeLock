@@ -404,8 +404,9 @@ final class AlarmEngine: ObservableObject {
         horizon = plan.chosen
         beyondBudget = plan.beyondBudget
 
-        // Cancel first, so capacity is free before scheduling.
-        for id in plan.cancel { cancelQuietly(id) }
+        // Cancel first, so capacity is free before scheduling. Off the main thread: cancelling
+        // hundreds of alarms one by one froze the UI for seconds.
+        await cancelMany(plan.cancel)
         recordMissedSessions(now: now, dropping: Array(plan.dropKeys))
         for key in plan.dropKeys { ledger.occurrences[key] = nil }
         if !plan.forget.isEmpty {
@@ -486,10 +487,19 @@ final class AlarmEngine: ObservableObject {
                     }
                     armed.alarms[id] = date
                     scheduled += 1
-                    progress?.done += 1
-                    if scheduled % 20 == 0 {
+                    // Redraw progress every 20 alarms, not every alarm (each redraw re-renders Home).
+                    if scheduled % 20 == 0 || scheduled == total { progress?.done = scheduled }
+                    if scheduled % 60 == 0 {
                         ledger.occurrences[occ.key] = armed
                         saveLedger()
+                    }
+                    // A newer edit arrived: stop here and re-plan now, instead of finishing an
+                    // arming pass for a schedule that no longer exists. What's armed is kept.
+                    if reconcileAgain {
+                        ledger.occurrences[occ.key] = armed
+                        saveLedger()
+                        log.log("Arming interrupted by a newer change after \(scheduled) alarms; re-planning")
+                        break outer
                     }
                 } catch AlarmManager.AlarmError.maximumLimitReached {
                     if paused || ledger.isDismissed(occ) {
@@ -635,7 +645,6 @@ final class AlarmEngine: ObservableObject {
         }
 
         for a in system where a.isAlerting && targets.contains(a.id) { try? manager.stop(id: a.id) }
-        for id in targets { cancelQuietly(id) }
         if let target {
             if target.isTest || target.scheduleIDs.isEmpty {
                 // Tests and (legacy) sequences without schedule IDs: never write a window, since
@@ -648,6 +657,8 @@ final class AlarmEngine: ObservableObject {
         }
         // Untracked alarms are cancelled outright; nothing tracked needs suppressing.
         saveLedger()
+        // Record the end before the (slow, off-main) cancel, so nothing re-arms it meanwhile.
+        await cancelMany(targets)
 
         // Verify, retry once.
         var left = (readSystem() ?? []).filter { targets.contains($0.id) }
@@ -854,6 +865,15 @@ final class AlarmEngine: ObservableObject {
             return "#\(n) \(Self.clock(d))\(occ.isTest ? " (test)" : "")"
         }
         return "untracked \(id.uuidString.prefix(8))"
+    }
+
+    /// Cancels many alarms off the main thread, so the UI stays responsive.
+    func cancelMany<C: Collection & Sendable>(_ ids: C) async where C.Element == UUID {
+        guard !ids.isEmpty else { return }
+        await Task.detached(priority: .userInitiated) {
+            let m = AlarmManager.shared
+            for id in ids { try? m.cancel(id: id) }
+        }.value
     }
 
     func cancelQuietly(_ id: UUID) {
