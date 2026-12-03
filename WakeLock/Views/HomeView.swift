@@ -6,6 +6,7 @@ struct HomeView: View {
     @State private var creating = false
     @State private var showSettings = false
     @State private var confirmEarly = false
+    @State private var showPermissions = false
 
     var body: some View {
         NavigationStack {
@@ -39,6 +40,11 @@ struct HomeView: View {
             .sheet(item: $editing) { ScheduleEditorView(schedule: $0, isNew: false) }
             .sheet(isPresented: $creating) { ScheduleEditorView(schedule: .newDefault(), isNew: true) }
             .sheet(isPresented: $showSettings) { SettingsView() }
+            .sheet(isPresented: $showPermissions) { PermissionsView().presentationDetents([.large]) }
+            .task {
+                try? await Task.sleep(for: .seconds(1))
+                if !engine.isRinging, await PermissionsView.shouldAutoShow(engine: engine) { showPermissions = true }
+            }
             .overlay(alignment: .bottom) { BannerView() }
             .overlay(alignment: .top) { UpdatingPill() }
             .alert("Pair with \(engine.pendingPairing?.macName ?? "this Mac")?",
@@ -115,6 +121,12 @@ struct HomeView: View {
         .confirmationDialog("End the \(active.map { $0.start.formatted(date: .omitted, time: .shortened) } ?? "") alarm before it starts?",
                             isPresented: $confirmEarly, titleVisibility: .visible) {
             Button("End it, I'm already up") { Task { await engine.imUp() } }
+        }
+        if engine.isRinging, active?.kind != .work {
+            VStack(spacing: 2) {
+                Text("No snooze").font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
+                Text("Counts toward your wake streak").font(.caption2).foregroundStyle(.tertiary)
+            }
         }
     }
 
@@ -266,15 +278,7 @@ private struct HeroCard: View {
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 12)
             case .ringing:
-                StatusPill(status: status)
-                if let desk = engine.activeOccurrence(now: now), desk.deskLock {
-                    Text("Get to your desk").font(.system(size: 40, weight: .bold))
-                    Text("\(desk.label.isEmpty ? "Desk Lock" : desk.label) · ringing for \(elapsed(since: desk.start))")
-                        .foregroundStyle(.secondary).monospacedDigit()
-                } else {
-                    Text("Wake up").font(.system(size: 52, weight: .bold))
-                    Text("Press I'M UP below to end it.").foregroundStyle(.secondary)
-                }
+                ringing
             default:
                 if let next {
                     nextAlarm(next, status: status)
@@ -302,6 +306,47 @@ private struct HeroCard: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(20)
         .background(RoundedRectangle(cornerRadius: 28, style: .continuous).fill(WL.surface))
+    }
+
+    /// 02A-R1 / 02A-R2: what's ringing, for how long, and how it sounds.
+    @ViewBuilder
+    private var ringing: some View {
+        let occ = engine.activeOccurrence(now: now)
+        let desk = occ?.deskLock == true
+        let work = occ?.kind == .work
+        HStack {
+            Label(work ? "Work Lock · ringing" : "Wake · ringing", systemImage: desk ? "laptopcomputer" : "sun.max.fill")
+                .font(.footnote.weight(.semibold)).foregroundStyle(WL.accent)
+                .padding(.horizontal, 10).padding(.vertical, 5)
+                .background(Capsule().fill(WL.accent.opacity(0.16)))
+            Spacer()
+            Text(occ.map { $0.isTest ? "Test" : (work ? ($0.label.isEmpty ? "Work Lock" : $0.label) : ($0.deskLock ? "Mac" : "iPhone")) } ?? "")
+                .font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+        }
+        Text(desk || work ? "Get to your desk" : "Good morning").font(.system(size: 28, weight: .bold))
+        HStack(alignment: .lastTextBaseline, spacing: 10) {
+            Text(occ.map { elapsed(since: $0.start) } ?? "–")
+                .font(.system(size: 84, weight: .ultraLight)).monospacedDigit()
+                .lineLimit(1).minimumScaleFactor(0.6)
+                .contentTransition(.numericText())
+            Text("elapsed").font(.title3).foregroundStyle(.secondary)
+        }
+        if let occ {
+            Label(soundLine(occ), systemImage: occ.profile.mode == .silent ? "speaker.slash.fill" : "speaker.wave.2.fill")
+                .font(.footnote).foregroundStyle(.secondary)
+        }
+    }
+
+    private func soundLine(_ occ: ArmedOccurrence) -> String {
+        let p = occ.profile
+        switch p.mode {
+        case .silent: return "Silent · vibration only"
+        case .audible: return "Audible · \(occ.start.formatted(date: .omitted, time: .shortened))"
+        case .escalate:
+            guard p.escalateAfterMinutes > 0 else { return "Escalation" }
+            let at = occ.start.addingTimeInterval(TimeInterval(p.escalateAfterMinutes * 60))
+            return now < at ? "Silent · sound starts in \(elapsed(since: now, to: at))" : "Escalated · sound on"
+        }
     }
 
     @ViewBuilder
@@ -375,8 +420,8 @@ private struct HeroCard: View {
         return day
     }
 
-    private func elapsed(since d: Date) -> String {
-        let s = max(0, Int(now.timeIntervalSince(d)))
+    private func elapsed(since d: Date, to end: Date? = nil) -> String {
+        let s = max(0, Int((end ?? now).timeIntervalSince(d)))
         return String(format: "%d:%02d", s / 60, s % 60)
     }
 

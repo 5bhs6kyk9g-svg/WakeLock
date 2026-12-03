@@ -20,6 +20,7 @@ struct WindDownSection: View {
             Toggle("Bedtime Live Activity", isOn: Binding(get: { engine.bedtimeActivityEnabled },
                                                            set: { engine.bedtimeActivityEnabled = $0; engine.objectWillChange.send() }))
             NavigationLink("Sleep Focus") { SleepFocusHelp() }
+            NavigationLink("Permissions") { PermissionsView(showsDone: false) }
         } header: {
             Text("Wind-down")
         } footer: {
@@ -99,5 +100,124 @@ struct BlockingSection: View {
             Text("From bedtime until wake-up, the apps you pick open to a Screen Time shield. Only what you pick is blocked: Phone, emergency calls and anything you leave unselected stay open. Emergency unlock (hold 3 s) lifts it until wake-up and records the bedtime as overridden. You can always remove access in Settings → Screen Time.")
         }
         .onAppear { blocking.refreshAuthorization() }
+    }
+}
+
+// MARK: - Permissions ("Set up WakeLock")
+
+import ActivityKit
+import UserNotifications
+
+/// One place to grant everything WakeLock uses. Shown once after an update when something is
+/// missing, and from Settings → Permissions. Live Activities have no request API, so that row
+/// opens iOS Settings.
+struct PermissionsView: View {
+    @EnvironmentObject private var engine: AlarmEngine
+    @ObservedObject private var blocking = BlockingManager.shared
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var phase
+    @State private var notifications: UNAuthorizationStatus = .notDetermined
+    @State private var liveActivities = ActivityAuthorizationInfo().areActivitiesEnabled
+    var showsDone = true
+
+    static let seenKey = "permissionsSheetSeen.v1.2"
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                Text("Set up WakeLock").font(.system(size: 30, weight: .bold)).padding(.top, 8)
+                Text("Allow these so alarms, bedtime reminders and blocking work. You can change them later in Settings.")
+                    .font(.subheadline).foregroundStyle(.secondary)
+
+                row(icon: "alarm.fill", title: "Alarms", detail: "Silent wake-up sequences that ring through Focus.",
+                    state: engine.authorization == .authorized ? .granted : (engine.authorization == .notDetermined ? .ask : .settings)) {
+                    if engine.authorization == .notDetermined { Task { await engine.reconcile(reason: "permissions sheet") } } else { openSettings() }
+                }
+                row(icon: "bell.badge.fill", title: "Notifications", detail: "Quiet wind-down reminders before bedtime.",
+                    state: notifications == .authorized || notifications == .provisional ? .granted : (notifications == .notDetermined ? .ask : .settings)) {
+                    if notifications == .notDetermined {
+                        Task {
+                            _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge])
+                            await refresh()
+                            await engine.refreshSleep()
+                        }
+                    } else { openSettings() }
+                }
+                row(icon: "moon.circle.fill", title: "Live Activities", detail: "Bedtime countdown on the Lock Screen and Dynamic Island.",
+                    state: liveActivities ? .granted : .settings) { openSettings() }
+                row(icon: "hourglass", title: "Screen Time", detail: "Blocks the apps you choose between bedtime and wake-up.",
+                    state: !blocking.isProvisioned ? .unavailable : (blocking.isAuthorized ? .granted : .ask)) {
+                    Task { await blocking.requestAuthorization() }
+                }
+                if !blocking.isProvisioned {
+                    Text("Screen Time needs a one-time setup on your Mac first: sign in to Xcode with your Apple ID and rebuild (see BLOCKING.md). Everything else works now.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
+                if let e = blocking.lastError, blocking.isProvisioned { Text(e).font(.footnote).foregroundStyle(WL.missed) }
+
+                if showsDone {
+                    Button { dismiss() } label: {
+                        Text("Done").font(.headline).foregroundStyle(.white)
+                            .frame(maxWidth: .infinity, minHeight: 54)
+                            .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(WL.accent))
+                    }
+                    .buttonStyle(PressableStyle())
+                    .padding(.top, 8)
+                }
+            }
+            .padding(20)
+        }
+        .background(Color(.systemGroupedBackground).ignoresSafeArea())
+        .task { await refresh() }
+        .onChange(of: phase) { _, p in if p == .active { Task { await refresh() } } }
+        .onDisappear { UserDefaults.standard.set(true, forKey: Self.seenKey) }
+    }
+
+    private enum RowState { case granted, ask, settings, unavailable }
+
+    private func row(icon: String, title: String, detail: String, state: RowState, action: @escaping () -> Void) -> some View {
+        HStack(spacing: 14) {
+            Image(systemName: icon).font(.title3).foregroundStyle(WL.accent)
+                .frame(width: 40, height: 40)
+                .background(RoundedRectangle(cornerRadius: 11, style: .continuous).fill(WL.accent.opacity(0.15)))
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.headline)
+                Text(detail).font(.caption).foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 8)
+            switch state {
+            case .granted:
+                Image(systemName: "checkmark.circle.fill").font(.title2).foregroundStyle(WL.success)
+                    .accessibilityLabel("Allowed")
+            case .ask, .settings:
+                Button(state == .ask ? "Allow" : "Settings", action: action)
+                    .font(.subheadline.weight(.semibold))
+                    .buttonStyle(.borderedProminent).tint(WL.accent).buttonBorderShape(.capsule)
+            case .unavailable:
+                Text("Setup needed").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+            }
+        }
+        .padding(14)
+        .background(RoundedRectangle(cornerRadius: WL.cardRadius, style: .continuous).fill(WL.surface))
+    }
+
+    private func refresh() async {
+        notifications = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
+        liveActivities = ActivityAuthorizationInfo().areActivitiesEnabled
+        blocking.refreshAuthorization()
+    }
+
+    private func openSettings() {
+        if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
+    }
+
+    /// Whether to show the sheet automatically: once per version, only if something is missing.
+    static func shouldAutoShow(engine: AlarmEngine) async -> Bool {
+        guard !UserDefaults.standard.bool(forKey: seenKey) else { return false }
+        let n = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
+        let blocking = await BlockingManager.shared
+        let screenTimeMissing = await blocking.isProvisioned && !blocking.isAuthorized
+        return await engine.authorization != .authorized || n == .notDetermined
+            || !ActivityAuthorizationInfo().areActivitiesEnabled || screenTimeMissing
     }
 }

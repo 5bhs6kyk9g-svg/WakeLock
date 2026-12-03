@@ -13,25 +13,37 @@ struct DeskEndPanel: View {
     var body: some View {
         VStack(spacing: 12) {
             Button { scanning = true } label: {
-                VStack(spacing: 4) {
+                VStack(spacing: 6) {
                     Label("SCAN MAC CODE", systemImage: "qrcode.viewfinder")
                         .font(.system(size: 26, weight: .heavy, design: .rounded))
-                    Text(engine.pairings.isEmpty ? "Pair your Mac in Settings first" : "Or type the 6-digit code")
-                        .font(.footnote.weight(.medium)).opacity(0.85)
+                    Text(engine.pairings.isEmpty ? "Pair your Mac in Settings first" : "Point your camera at the code on your Mac")
+                        .font(.footnote.weight(.medium)).opacity(0.9)
                 }
-                .frame(maxWidth: .infinity, minHeight: 108)
+                .frame(maxWidth: .infinity, minHeight: 112)
                 .foregroundStyle(.white)
-                .background(RoundedRectangle(cornerRadius: 28, style: .continuous).fill(Color.orange.gradient))
+                .background(RoundedRectangle(cornerRadius: 28, style: .continuous)
+                    .fill(LinearGradient(colors: [Color(light: 0xFFB340, dark: 0xFFB340), WL.accent], startPoint: .top, endPoint: .bottom)))
             }
             .buttonStyle(PressableStyle())
             .sensoryFeedback(.success, trigger: engine.banner)
 
+            Button { scanning = true } label: {
+                Text("Enter code").font(.headline).foregroundStyle(WL.accent)
+                    .frame(maxWidth: .infinity, minHeight: 52)
+                    .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(WL.surface))
+            }
+            .buttonStyle(PressableStyle())
+
             macRow
 
-            Button("Emergency override") { overriding = true }
-                .font(.footnote.weight(.medium))
-                .foregroundStyle(.secondary)
-                .padding(.top, 2)
+            Button { overriding = true } label: {
+                VStack(spacing: 2) {
+                    Text("Emergency override").font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
+                    Text("Hold 5 s · recorded as override").font(.caption2).foregroundStyle(.tertiary)
+                }
+            }
+            .buttonStyle(.plain)
+            .padding(.top, 2)
         }
         .sheet(isPresented: $scanning) { DeskScannerSheet() }
         .sheet(isPresented: $overriding) { OverrideSheet() }
@@ -40,24 +52,27 @@ struct DeskEndPanel: View {
     @ViewBuilder
     private var macRow: some View {
         let (icon, color, text) = linkInfo
-        HStack(spacing: 10) {
-            Image(systemName: icon).foregroundStyle(color)
-            Text(text).font(.subheadline).lineLimit(2)
+        HStack(spacing: 12) {
+            Image(systemName: "laptopcomputer").foregroundStyle(WL.accent).frame(width: 24)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(engine.pairings.first?.macName ?? "No Mac paired").font(.subheadline.weight(.semibold))
+                Text(text).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+            }
             Spacer(minLength: 0)
-            if case .checking = engine.deskLink { ProgressView().controlSize(.small) }
+            if case .checking = engine.deskLink { ProgressView().controlSize(.small) } else { Image(systemName: icon).foregroundStyle(color) }
         }
         .padding(14)
-        .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Color(.secondarySystemGroupedBackground)))
+        .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(WL.surface))
     }
 
     private var linkInfo: (String, Color, String) {
-        if engine.pairings.isEmpty { return ("desktopcomputer.trianglebadge.exclamationmark", .red, "No Mac paired. Use Emergency override, then pair one in Settings.") }
+        if engine.pairings.isEmpty { return ("desktopcomputer.trianglebadge.exclamationmark", .red, "Use Emergency override, then pair one in Settings.") }
         let name = engine.pairings.map(\.macName).joined(separator: ", ")
         switch engine.deskLink {
-        case .idle, .checking: return ("desktopcomputer", .secondary, "\(name) · checking…")
+        case .idle, .checking: return ("wifi", .secondary, "Checking \(name)…")
         case .present(let n): return ("checkmark.circle.fill", .green, "\(n) confirmed you're there")
-        case .notPresent(let why): return ("desktopcomputer", .orange, "Waiting for you · \(why)")
-        case .unreachable: return ("wifi.exclamationmark", .secondary, "\(name) not on this network · scan its code instead")
+        case .notPresent: return ("wifi", .secondary, "Code on screen · same Wi-Fi")
+        case .unreachable: return ("wifi.exclamationmark", .secondary, "Not on this network · scan its code")
         }
     }
 }

@@ -52,8 +52,8 @@ struct ScheduleEditorView: View {
             Form {
                 Section {
                     Picker("Type", selection: $draft.kind) {
-                        Text("Wake up").tag(CommitmentKind.wake)
-                        Text("Work Lock").tag(CommitmentKind.work)
+                        Label("Wake", systemImage: "sun.max.fill").tag(CommitmentKind.wake)
+                        Label("Work Lock", systemImage: "laptopcomputer").tag(CommitmentKind.work)
                     }
                     .pickerStyle(.segmented)
                     .disabled(locked)
@@ -150,21 +150,36 @@ struct ScheduleEditorView: View {
                     Picker("Alarm", selection: Binding(get: { draft.alarmMode }, set: { m in
                         if m == .silent { draft.alarmMode = .silent } else { pendingMode = m }
                     })) {
-                        Text("Silent").tag(AlarmMode.silent)
-                        Text("Audible").tag(AlarmMode.audible)
-                        Text("Escalate").tag(AlarmMode.escalate)
+                        Label("Silent", systemImage: "speaker.slash.fill").tag(AlarmMode.silent)
+                        Label("Audible", systemImage: "speaker.wave.2.fill").tag(AlarmMode.audible)
+                        Label("Escalation", systemImage: "speaker.wave.1.fill").tag(AlarmMode.escalate)
                     }
                     .pickerStyle(.segmented)
                     .disabled(locked)
                     .listRowBackground(Color.clear)
                     .listRowInsets(EdgeInsets())
                     if draft.alarmMode == .escalate {
-                        Picker("Sound after", selection: $draft.escalateAfterMinutes) {
+                        // 04A: escalation delay as chips.
+                        HStack(spacing: 8) {
                             ForEach(AlarmMode.escalationOptions.filter { $0 < engine.settings.durationMinutes || $0 == draft.escalateAfterMinutes }, id: \.self) { m in
-                                Text("\(m) min").tag(m)
+                                let on = draft.escalateAfterMinutes == m
+                                Button { draft.escalateAfterMinutes = m } label: {
+                                    Text("\(m) min").font(.subheadline.weight(.semibold))
+                                        .foregroundStyle(on ? Color.black : Color.primary)
+                                        .frame(maxWidth: .infinity, minHeight: 38)
+                                        .background(Capsule().fill(on ? WL.accent : WL.surface2))
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityAddTraits(on ? .isSelected : [])
                             }
                         }
                         .disabled(locked)
+                        .listRowBackground(Color.clear)
+                        .listRowInsets(EdgeInsets(top: 8, leading: 0, bottom: 0, trailing: 0))
+                        Label("Plays sound after \(draft.escalateAfterMinutes) min if not completed", systemImage: "speaker.wave.2.fill")
+                            .font(.footnote).foregroundStyle(WL.accent)
+                            .listRowBackground(Color.clear)
+                            .listRowInsets(EdgeInsets(top: 4, leading: 4, bottom: 0, trailing: 0))
                     }
                 } header: {
                     Text("Alarm")
