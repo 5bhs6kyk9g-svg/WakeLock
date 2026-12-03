@@ -55,6 +55,9 @@ enum BlockingShared {
         set { defaults?.set(newValue, forKey: Key.enabled) }
     }
 
+    /// False until the user (or the first app pick) has set "Block at bedtime" either way.
+    static var enabledWasSet: Bool { defaults?.object(forKey: Key.enabled) != nil }
+
     /// Emergency unlock: no shield until this date (the end of the current bedtime window).
     static var unlockedUntil: Date? {
         get { defaults?.object(forKey: Key.unlockedUntil) as? Date }

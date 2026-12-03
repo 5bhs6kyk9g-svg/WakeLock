@@ -47,13 +47,25 @@ final class BlockingManager: ObservableObject {
         refreshAuthorization()
     }
 
+    /// Saves the picked apps. The first non-empty pick also switches "Block at bedtime" on
+    /// (granting access and picking apps is the whole setup); later picks leave the toggle alone.
     func saveSelection(_ s: FamilyActivitySelection) {
         selection = s
         BlockingShared.selection = s
+        if hasSelection && !BlockingShared.enabledWasSet {
+            enabled = true
+            BlockingShared.enabled = true
+            AlarmEngine.shared.log.log("Blocking: first app pick, Block at bedtime turned on")
+        }
+        AlarmEngine.shared.log.log("Blocking: selection saved, \(s.applicationTokens.count) apps, \(s.categoryTokens.count) categories, \(s.webDomainTokens.count) sites")
         sync(schedules: AlarmEngine.shared.schedules)
     }
 
+    /// Setup is complete only when access is granted, apps are picked and blocking is on.
+    var needsSetup: Bool { isProvisioned && (!isAuthorized || !hasSelection || !enabled) }
+
     func setEnabled(_ on: Bool) {
+        AlarmEngine.shared.log.log("Blocking: Block at bedtime \(on ? "ON" : "OFF")")
         enabled = on
         BlockingShared.enabled = on
         sync(schedules: AlarmEngine.shared.schedules)
@@ -94,6 +106,9 @@ final class BlockingManager: ObservableObject {
                 lastError = "Couldn't schedule a bedtime window: \(error.localizedDescription)"
                 AlarmEngine.shared.log.log("Blocking: startMonitoring \(n) failed: \(error)")
             }
+        }
+        if monitored != names.count {
+            AlarmEngine.shared.log.log("Blocking: \(names.count) bedtime windows monitored")
         }
         monitored = names.count
         enforce(reason: "sync")

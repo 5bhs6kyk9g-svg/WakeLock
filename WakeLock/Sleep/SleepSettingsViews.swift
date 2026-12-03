@@ -77,8 +77,20 @@ struct BlockingSection: View {
                 Label("Needs the Screen Time capability build. See BLOCKING.md.", systemImage: "exclamationmark.triangle")
                     .font(.footnote).foregroundStyle(.secondary)
             } else if !blocking.isAuthorized {
-                Button("Allow Screen Time access") { Task { await blocking.requestAuthorization() } }
+                Button("Allow Screen Time access") {
+                    Task {
+                        await blocking.requestAuthorization()
+                        if blocking.isAuthorized && !blocking.hasSelection { picking = true }
+                    }
+                }
             } else {
+                if !blocking.hasSelection {
+                    Label("Pick the apps to block. Nothing is blocked until you do.", systemImage: "exclamationmark.circle.fill")
+                        .font(.footnote).foregroundStyle(WL.accent)
+                } else if !blocking.enabled {
+                    Label("Block at bedtime is off, so nothing is blocked.", systemImage: "exclamationmark.circle.fill")
+                        .font(.footnote).foregroundStyle(WL.accent)
+                }
                 Toggle("Block at bedtime", isOn: Binding(get: { blocking.enabled }, set: { blocking.setEnabled($0) }))
                 Button {
                     picking = true
@@ -86,7 +98,6 @@ struct BlockingSection: View {
                     LabeledContent("Apps & categories",
                                    value: "\(blocking.selection.applicationTokens.count) apps, \(blocking.selection.categoryTokens.count) categories")
                 }
-                .familyActivityPicker(isPresented: $picking, selection: Binding(get: { blocking.selection }, set: { blocking.saveSelection($0) }))
                 if blocking.enabled { LabeledContent("Bedtime windows scheduled", value: "\(blocking.monitored)") }
                 if blocking.isShieldingNow {
                     Button("Emergency unlock (hold)", role: .destructive) {}
@@ -100,6 +111,7 @@ struct BlockingSection: View {
             Text("From bedtime until wake-up, the apps you pick open to a Screen Time shield. Only what you pick is blocked: Phone, emergency calls and anything you leave unselected stay open. Emergency unlock (hold 3 s) lifts it until wake-up and records the bedtime as overridden. You can always remove access in Settings → Screen Time.")
         }
         .onAppear { blocking.refreshAuthorization() }
+        .familyActivityPicker(isPresented: $picking, selection: Binding(get: { blocking.selection }, set: { blocking.saveSelection($0) }))
     }
 }
 
@@ -118,9 +130,10 @@ struct PermissionsView: View {
     @Environment(\.scenePhase) private var phase
     @State private var notifications: UNAuthorizationStatus = .notDetermined
     @State private var liveActivities = ActivityAuthorizationInfo().areActivitiesEnabled
+    @State private var picking = false
     var showsDone = true
 
-    static let seenKey = "permissionsSheetSeen.v1.2"
+    static let seenKey = "permissionsSheetSeen.v1.2.1"
 
     var body: some View {
         ScrollView {
@@ -145,10 +158,17 @@ struct PermissionsView: View {
                 }
                 row(icon: "moon.circle.fill", title: "Live Activities", detail: "Bedtime countdown on the Lock Screen and Dynamic Island.",
                     state: liveActivities ? .granted : .settings) { openSettings() }
-                row(icon: "hourglass", title: "Screen Time", detail: "Blocks the apps you choose between bedtime and wake-up.",
-                    state: !blocking.isProvisioned ? .unavailable : (blocking.isAuthorized ? .granted : .ask)) {
-                    Task { await blocking.requestAuthorization() }
+                row(icon: "hourglass", title: "Screen Time", detail: screenTimeDetail, state: screenTimeState) {
+                    if blocking.isAuthorized {
+                        picking = true
+                    } else {
+                        Task {
+                            await blocking.requestAuthorization()
+                            if blocking.isAuthorized && !blocking.hasSelection { picking = true }
+                        }
+                    }
                 }
+                .familyActivityPicker(isPresented: $picking, selection: Binding(get: { blocking.selection }, set: { blocking.saveSelection($0) }))
                 if !blocking.isProvisioned {
                     Text("Screen Time needs a one-time setup on your Mac first: sign in to Xcode with your Apple ID and rebuild (see BLOCKING.md). Everything else works now.")
                         .font(.footnote).foregroundStyle(.secondary)
@@ -173,7 +193,21 @@ struct PermissionsView: View {
         .onDisappear { UserDefaults.standard.set(true, forKey: Self.seenKey) }
     }
 
-    private enum RowState { case granted, ask, settings, unavailable }
+    private enum RowState { case granted, ask, settings, choose, unavailable }
+
+    private var screenTimeState: RowState {
+        if !blocking.isProvisioned { return .unavailable }
+        if !blocking.isAuthorized { return .ask }
+        return blocking.hasSelection && blocking.enabled ? .granted : .choose
+    }
+
+    private var screenTimeDetail: String {
+        guard blocking.isProvisioned, blocking.isAuthorized else { return "Blocks the apps you choose between bedtime and wake-up." }
+        let s = blocking.selection
+        if !blocking.hasSelection { return "Access allowed. Now pick the apps to block." }
+        let picked = "\(s.applicationTokens.count) apps, \(s.categoryTokens.count) categories"
+        return blocking.enabled ? "\(picked) blocked at bedtime." : "\(picked) picked, but Block at bedtime is off in Settings."
+    }
 
     private func row(icon: String, title: String, detail: String, state: RowState, action: @escaping () -> Void) -> some View {
         HStack(spacing: 14) {
@@ -189,8 +223,8 @@ struct PermissionsView: View {
             case .granted:
                 Image(systemName: "checkmark.circle.fill").font(.title2).foregroundStyle(WL.success)
                     .accessibilityLabel("Allowed")
-            case .ask, .settings:
-                Button(state == .ask ? "Allow" : "Settings", action: action)
+            case .ask, .settings, .choose:
+                Button(state == .ask ? "Allow" : state == .choose ? "Choose apps" : "Settings", action: action)
                     .font(.subheadline.weight(.semibold))
                     .buttonStyle(.borderedProminent).tint(WL.accent).buttonBorderShape(.capsule)
             case .unavailable:
@@ -216,7 +250,7 @@ struct PermissionsView: View {
         guard !UserDefaults.standard.bool(forKey: seenKey) else { return false }
         let n = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
         let blocking = await BlockingManager.shared
-        let screenTimeMissing = await blocking.isProvisioned && !blocking.isAuthorized
+        let screenTimeMissing = await blocking.needsSetup
         return await engine.authorization != .authorized || n == .notDetermined
             || !ActivityAuthorizationInfo().areActivitiesEnabled || screenTimeMissing
     }
