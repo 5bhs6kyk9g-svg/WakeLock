@@ -2,7 +2,7 @@
 
 Branch `feature/v1.2-on-rc`, created from `origin/design/signature` (RC, `d1c941b`) and merged with `origin/feature/commitments` (`c9a1022`, v1.2 (3)). Merge base: `07696b1`. The RC and commitments branches were not modified; nor were `main`, `release/v1.0-overnight-pass` or `feature/desk-lock`.
 
-> **Visuals.** This branch has **no redesign**. The new feature screens reuse the Signature DesignSystem tokens and components (`bgBase`, `ember`, `status*`, `SettingsGroup`/`SettingsRow`, `SheetRowGroup`/`SheetRow`, `SegmentButton`, `WLButtonStyle`, `QuietTextButton`, `GlyphCircle`, `SheetHeader`, `wlSheet`), plus a small `wlForm()` wrapper for system Forms. They are reached from **Settings › Commitments · preview**. **Final visuals for these screens await the owner's approval of the Figma designs.**
+> **Visuals.** This branch has **no redesign**. The new feature screens reuse the Signature DesignSystem tokens and components (`bgBase`, `ember`, `status*`, `SettingsGroup`/`SettingsRow`, `SheetRowGroup`/`SheetRow`, `SegmentButton`, `WLButtonStyle`, `QuietTextButton`, `GlyphCircle`, `SheetHeader`, `wlSheet`), plus a small `wlForm()` wrapper for system Forms. They were reached from **Settings › Commitments · preview**. *Update 3 Dec 2026 (`docs/HOME_V12.md`):* the Integrated Home (Figma page 83:6) is built; Sleep, Distraction blocking and Desk Lock are now their own Settings groups and the device tests are under **Settings › Advanced › Device tests**. Blocking, Health and Desk Lock screens still await final visuals.
 
 ## 1. Merge strategy
 
@@ -113,7 +113,7 @@ The rules are pure functions, unit-tested in `V12IntegrationTests` and `PlannerT
 
   The reconciler fills occurrences in time order, so the next morning is always armed first. A later morning is added only when the whole of it fits. It is never armed partially at the expense of the next one.
 - **The reconciler and BGAppRefresh top-up are unchanged.** As mornings pass, the freed budget arms the next ones on the next reconcile (app open, background refresh, alarm intent, end).
-- `engine.budgetInfo` is published. Settings › Commitments · preview › Device tests › *Alarm budget* shows:
+- `engine.budgetInfo` is published. Settings › Advanced › Device tests › *Alarm budget* shows:
   - spacing
   - pulses
   - mornings
@@ -127,7 +127,7 @@ The rules are pure functions, unit-tested in `V12IntegrationTests` and `PlannerT
 ### Device test L1: AlarmKit's real maximum (debug build)
 
 1. Use a debug build on the iPhone, with no sequence in the next 2 hours.
-2. Go to Settings › Commitments · preview › Device tests › **Probe AlarmKit limit** and confirm.
+2. Go to Settings › Advanced › Device tests › **Probe AlarmKit limit** and confirm.
 3. The probe (`WakeLock/Dev/AlarmEngine+LimitProbe.swift`, `#if DEBUG`) schedules **silent** one-shot alarms 30 days ahead, 5 s apart. It continues until iOS throws `maximumLimitReached` (ceiling 4,000). It records the count in the log, then cancels everything it added and re-arms normally.
    - A test record in the ledger means a crash mid-probe is cleaned up on the next reconcile.
 4. Read the result in Settings › Log ("LIMIT PROBE result: N").
@@ -162,23 +162,23 @@ None of the v1.2 work on this branch has been compiled or run yet: this Linux en
 | Silent alarm sequence (haptics only) | **Implemented & device-tested** (RC) | Re-run RC device plan on this build. |
 | Audible alarms (bundled `alert_audible.caf`, opt-in) | Implemented, untested | C2, C5. Commitments' device install was never launched. |
 | Escalating alarms (silent → sound after N min) | Implemented, untested | C2. Test `testEscalationDelayHoldsAtWidenedSpacing`. |
-| Dismiss on iPhone (I'M UP, slide, Open) | **Implemented & device-tested** (RC) | Now scoped to iPhone commitments. Re-run C1. |
+| Dismiss on iPhone (Hold to end · I'M UP, Open) | **Implemented & device-tested** (RC) | Now scoped to iPhone commitments. Re-run C1. |
 | Dismiss at Mac (Desk Lock code / LAN probe) | Implemented, untested | DL1 to DL10 and C3 need the DeskMac app on the owner's Mac. |
 | Independent work-start alarms (Work Lock) | Implemented, untested | C1, C3, C4. Scoping is unit-tested. |
 | Configurable duration 5 to 90 min, default 15 | Implemented, untested | Budget maths unit-tested. L1 and L2 on device. |
 | Per-morning cap with automatic spacing; pending cap with fewer mornings armed | Implemented, untested | `V12IntegrationTests`. |
 | Sleep schedule (weekday/weekend/custom bedtime per wake-up) | Implemented, untested | C6. **The circular wheel (`SleepWheel`) is compiled but not used** on this branch: the editor sets bedtime with a Bedtime toggle and a plain time picker. The wheel was on `feature/commitments` and was left out of the merge pending the Figma designs (FEATURE_AUDIT L1). |
-| Target sleep duration and recommended bedtime | Implemented (logic), untested; **UI pending Figma** | `Shared/Core/SleepTarget.swift`, `AlarmEngine+Sleep` (`sleepTarget`, `setSleepTarget`, `tonight`). Target 6–10 h in 15-min steps (default 8 h); bedtime = wake − target unless overridden per schedule; reminders, check-in, adherence and blocking use the effective bedtime. `SleepTargetTests`. No screen sets the target yet. |
+| Target sleep duration and recommended bedtime | Implemented (logic), untested; **UI pending Figma** | `Shared/Core/SleepTarget.swift`, `AlarmEngine+Sleep` (`sleepTarget`, `setSleepTarget`, `tonight`). Target 6–10 h in 15-min steps (default 8 h); bedtime = wake − target unless overridden per schedule; reminders, check-in, adherence and blocking use the effective bedtime. `SleepTargetTests`. Set from Home (Sleep target sheet, moon drag) and Settings › Sleep since 3 Dec (`docs/HOME_V12.md`). |
 | Sleep Focus | Guidance only | iOS has no public API to turn Sleep Focus on or off. The app explains how to set it up in Settings. |
 | Wind-down reminders | Implemented, untested | C7. |
-| Bedtime check-in | Implemented, untested | C8. Moved to Settings › Commitments › Sleep. |
+| Bedtime check-in | **Removed 3 Dec 2026** (owner: phone stays outside the bedroom) | Bedtime is verified from Apple Health only; old check-in records still decode. C8 updated. |
 | Health bedtime verification | Implemented, untested | C14. Needs the HealthKit entitlement build. |
 | Scheduled distraction blocking (FamilyControls + DeviceActivity monitor) | Implemented, untested | C13. Needs the Family Controls entitlement, which for distribution must first be approved (§8). |
-| Monthly adherence calendar and streaks | Implemented, untested | C9. Reached from Settings › Commitments › Consistency, not Home. |
+| Monthly adherence calendar and streaks | Implemented, untested | C9. Home streak card → Sleep record (Figma 86:542); also Settings › Sleep › Sleep record. Separate bed and wake streaks. |
 | Missed and override records | Implemented, untested | C10, C11. |
 | Upgrade migration (v1.0/1.1 → 1.2, 15 min notice) | Implemented (RC device-tested for 1.1→RC) | C0. The rules are unit-tested (`EngineRulesTests`: 45 to 90 min survive relaunch, legacy 30/3 → 15/2 once, stale sound → silent); still check on device. |
 | Final visual design of the new screens | **Not implemented** | Awaits Figma approval. |
-| Home streak strip and bedtime card (commitments Home) | **Built on `feature/commitments`, left out of this merge** | `HomeView.consistencyStrip` and `bedtimeCard` exist on `feature/commitments` (`c9a1022`) and were deliberately not carried into the RC Home until the Figma designs are approved. Their services are here; the check-in and Consistency screens are reachable from Settings › Commitments · preview. |
+| Home streak strip and bedtime card (commitments Home) | **Built on `feature/commitments`, left out of this merge** | `HomeView.consistencyStrip` and `bedtimeCard` exist on `feature/commitments` (`c9a1022`) and were deliberately not carried into the RC Home until the Figma designs are approved. Their services are here. *3 Dec 2026:* replaced by the Integrated Home (dial, streak card, Last night card; no check-in), `docs/HOME_V12.md`. |
 
 ### 5a. Target sleep and recommended bedtime: rules (logic only, UI pending Figma)
 
@@ -245,10 +245,10 @@ Then:
    - development-signed Family Controls works without Apple's distribution approval;
    - test C13 (blocking) and C14 (Health).
 3. **Mac:**
-   - run the WakeLockDesk app and pair it (Settings › Commitments › Desk Lock);
+   - run the WakeLockDesk app and pair it (Settings › Desk Lock);
    - then run DL1 to DL10, and C3.
 
-These device tests are now reached from **Settings › Commitments · preview › Device tests**, not "Settings → Advanced" as TESTING.md says. The Consistency screen is at **Settings › Commitments · preview › Consistency**, not the Home streak strip.
+These device tests are reached from **Settings › Advanced › Device tests** (restored 3 Dec 2026; TESTING.md matches again). The sleep record is on Home (streak card) and in Settings › Sleep.
 
 ## 8. Family Controls distribution approval (manual, by the owner)
 

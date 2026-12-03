@@ -15,7 +15,7 @@ git fetch && git checkout design/signature && git pull
    - **Pass:** the Watch vibrates continuously, there's no sound, the alert has an **Open** button, and sliding ends it → "You're up".
 2. **Core rule:** add a one-off alarm for **now + 3 min**. When it rings, press **Stop on the Watch twice**.
    - **Pass:** it keeps coming back.
-   - Then slide on the iPhone. **Pass:** it stops within 5 s, and Home still says **Locked in** for the next morning.
+   - Then hold **I'M UP** on the iPhone for 5 s (v1.2: replaces the slide). **Pass:** it stops within 5 s, and Home still says **Locked in** for the next morning.
 3. **Emergency:** repeat step 2. While it's ringing, tap the gear → **Emergency disarm** → hold 3 s.
    - **Pass:** everything stops and Home shows Paused.
    - Then **Resume arming**.
@@ -28,7 +28,7 @@ git fetch && git checkout design/signature && git pull
 | # | Do | Record |
 |---|---|---|
 | R1 | Alarm for now + 5 min. **Restart the iPhone and don't unlock it.** | Does it fire before the first unlock? |
-| R2 | Alarm for now + 3 min. **Force-quit** WakeLock. | Fires? Slide still ends it? |
+| R2 | Alarm for now + 3 min. **Force-quit** WakeLock. | Fires? Hold to end still ends it? |
 | R3 | Set an **Apple Clock** alarm in the same minute as a WakeLock alarm. | After dismissing the Clock alarm, does WakeLock keep pulsing? |
 | R4 | Watch in **Airplane Mode** at alarm time. | Where does it vibrate? Does it reach the Watch after you reconnect? |
 | R5 | iOS **Settings › Apps › WakeLock › Alarms off**, then back on. | Home says Not armed? Are pending alarms gone? (This decides the support-page wording.) |

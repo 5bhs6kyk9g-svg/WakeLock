@@ -2,9 +2,20 @@
 
 Date: 3 Dec 2026. Audited by reading every branch on `origin` (`git fetch` first). Method: `git grep` and `git show` per branch, file-list diffs against `feature/v1.2-on-rc`, a symbol diff of the 11 files that both sides changed in merge `475c26d`, and a line-by-line comparison of `feature/commitments` `HomeView.swift` (502 lines) against `feature/v1.2-on-rc` `HomeView.swift` (946 lines).
 
-**No code was changed** by the audit itself. No branch other than `feature/v1.2-on-rc` was touched. *Updated 3 Dec 2026 after the non-visual sleep-target work and regression tests (§3 rows 18–19, §5, §6).*
+**No code was changed** by the audit itself. No branch other than `feature/v1.2-on-rc` was touched. *Updated 3 Dec 2026 after the non-visual sleep-target work and regression tests (§3 rows 18–19, §5, §6), and again after the v1.2 Integrated Home (`docs/HOME_V12.md`): L1–L11 are now restored or superseded (status in §4), the check-in is removed, and the morning ends with a 5 s hold.*
 
 ## 0. Short answer for the owner
+
+> **Update, 3 Dec 2026 (Integrated Home, `docs/HOME_V12.md`):**
+> - The sleep dial is back on Home and in the alarm editor.
+> - The recommended-bedtime UI is built: Sleep target sheet, moon drag, and "Recommended · Reset".
+> - The "I'm in bed" check-in is **removed** (owner decision). Bedtime is verified from Apple Health only.
+> - There is a bedtime countdown Live Activity on the Lock Screen and in the Dynamic Island.
+> - Tapping the alarm Live Activity opens the ringing Home.
+> - The morning ends with **Hold to end · I'M UP** (5 s).
+> - Settings has Sleep, Distraction blocking, Desk Lock and Advanced › Device tests groups again.
+>
+> Not compiled yet; see HOME_V12 §7. The points below describe the state before that work.
 
 - **You most likely installed `design/signature`, the release candidate.** `docs/QUICKSTART.md` and `docs/RC_HANDOVER.md` §5 on that branch tell you to `git checkout design/signature && ./scripts/rc_check.sh device`.
   - That branch was cut before any sleep work existed. It has **no sleep schedule, no dial, no bedtime, no wind-down, no check-in, no streaks, no blocking, no Health, no Desk Lock and no Work Lock.** Nothing is hidden there: the code is simply not on that branch.
@@ -86,7 +97,7 @@ The RC and v1.2 have never been compiled (RC_HANDOVER, V1_2_INTEGRATION §5), so
 | 3 | Stop ends one pulse only | ✅ | ✅ | ✅ | ✅ | ✅ | Alert Stop / Open button | **DT** (T4, T9b). The RC "Open" button is IU | `Shared/StopWakeAlarmIntent.swift`, `Shared/OpenWakeLockIntent.swift` |
 | 4 | I'M UP slide on iPhone ends the morning | button | slide + button | button | slide + button | slide | Home bottom (`SlideToWake`, `ImUpTextButton`) | I'M UP **DT** (T6). Slide IU | `HomeView.slideCompleted`, `AlarmEngine.imUp()` |
 | 5 | Emergency disarm | ✅ | ✅ 3 s hold | ✅ | ✅ | ✅ | Settings; Home link after a failed I'M UP | IU (v1.0 D7 ⏳) | `AlarmEngine.emergencyDisarm()`, `EmergencyDisarmView` |
-| 6 | Test alarm | ✅ | ✅ | ✅ | ✅ | ✅ | Onboarding, Settings; quick / escalation / desk / overlap tests in Settings › Commitments · preview › Device tests | DT (quick test, T4b) | `AlarmEngine.runQuickTest(...)` |
+| 6 | Test alarm | ✅ | ✅ | ✅ | ✅ | ✅ | Onboarding, Settings; quick / escalation / desk / overlap tests in Settings › Advanced › Device tests | DT (quick test, T4b) | `AlarmEngine.runQuickTest(...)` |
 | 7 | Readiness check | — | ✅ | — | ✅ | ✅ | Home status pill → `ReadinessView` | IU | `Views/ReadinessView.swift` |
 | 8 | Not-armed reminder | ✅ | ✅ | ✅ | ✅ | ✅ | Notification (`reminderID`) + Home coverage line | IU (D10 ⏳) | `AlarmEngine.swift` ~L1120–1140 |
 | 9 | 15-min default | 30 | **15** | 30 | **15** | 15 | Settings › Vibration | IU | `SequenceSettings` |
@@ -98,18 +109,18 @@ The RC and v1.2 have never been compiled (RC_HANDOVER, V1_2_INTEGRATION §5), so
 | 15 | Phone or Mac dismissal (Desk Lock) | — | — | ✅ | ✅ | — | Editor › End on; Home "End at your Mac" → `DeskSessionSheet` | IU (DL1–DL10) | `WakeLock/Desk/*`, `Shared/Core/DeskLock.swift`, `DeskMac/*` |
 | 15a | Rotating code / QR | — | — | ✅ | ✅ | — | Desk sheet › Scan Mac code | IU (RFC 6238 unit) | `DeskLock` TOTP, `DeskScannerSheet` |
 | 15b | Wi-Fi presence | — | — | ✅ | ✅ | — | Automatic while open (`deskPollLoop`) | IU | `DeskLAN.swift`, `DeskServer.swift` |
-| 15c | Attendance | — | — | ✅ | ✅ | — | Settings › Commitments · preview › Desk Lock (`AttendanceView`) | IU | `AttendanceRecord` |
+| 15c | Attendance | — | — | ✅ | ✅ | — | Settings › Desk Lock (`AttendanceView`) | IU | `AttendanceRecord` |
 | 15d | Override | — | — | ✅ | ✅ | — | Desk sheet › Emergency override (hold) | IU (C10) | `DeskViews.swift` |
 | 16 | Independent work-start alarms (Work Lock) | — | — | ✅ | ✅ | — | Editor › Type: Wake/Work. **Home does not distinguish work sessions** (§4) | IU (scoping unit-tested) | `CommitmentKind` |
 | 17 | Sleep scheduling with a circular Apple-style dial | — | — | ✅ `SleepWheel` | **❌ dial not used** | — | Editor: Bedtime toggle + plain time picker | **Left behind** | `Sleep/SleepWheel.swift` (dead code on v1.2) |
 | 18 | Adjustable target sleep duration | — | — | — | logic | — | No screen yet | **Implemented (logic), untested, UI pending Figma** | `SleepTarget`, `AlarmEngine+Sleep.sleepTarget/setSleepTarget` |
 | 19 | Auto-calculated recommended bedtime from the wake alarm | — | — | — (fixed −8 h default when the editor opens) | logic | — | Engine (reminders, check-in, adherence, blocking) | **Implemented (logic), untested, UI pending Figma** | `SleepPlan.recommendedBedtime`, `BedtimeMode`, `SleepPlan.nextNight`, `SleepTargetTests` |
-| 20 | Wind-down and bedtime reminders | — | — | ✅ | ✅ | — | Settings › Commitments · preview › Sleep | IU (C7) | `WindDown`, `AlarmEngine+Sleep.scheduleWindDown` |
-| 21 | Bedtime check-in | — | — | ✅ **Home card** | ✅ **Settings only** | — | Settings › Commitments · preview › Sleep (`BedtimeCheckInSection`) | **Left behind on Home**; IU (C8) | `checkInForBed()` |
+| 20 | Wind-down and bedtime reminders (+ bedtime countdown Live Activity, 3 Dec) | — | — | ✅ | ✅ | — | Home Wind-down row → Reminders; Settings › Sleep | IU (C7) | `WindDown`, `AlarmEngine+Sleep.scheduleWindDown` |
+| 21 | Bedtime check-in (**removed 3 Dec 2026**; Health-only verification) | — | — | ✅ **Home card** | ✅ **Settings only** → removed | — | — (removed; was Settings › Commitments · preview › Sleep `BedtimeCheckInSection`) | Removed by the owner (phone stays outside the bedroom); bedtime via Apple Health only; IU (C8) | `BedtimeVerifier.outcome(bedtime:healthSleepStart:now:)` |
 | 22 | Bedtime and wake adherence tracking | — | — | ✅ | ✅ | — | Engine; shown in Consistency | IU | `Adherence`, `BedtimeVerifier`, `recordMissedSessions` |
-| 23 | Monthly adherence calendar and streaks | — | — | ✅ **Home strip** → calendar | ✅ **Settings only** | — | Settings › Commitments · preview › Consistency | **Left behind on Home**; IU (C9) | `AdherenceView`, `Adherence.stats/streaks` |
-| 24 | Scheduled distraction blocking (FamilyControls) | — | — | ✅ | ✅ | — | Settings › Commitments · preview › Distraction blocking | IU; needs the capability build (C13) | `BlockingManager`, `WakeLockActivityMonitor` |
-| 25 | Health sleep verification | — | — | ✅ | ✅ | — | Settings › Commitments · preview › Sleep | IU; needs the capability build (C14) | `HealthSleep`, `BedtimeVerifier` |
+| 23 | Monthly adherence calendar and streaks | — | — | ✅ **Home strip** → calendar | ✅ **Home streak card** (3 Dec) | — | Home streak card → Sleep record; Settings › Sleep › Sleep record | Restored on Home (3 Dec); IU (C9) | `AdherenceView`, `Adherence.stats/streaks` |
+| 24 | Scheduled distraction blocking (FamilyControls) | — | — | ✅ | ✅ | — | Settings › Distraction blocking | IU; needs the capability build (C13) | `BlockingManager`, `WakeLockActivityMonitor` |
+| 25 | Health sleep verification | — | — | ✅ | ✅ | — | Settings › Sleep | IU; needs the capability build (C14) | `HealthSleep`, `BedtimeVerifier` |
 | 26 | Sleep Focus guidance | — | — | ✅ | ✅ | — | Sleep › Sleep Focus | Guide (no API) | `SleepFocusHelp` |
 | 27 | Commitment / promise | — | — | ✅ commitment model | ✅ | — | Editor › Commitment rows; edit-locked while running | IU (C4). **A separate "promise" or pledge screen does not exist on any branch** | `WakeSchedule.kind/endMode/alarmMode` |
 | 28 | Subscriptions: annual A$49.99 with 3-day trial, monthly A$9.99, A$29.99 annual exit offer | — | — | — | **—** | ✅ OFF | none | **SB** (`feature/subscriptions`, `isEnabled = false`) | `Subscription.swift`, `SubscriptionStore.swift`, `WakeLock.storekit` |
@@ -141,6 +152,24 @@ The RC and v1.2 have never been compiled (RC_HANDOVER, V1_2_INTEGRATION §5), so
 
 Every item below exists in full on `feature/commitments` (`c9a1022`). The engine and service code behind each one **is** on v1.2. Only the UI entry point or element was dropped when the RC's `HomeView`, `ScheduleEditorView` and `SettingsView` won the merge (`475c26d`).
 
+**Status 3 Dec 2026 (Integrated Home, `docs/HOME_V12.md`).** Built, syntax-checked only and not compiled:
+
+| # | Status |
+|---|---|
+| L1 | **Restored.** `SleepWheel` (restyled) on Home (moon only) and in the editor (both handles, "Recommended / Your own · Reset", picker fallback). |
+| L2 | **Restored.** The dial centre shows the target / "BED IN" / "IF YOU SLEEP NOW". The editor centre shows the planned sleep. |
+| L3 | **Superseded.** The check-in was removed by the owner. It is replaced by the wind-down notification, the bedtime countdown Live Activity and Health-only verification. |
+| L4 | **Restored.** Streak card (bed and wake streaks, week dots) → Sleep record (86:542). |
+| L5 | **Restored.** "Bed 8:45 pm · 8 h" on chips. |
+| L6 | **Restored.** Work Lock / Mac / Sound / "Sound after N min" badges on chips. |
+| L7 | **Restored.** "I'M HERE" for Work Lock sessions. |
+| L8 | **Restored.** "Desk Lock · label" eyebrow; ringing "Get to your desk · ringing for m:ss". |
+| L9 | **Restored.** `DeskEndPanel` inline on Home. |
+| L10 | **Restored.** Sleep / Distraction blocking / Desk Lock Settings groups. |
+| L11 | **Restored.** Settings › Advanced › Device tests. TESTING.md paths fixed. |
+
+The table below is the original audit:
+
 | # | Element | Was on `feature/commitments` | On `feature/v1.2-on-rc` | Effect |
 |---|---|---|---|---|
 | L1 | **Circular sleep dial** | `ScheduleEditorView.swift` L64–81: `SleepWheel(bedtime:wake:)`, shown when "Sleep schedule" is on. Shows bedtime and wake handles, 5-min snapping, and live "planned sleep" duration in the centre. `Sleep/SleepWheel.swift` (120 lines) | `SleepWheel.swift` is compiled (pbxproj; `add_v12_to_project.rb` L54) but **never instantiated**. The editor's `commitmentRows` (L162–171) has a Bedtime toggle + `DatePicker("Planned bedtime")` | The dial the owner asked for is gone from the app |
@@ -153,7 +182,7 @@ Every item below exists in full on `feature/commitments` (`c9a1022`). The engine
 | L8 | Desk Lock hero states | `HeroCard` L213–217: "Get to your desk · ringing for m:ss"; `nextAlarm` L256: "Desk Lock · label" eyebrow on the next alarm | Generic eyebrow; Desk sessions shown through the "End at your Mac" primary action and a notice | An upcoming Desk Lock isn't identified as one on Home |
 | L9 | Inline Desk end panel | `HomeView` L22: `DeskEndPanel` inline on Home | Inside `DeskSessionSheet` (CommitmentsPreview L121), opened by "End at your Mac" | One extra tap |
 | L10 | Sleep / Blocking / Health / Desk settings at the top level | commitments `SettingsView` L16–19: `WindDownSection`, `BlockingSection`, `HealthSection`, `DeskSettingsSection` directly in Settings | Behind "Commitments · preview" (`SettingsView` L23 → `CommitmentsSettingsGroup`) | Discoverability |
-| L11 | Developer tests in Settings › Advanced | commitments `SettingsView` L128–147 | Settings › Commitments · preview › Device tests (`CommitmentTestsScreen`) | TESTING.md C1/C2 paths are now wrong (noted in V1_2 §7) |
+| L11 | Developer tests in Settings › Advanced | commitments `SettingsView` L128–147 | Settings › Advanced › Device tests (`CommitmentTestsScreen`) | TESTING.md C1/C2 paths are now wrong (noted in V1_2 §7) |
 
 **The integration report needs correcting.**
 - `docs/V1_2_INTEGRATION.md` §5 lists "Sleep schedule (wheel, weekday/weekend/custom) — Implemented, untested". On this branch the wheel is not reachable, so the row should read "wheel left out; bedtime via time picker".
@@ -202,8 +231,8 @@ Run `swift test` (and `scripts/rc_check.sh`) before and after. The behaviours be
 |---|---|---|
 | 5 s silent pulses; count per duration; spacing widens only above the cap | `PlannerTests.testShippingDefaultsAre5sFor15MinTwoMorningsAhead`, `testAlarmCountForEveryDurationOptionAt5s`, `testAlarmCountClampsToMinimumInterval`; `V12IntegrationTests.testEffectiveIntervalWidensOnlyWhenTheCapWouldBeExceeded`, `testEveryOptionCombinationStaysWithinBothCapsAndCoversItsDuration`, `testPlannerUsesTheEffectiveSpacing` | |
 | Silent only unless opted in; escalation timing | `CommitmentTests.testSilentSequenceHasNoAudibleAlarms`, `testSilentScheduleNeverEscalatesEvenWithStoredDelay`, `testEscalationStartsAudibleExactlyAfterDelay`, `testEscalationBeyondSequenceNeverTurnsAudible`; `V12.testEscalationDelayHoldsAtWidenedSpacing` | *Closed at the logic level (3 Dec):* `EngineRulesTests` cover the arming refusal without `silence.caf` (`AlarmSoundPolicy.mayArm`) and audible → silent fallback (`audibleFallbackFile`). The bundle check itself (`isBundled`) is still device-only |
-| Stop ends one pulse only; Open stops only its alert | none (app intents) | **Device only** (T4, T9b, RC device test #3). No unit coverage of `StopWakeAlarmIntent` / `OpenWakeLockIntent` |
-| I'M UP ends only this morning (and only iPhone sequences) and keeps the next | `ReconcilerTests.testImUpEndsOnlyThatMorningAndKeepsTheNext`, `testEndPlanEndsTheMorningAndRecordsItsWindow`, `testEndTargetPrefersRingingOverEarlierRunning`, `testEndTargetEarlyWindowBoundary`, `testMergedOverlappingMorningEndsWithOneImUpAndKeepsFutureMornings`, `testEndPlanAlsoCancelsAReKeyedCopyOfTheSameMorning`; `V12.testImUpEndsOnlyTheWakeUpWhileAWorkSessionRingsToo`, `testReKeyedCopyEndsButAnOverlappingOtherCommitmentDoesNot`; `CommitmentTests.testDismissingWakeDoesNotDismissOverlappingWorkSession` | Slide gesture → `endMorning` is UI (device test) |
+| Stop ends one pulse only; Open stops only its alert | none (app intents) | **Device only** (T4, T9b, RC device test #3, HOME_V12 H1). No unit coverage of `StopWakeAlarmIntent` / `OpenWakeLockIntent` |
+| I'M UP ends only this morning (and only iPhone sequences) and keeps the next | `ReconcilerTests.testImUpEndsOnlyThatMorningAndKeepsTheNext`, `testEndPlanEndsTheMorningAndRecordsItsWindow`, `testEndTargetPrefersRingingOverEarlierRunning`, `testEndTargetEarlyWindowBoundary`, `testMergedOverlappingMorningEndsWithOneImUpAndKeepsFutureMornings`, `testEndPlanAlsoCancelsAReKeyedCopyOfTheSameMorning`; `V12.testImUpEndsOnlyTheWakeUpWhileAWorkSessionRingsToo`, `testReKeyedCopyEndsButAnOverlappingOtherCommitmentDoesNot`; `CommitmentTests.testDismissingWakeDoesNotDismissOverlappingWorkSession` | Hold-to-end rules unit-tested (`HomeV12Tests`, 3 Dec); hold gesture → `endMorning` is UI (HOME_V12 H2) |
 | Repeat-press guard; arming race | `testRapidSecondTapIsIgnoredSoASeparateBackupSurvives`, `testRepeatPressGuardNeverBlocksARingingAlarm`, `testArmingPassRacingImUpCannotResurrectTheMorning` | |
 | Dismissed morning never re-armed; windows survive key changes | `testDismissedOccurrenceIsNeverRearmed`, `testDismissalSurvivesKeyChange`, `testImUpAfterKeyChangeMidSequenceLeavesNothingArmed`, `testScopedWindowStillEndsALegacyRecordWithoutScheduleIDs`, `CommitmentTests.testLegacyDismissedWindowStillCoversEverything`, `testScheduleAddedAfterEarlyDismissalStillRings` | |
 | Untracked ringing alarms can be ended | `testEndPlanForUntrackedRingingCoversItsWindowOnly`, `testUntrackedMorningThatStartedLongAgoIsNotStartedLate`, `V12.testUntrackedRingingWindowIsScopedOrNotRecorded`, `testMacProofEndsOnlyTheDeskSessionAndNeverUntrackedAlarms` | |
@@ -220,7 +249,8 @@ Run `swift test` (and `scripts/rc_check.sh`) before and after. The behaviours be
 | Sleep, adherence and Desk rules (the services behind L1–L11) | `CommitmentTests` (sleep, wind-down, verification, streaks, month stats), `DeskLockTests` (TOTP, presence, pairing) | **No UI tests anywhere.** Restoring the Home card or strip is covered only by device tests C8/C9 |
 
 **Device-only behaviours to re-run on any new build:**
-- QUICKSTART §2–4: Watch Stop twice, slide, Open button, emergency hold, upgrade banner, R1–R5, two real nights.
+- QUICKSTART §2–4: Watch Stop twice, hold I'M UP (was: slide), Open button, emergency hold, upgrade banner, R1–R5, two real nights.
+- HOME_V12 §4: H1–H7.
 - V1_2 §7: C0–C14, DL1–DL10, L1, L2.
 
 ## 7. Recommended next steps (not done here; need the owner's go-ahead)

@@ -223,7 +223,7 @@ Legend as above. "Device" is ⏳ for everything new: nothing below has been trie
 | Missed wake-ups and work sessions recorded | ✅ | ✅ | ✅ | ⏳ | C11 |
 | Sleep schedule on wake-ups, circular wheel, weekday/weekend/custom | ✅ | ✅ | ✅ bedtimes, DST | ⏳ | C6 |
 | Wind-down reminders (offsets plus at bedtime) | ✅ | ✅ | ✅ | ⏳ | C7 |
-| Bedtime check-in (self-reported) | ✅ | ✅ | ✅ rules | ⏳ | C8 |
+| Bedtime verification (Apple Health only; check-in removed in v1.2 Home) | ✅ | ✅ | ✅ rules | ⏳ | C8 |
 | Monthly calendar, streaks, %, kept/missed/overridden, time-to-complete | ✅ placeholder UI | ✅ | ✅ | ⏳ | C9 |
 | Sleep Focus guidance (no automatic control; none exists) | ✅ | ✅ | — | ⏳ | — |
 | Distraction blocking (FamilyControls + DeviceActivity extension) | ✅ | ✅ | ✅ window | ❌ needs capability build | C13 |
@@ -279,7 +279,7 @@ Pass: step 2 does not silence the Desk Lock alarms.
 2. Set a wake-up whose bedtime is about 35 minutes from now.
 3. Expect quiet notifications at −30, −10 and bedtime.
 
-**C8. Bedtime check-in.** Within an hour before bedtime, Home shows **I'm in bed**. Tap it. It's recorded as kept if you're not more than 15 minutes late, and missed if later. With no check-in and no Health data, it's "not verified" 8 h after bedtime.
+**C8. Bedtime verification.** *(v1.2 Integrated Home: the "I'm in bed" check-in is gone; the phone stays outside the bedroom.)* With Apple Health on, a night is kept if Health shows you asleep or in bed by bedtime + 15 min, and missed if later. With no Health data it's "not verified" 8 h after bedtime, and never breaks a streak. Bedtime and wake streaks are separate. Old check-in records still show (as "earlier version").
 
 **C9. Consistency.** Tap the streak strip on Home. Check:
 - the month dots and the All / Wake / Bedtime / Work filter
@@ -304,4 +304,4 @@ Pass: step 2 does not silence the Desk Lock alarms.
 **C15. Mac.** For a Work Lock session dismissed on the Mac, the Mac's code window should open at start and show its name.
 
 ## v1.2 on the release candidate (`feature/v1.2-on-rc`)
-The commitments were merged onto the Signature RC. See `docs/V1_2_INTEGRATION.md` for what was merged, the status table, the duration/alarm-budget model and the extra device tests L1 (AlarmKit limit probe) and L2 (Watch mirroring). On that branch the tests above are under **Settings › Commitments · preview › Device tests** (not Settings → Advanced) and Consistency is under **Settings › Commitments · preview** (no Home streak strip until the Figma designs are approved).
+The commitments were merged onto the Signature RC. See `docs/V1_2_INTEGRATION.md` for what was merged, the status table, the duration/alarm-budget model and the extra device tests L1 (AlarmKit limit probe) and L2 (Watch mirroring). Since the v1.2 Integrated Home (`docs/HOME_V12.md`) the tests above are under **Settings › Advanced › Device tests** again, and the streaks are on Home (streak card → Sleep record; also Settings › Sleep › Sleep record). The morning ends with **Hold to end · I'M UP** (5 s); slide, the single-tap button and double-tap are gone. Integrated Home device tests: H1–H7 in `docs/HOME_V12.md`.
