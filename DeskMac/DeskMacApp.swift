@@ -70,7 +70,9 @@ final class WindowController {
     }
 
     func showPairing() {
-        pair = present(pair, title: "Pair iPhone", size: NSSize(width: 460, height: 600), floating: false) {
+        // The code window floats; hide it so the pairing QR isn't opened behind it.
+        code?.orderOut(nil)
+        pair = present(pair, title: "Pair iPhone", size: NSSize(width: 560, height: 680), floating: true) {
             PairingWindow().environmentObject(DeskState.shared)
         }
     }

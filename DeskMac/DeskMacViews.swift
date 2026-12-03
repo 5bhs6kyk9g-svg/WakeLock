@@ -113,7 +113,7 @@ struct PairingWindow: View {
             Text("In WakeLock on your iPhone: Settings → Desk Lock → Pair a Mac, then scan this. Or scan it with the Camera app.")
                 .multilineTextAlignment(.center).foregroundStyle(.secondary)
             Image(nsImage: QR.image(s.identity.pairing.pairingURL.absoluteString, size: 520))
-                .interpolation(.none).resizable().frame(width: 260, height: 260)
+                .interpolation(.none).resizable().frame(width: 340, height: 340)
                 .padding(12).background(RoundedRectangle(cornerRadius: 16).fill(.white))
             Text("This code contains your pairing secret. Don't share it.").font(.caption).foregroundStyle(.orange)
             HStack {
