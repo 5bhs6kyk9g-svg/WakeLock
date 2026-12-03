@@ -67,17 +67,8 @@ struct ScheduleEditorView: View {
                             .frame(maxWidth: 320)
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 8)
-                        HStack {
-                            VStack(alignment: .leading) {
-                                Label("Bedtime", systemImage: "moon.fill").font(.caption).foregroundStyle(.secondary)
-                                Text(clock(bedClock)).font(.title3.weight(.semibold)).monospacedDigit()
-                            }
-                            Spacer()
-                            VStack(alignment: .trailing) {
-                                Label("Wake up", systemImage: "sun.max.fill").font(.caption).foregroundStyle(.secondary)
-                                Text(clock(wakeClock.wrappedValue)).font(.title3.weight(.semibold)).monospacedDigit()
-                            }
-                        }
+                        SleepTimesCards(bedtime: bedClock, wake: wakeClock.wrappedValue)
+                            .listRowSeparator(.hidden)
                     }
                 } else {
                     Section {

@@ -244,6 +244,11 @@ Automated: `swift test` 86 tests, 0 failures (37 new). iOS app, activity-monitor
 
 Not changed: the alarm budget is still limited only by the learned iOS limit.
 
+## v1.2 device results (3 Dec 2026, iPhone 15 Pro Max, iOS 27.2.1)
+- C1 Overlap: **pass** after fixes c8c5848/b7cb46e/38e393d (I'M UP ended only the wake test; Mac QR ended the Desk Lock test; override stops everything ringing). First run failed: duplicate test from double tap, override ended one of two, iPhone not paired.
+- C2 Escalation: **pass** (reported "worked as intended").
+- Watch did not alert while the iPhone was unlocked and in use (expected iOS mirroring behaviour; recheck with the phone locked).
+
 ## v1.2 device tests
 **C0. Upgrade.** Install over 1.1. Your existing alarms must still be there and show **Wake · iPhone** (or **Work Lock · Mac** for Desk Lock ones). Settings → Upcoming should show them armed with no re-arming spinner.
 
