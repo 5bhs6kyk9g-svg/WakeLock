@@ -13,9 +13,25 @@ struct WakeLockApp: App {
         }
     }
 
+    /// DEBUG only: WL_PREVIEW_SCREEN=winddown|blocking|unlock|settings opens that screen directly,
+    /// for simulator screenshots. Release builds always open Home.
+    @ViewBuilder private var root: some View {
+        #if DEBUG
+        switch ProcessInfo.processInfo.environment["WL_PREVIEW_SCREEN"] {
+        case "winddown": NavigationStack { WindDownView() }
+        case "blocking": NavigationStack { BlockingView() }
+        case "unlock": UnlockSheet(until: Date().addingTimeInterval(7 * 3600)) {}
+        case "settings": SettingsView()
+        default: HomeView()
+        }
+        #else
+        HomeView()
+        #endif
+    }
+
     var body: some Scene {
         WindowGroup {
-            HomeView()
+            root
                 .environmentObject(engine)
                 .tint(.orange)
                 .task { engine.start() }

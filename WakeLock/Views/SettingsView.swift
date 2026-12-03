@@ -14,9 +14,7 @@ struct SettingsView: View {
             Form {
                 vibration
                 upcoming
-                WindDownSection()
-                BlockingSection()
-                HealthSection()
+                sleep
                 DeskSettingsSection()
                 permissions
                 safety
@@ -33,6 +31,43 @@ struct SettingsView: View {
     }
 
     // MARK: Sections
+
+    /// Figma 05 / 06A: wind-down and blocking each get their own screen.
+    private var sleep: some View {
+        Section {
+            NavigationLink { WindDownView() } label: {
+                hubRow("moon.fill", "Wind-down",
+                       engine.windDown.enabled ? "Reminders on" + (engine.bedtimeActivityEnabled ? " · countdown" : "") : "Reminders off")
+            }
+            NavigationLink { BlockingView() } label: {
+                hubRow("shield.fill", "Blocking", blockingSubtitle)
+            }
+            NavigationLink { PermissionsView(showsDone: false) } label: {
+                hubRow("checkmark.shield.fill", "Permissions", "Alarms, notifications, Live Activities, Screen Time")
+            }
+        } header: {
+            Text("Sleep")
+        }
+    }
+
+    private var blockingSubtitle: String {
+        let b = BlockingManager.shared
+        if !b.isProvisioned { return "Not in this build" }
+        if !b.isAuthorized { return "Needs Screen Time access" }
+        if !b.hasSelection { return "No apps picked" }
+        return b.isShieldingNow ? "Blocking now" : (b.enabled ? "On at bedtime" : "Off")
+    }
+
+    private func hubRow(_ icon: String, _ title: String, _ subtitle: String) -> some View {
+        HStack(spacing: 12) {
+            IconTile(system: icon)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title)
+                Text(subtitle).font(.footnote).foregroundStyle(.secondary).lineLimit(1)
+            }
+        }
+        .padding(.vertical, 2)
+    }
 
     private var vibration: some View {
         Section {
