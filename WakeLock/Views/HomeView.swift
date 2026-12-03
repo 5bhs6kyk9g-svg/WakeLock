@@ -1,5 +1,17 @@
-// Home (Figma 04 · Prototype A: Home 01–06, Morning 01–05).
+// Home (Figma 04 · Prototype A: Home 01–06, Morning 01–05; v1.2 "12 · Integrated Home", page 83:6).
 // One screen whose hero, comb and bottom control follow the engine's state.
+//
+// v1.2 (owner, 3 Dec 2026):
+//  - Locked-in evenings use the integrated layout: tonight's sleep dial (HomeSleepViews.swift),
+//    alarm chips with badges and bedtime, the streak card. Problem states, no alarms, the hour
+//    before the alarm and the ringing morning keep the RC hero and comb.
+//  - The morning ends with "Hold to end · I'M UP" (HoldToEndPill: a continuous 5 s press).
+//    Slide to wake, the single-tap I'M UP button and double-tap on the track are gone: each
+//    would bypass the hold. VoiceOver: "End morning" action + a confirmation alert.
+//  - Desk Lock: "I'M HERE" for work sessions (L7), "Desk Lock ·" eyebrow and "Get to your desk"
+//    ringing hero (L8), the Mac end panel inline (L9).
+//  - Opening from a Live Activity (wakelock://ringing or wakelock://home) closes sheets and
+//    Settings so this screen is what you see.
 import SwiftUI
 
 struct HomeView: View {
@@ -17,12 +29,17 @@ struct HomeView: View {
     @State private var success: WakeResult?
     @State private var buttonEndCount = 0
     @State private var failureCount = 0
-    /// When I'M UP last failed: offers Emergency disarm right under the slide for a while.
+    /// When I'M UP last failed: offers Emergency disarm right under the hold pill for a while.
     @State private var imUpFailedAt: Date?
     @State private var showDisarm = false
     @State private var showVibration = false
     @State private var pendingDelete: WakeSchedule?
-    @State private var showDeskSession = false
+    @State private var showTarget = false
+    @State private var showReminders = false
+    @State private var showAdherence = false
+    /// VoiceOver / Switch Control "End morning": asks before ending (no hold for them).
+    @State private var confirmAccessibleEnd = false
+    @ObservedObject private var router = AppRouter.shared
     @AppStorage(WatchChecks.storageKey) private var watchChecks = ""
 
     var body: some View {
@@ -35,6 +52,9 @@ struct HomeView: View {
             .navigationTitle("Home")
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(isPresented: $showSettings) { SettingsView() }
+            .navigationDestination(isPresented: $showAdherence) { AdherenceView() }
+            .sheet(isPresented: $showTarget) { SleepTargetSheet() }
+            .sheet(isPresented: $showReminders) { RemindersSheet() }
             .sheet(item: $editing) { ScheduleEditorView(schedule: $0, isNew: false) }
             .sheet(isPresented: $creating) { ScheduleEditorView(schedule: .newDefault(), isNew: true) }
             .sheet(isPresented: $showReadiness) { ReadinessView() }
@@ -48,7 +68,15 @@ struct HomeView: View {
                 }
             }
             .sheet(isPresented: $showVibration) { VibrationView() }
-            .fullScreenCover(item: $success) { WakeUpSuccessView(result: $0) }
+            .fullScreenCover(item: $success) {
+                WakeUpSuccessView(result: $0, openSleepRecord: { success = nil; showAdherence = true })
+            }
+            .alert("End this morning?", isPresented: $confirmAccessibleEnd) {
+                Button("Cancel", role: .cancel) {}
+                Button("End morning") { endMorning(haptic: true) }
+            } message: {
+                Text("This ends this morning's pulses. Later mornings stay locked in.")
+            }
             .alert("End this morning early?", isPresented: $confirmEarly) {
                 Button("Cancel", role: .cancel) {}
                 Button("End early") { endMorning(haptic: true) }
@@ -67,10 +95,10 @@ struct HomeView: View {
             }
             .sensoryFeedback(.success, trigger: buttonEndCount)
             .sensoryFeedback(.error, trigger: failureCount)
-            // v1.2 Desk Lock (functional; visuals await Figma approval): ending a Mac-dismissed
-            // session, the LAN presence poll, and confirming a pairing opened from a link.
-            .sheet(isPresented: $showDeskSession) { DeskSessionSheet() }
+            // v1.2 Desk Lock: the LAN presence poll, and confirming a pairing opened from a link.
+            // A Mac-dismissed session ends in the inline DeskEndPanel (L9).
             .task { await engine.deskPollLoop() }
+            .onChange(of: router.homeRequest) { _, _ in closeEverything() }
             .alert("Pair with \(engine.pendingPairing?.macName ?? "this Mac")?",
                    isPresented: Binding(get: { engine.pendingPairing != nil }, set: { if !$0 { engine.pendingPairing = nil } })) {
                 Button("Pair") { engine.confirmPendingPairing() }
@@ -96,19 +124,29 @@ struct HomeView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     nav(m)
-                    hero(m)
-                        .padding(.top, heroTop(m, compact: compact))
-                    sequence(m)
-                        .padding(.top, compact ? 32 : 48)
-                    if let notice = m.notice {
-                        noticeView(notice)
-                            .padding(.top, m.header == .waking ? 32 : 28)
-                            .transition(.opacity.combined(with: .move(edge: .top)))
-                    }
-                    if m.showChips {
-                        chips
-                            .padding(.top, compact ? 28 : 40)
-                            .transition(.opacity)
+                    if m.integrated {
+                        integrated(m, compact: compact)
+                    } else {
+                        hero(m)
+                            .padding(.top, heroTop(m, compact: compact))
+                        sequence(m)
+                            .padding(.top, compact ? 32 : 48)
+                        if let notice = m.notice {
+                            noticeView(notice)
+                                .padding(.top, m.header == .waking ? 32 : 28)
+                                .transition(.opacity.combined(with: .move(edge: .top)))
+                        }
+                        if m.showLastNight {
+                            // 85:183: last night from Apple Health while the alarm rings.
+                            LastNightCard(now: Date())
+                                .padding(.top, 24)
+                                .transition(.opacity)
+                        }
+                        if m.showChips {
+                            chips
+                                .padding(.top, compact ? 28 : 40)
+                                .transition(.opacity)
+                        }
                     }
                 }
                 .padding(.horizontal, WL.margin)
@@ -118,11 +156,35 @@ struct HomeView: View {
             .scrollBounceBehavior(.basedOnSize)
             .safeAreaInset(edge: .bottom, spacing: 0) { bottom(m) }
         }
+        .onChange(of: m.header == .waking) { _, ringing in
+            // The alarm started: nothing should cover the hold pill.
+            if ringing { closeEverything() }
+        }
         .sensoryFeedback(trigger: m.header) { old, new in
             // Arming finished: the morning is locked in.
             let feedback: SensoryFeedback? = (old == .arming && new == .locked) ? SensoryFeedback.success : nil
             return feedback
         }
+    }
+
+    /// 84:6 / 84:306 and edge cases: tonight's dial, the mornings (chips), the streak card.
+    @ViewBuilder
+    private func integrated(_ m: HomeModel, compact: Bool) -> some View {
+        let now = Date()
+        TonightSection(now: now,
+                       openTarget: { showTarget = true },
+                       openReminders: { showReminders = true },
+                       addAlarm: { creating = true })
+            .padding(.top, compact ? 12 : 20)
+        VStack(alignment: .leading, spacing: 12) {
+            Eyebrow(text: m.armedThrough.map { "Mornings · armed through \($0)" } ?? "Mornings",
+                    color: m.armedThrough == nil ? .textSecondary : .statusArmed)
+            chips
+        }
+        .padding(.top, compact ? 28 : 36)
+        Button { showAdherence = true } label: { StreakCard(now: now) }
+            .buttonStyle(.plain)
+            .padding(.top, 24)
     }
 
     private func heroTop(_ m: HomeModel, compact: Bool) -> CGFloat {
@@ -137,6 +199,16 @@ struct HomeView: View {
             HeaderStatus(state: m.header)
                 .animation(stateAnimation, value: m.header)
             Spacer()
+            if m.integrated, let pill = m.pill {
+                Button { showReadiness = true } label: {
+                    StatusPill(icon: pill.icon, text: pill.text, tint: pill.tint, animated: pill.animated)
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Readiness: \(pill.text)")
+                .accessibilityHint("Shows whether your next alarm is ready")
+            }
             if m.showGear {
                 Button { showSettings = true } label: {
                     Image(systemName: "gearshape")
@@ -211,9 +283,8 @@ struct HomeView: View {
             HStack(spacing: 8) {
                 ForEach(engine.schedules) { s in
                     Button { editing = s } label: {
-                        AlarmChip(time: ClockFormat.digits(s.timeDate),
-                                  detail: s.label.isEmpty ? WakeText.repeatText(s) : s.label,
-                                  isOn: s.isEnabled)
+                        // L5, L6: commitment badges and the bedtime line on each alarm.
+                        ScheduleChip(schedule: s, targetMinutes: engine.sleepTarget.minutes)
                     }
                     .buttonStyle(.plain)
                     .contextMenu {
@@ -221,7 +292,7 @@ struct HomeView: View {
                         Button("Edit") { editing = s }
                         Button("Delete", role: .destructive) { pendingDelete = s }
                     }
-                    .accessibilityLabel("\(ClockFormat.short(s.timeDate)), \(WakeText.repeatText(s))\(s.label.isEmpty ? "" : ", \(s.label)")")
+                    .accessibilityLabel(ScheduleChip.accessibilityText(s, targetMinutes: engine.sleepTarget.minutes))
                     .accessibilityValue(s.isEnabled ? "On" : "Off")
                     .accessibilityHint("Opens the alarm. Touch and hold for more options.")
                     .accessibilityAction(named: Text(s.isEnabled ? "Turn off" : "Turn on")) {
@@ -240,7 +311,7 @@ struct HomeView: View {
     @ViewBuilder
     private func bottom(_ m: HomeModel) -> some View {
         VStack(spacing: 2) {
-            if let pill = m.pill {
+            if !m.integrated, let pill = m.pill {
                 Button { showReadiness = true } label: {
                     // 44 pt hit target around the 31 pt pill.
                     StatusPill(icon: pill.icon, text: pill.text, tint: pill.tint, animated: pill.animated)
@@ -252,7 +323,7 @@ struct HomeView: View {
                 .accessibilityHint("Shows whether your next alarm is ready")
                 .transition(.opacity)
             }
-            if let line = m.coverage {
+            if let line = m.coverage, !m.integrated || m.coverageWarn {
                 // U1: how far ahead WakeLock is really armed, and the first gap.
                 Text(line)
                     .font(.caption.weight(.medium))
@@ -293,16 +364,18 @@ struct HomeView: View {
                 }
                 .transition(.opacity.combined(with: .move(edge: .bottom)))
             }
-            if let mode = m.slide {
+            if m.deskPanel {
+                // L9: Desk Lock ends at the Mac (scan / type the code, or emergency override).
+                DeskEndPanel(now: Date())
+                    .transition(.opacity)
+            }
+            if let mode = m.hold {
                 VStack(spacing: 12) {
-                    SlideToWake(mode: mode) { slideCompleted(fromButton: false) }
+                    HoldToEndPill(mode: mode, word: m.holdWord,
+                                  onComplete: { holdCompleted() },
+                                  onAccessibleEnd: { accessibleEnd() })
                         .disabled(ending)
-                    if m.showImUp {
-                        ImUpTextButton(enabled: !ending) { slideCompleted(fromButton: true) }
-                        Text("Or double-tap the track")
-                            .font(.caption.weight(.medium))
-                            .foregroundStyle(Color.textTertiary)
-                            .accessibilityHidden(true)
+                    if m.holdAvailable {
                         if showDisarmLink {
                             // I'M UP failed: the way out is right here, not three screens away.
                             Button { showDisarm = true } label: {
@@ -353,8 +426,6 @@ struct HomeView: View {
             run { await engine.verifyNow() }
         case .openVibration:
             showVibration = true
-        case .endAtMac:
-            showDeskSession = true
         }
     }
 
@@ -368,17 +439,44 @@ struct HomeView: View {
         }
     }
 
-    private func slideCompleted(fromButton: Bool) {
+    /// The 5 s hold completed.
+    private func holdCompleted() {
         let now = Date()
         // The quick test ends without the "end this morning early?" question.
         if engine.isWakeWindowOpen(now: now), engine.activePhoneOccurrence(now: now)?.isTest != true {
             earlyMessage = Self.earlyMessage(engine: engine, now: now)
             confirmEarly = true
         } else {
-            // While ringing, the slide has already given its success haptic; the button (and
-            // a slide before the alarm) gets one only once I'M UP is confirmed.
-            endMorning(haptic: fromButton || !engine.isMorningRunning(now: now))
+            // While ringing, the pill has already given its success haptic; before the alarm
+            // the haptic comes once I'M UP is confirmed.
+            endMorning(haptic: !engine.isMorningRunning(now: now))
         }
+    }
+
+    /// VoiceOver / Switch Control "End morning": always an explicit confirmation first.
+    private func accessibleEnd() {
+        let now = Date()
+        if engine.isWakeWindowOpen(now: now), engine.activePhoneOccurrence(now: now)?.isTest != true {
+            earlyMessage = Self.earlyMessage(engine: engine, now: now)
+            confirmEarly = true
+        } else {
+            confirmAccessibleEnd = true
+        }
+    }
+
+    /// Live Activity tap or the alarm starting: show Home itself.
+    private func closeEverything() {
+        editing = nil
+        creating = false
+        showSettings = false
+        showReadiness = false
+        showAlarmsDenied = false
+        showVibration = false
+        showTarget = false
+        showReminders = false
+        showAdherence = false
+        pendingDelete = nil
+        // Emergency disarm stays open if the person is in it: it's the way out.
     }
 
     /// Morning 02 copy: "The 6:30 pulses won't start today. Tomorrow stays locked in."
@@ -462,7 +560,6 @@ struct HomeModel {
         case resume
         case rearm
         case openVibration
-        case endAtMac
 
         var title: String {
             switch self {
@@ -474,7 +571,6 @@ struct HomeModel {
             case .resume: return "Resume arming"
             case .rearm: return "Re-arm"
             case .openVibration: return "Shorten duration"
-            case .endAtMac: return "End at your Mac"
             }
         }
 
@@ -483,14 +579,14 @@ struct HomeModel {
             case .rearm: return "Re-arming…"
             case .resume: return "Resuming…"
             case .allowAlarms: return "Asking iOS…"
-            case .addAlarm, .turnOn, .openSettings, .openDenied, .openVibration, .endAtMac: return title
+            case .addAlarm, .turnOn, .openSettings, .openDenied, .openVibration: return title
             }
         }
 
         var isSecondary: Bool {
             switch self {
             case .rearm, .turnOn, .resume, .openVibration: return true
-            case .addAlarm, .allowAlarms, .openSettings, .openDenied, .endAtMac: return false
+            case .addAlarm, .allowAlarms, .openSettings, .openDenied: return false
             }
         }
     }
@@ -513,29 +609,42 @@ struct HomeModel {
     var coverageWarn = false
     var primary: Action?
     var secondary: Action?
-    var slide: SlideToWake.Mode?
-    var showImUp = false
+    /// "Hold to end · I'M UP" (replaces Slide to wake, the I'M UP button and double-tap).
+    var hold: HoldToEndPill.Mode?
+    /// "I'M UP", or "I'M HERE" for a Work Lock session (L7).
+    var holdWord = "I'M UP"
+    /// The pill can end something now (ringing, or the hour before): shows the disarm link.
+    var holdAvailable = false
+    /// L9: the Mac end panel (scan / type code / override) inline on Home.
+    var deskPanel = false
+    /// The integrated sleep-dial layout (locked-in or locking-in evening).
+    var integrated = false
+    /// 85:183: the "Last night" card under the ringing hero.
+    var showLastNight = false
+    /// "Thu 6:30" for the integrated "Mornings · armed through …" eyebrow.
+    var armedThrough: String?
+    private var nextLabel = ""
 
     /// Changes only when the layout changes (not every second), to drive state transitions.
     var phase: String {
-        let slideKind: String
-        switch slide {
-        case .none: slideKind = "none"
-        case .some(.locked): slideKind = "locked"
-        case .some(.available): slideKind = "available"
-        case .some(.ringing): slideKind = "ringing"
+        let holdKind: String
+        switch hold {
+        case .none: holdKind = "none"
+        case .some(.locked): holdKind = "locked"
+        case .some(.available): holdKind = "available"
+        case .some(.ringing): holdKind = "ringing"
         }
-        return [header.title, primary?.title ?? "-", secondary?.title ?? "-", slideKind,
+        return [header.title, primary?.title ?? "-", secondary?.title ?? "-", holdKind,
                 showChips ? "chips" : "-", notice?.text ?? "-", pill == nil ? "-" : "pill",
-                coverage == nil ? "-" : "coverage"].joined(separator: "|")
+                coverage == nil ? "-" : "coverage", integrated ? "dial" : "-", deskPanel ? "desk" : "-"].joined(separator: "|")
     }
 
     /// `watchReady`: every required Watch checklist item is ticked (WakeLock can't see the Watch).
     @MainActor
     init(engine: AlarmEngine, now: Date, watchReady: Bool = true) {
         let running = engine.isMorningRunning(now: now)
-        // Commitments are independent: the slide ends iPhone-dismissed sequences only; a Desk
-        // Lock session ends at the Mac (primary "End at your Mac").
+        // Commitments are independent: the hold ends iPhone-dismissed sequences only; a Desk
+        // Lock session ends at the Mac (inline DeskEndPanel).
         let phone = engine.activePhoneOccurrence(now: now)
         let desk = engine.activeDesk
         let active = phone ?? desk
@@ -551,6 +660,13 @@ struct HomeModel {
                 let weekday = a.start.formatted(.dateTime.weekday(.abbreviated))
                 eyebrow = a.isTest ? "Quick test · \(ClockFormat.digits(a.start))" : "\(weekday) · Alarm \(ClockFormat.digits(a.start))"
                 subline = p.index > 0 ? "Pulse \(p.index) of \(p.total) · every \(p.interval) s" : "First pulse in \(p.nextIn) s"
+                if phone == nil, a.deskLock {
+                    // L8: Desk Lock ringing hero.
+                    let label = engine.schedule(for: a)?.label ?? ""
+                    eyebrow = label.isEmpty ? "Desk Lock · \(ClockFormat.digits(a.start))" : "Desk Lock · \(label)"
+                    let secs = max(Int(now.timeIntervalSince(a.start)), 0)
+                    subline = "Get to your desk · ringing for \(secs / 60):\(String(format: "%02d", secs % 60))"
+                }
                 comb = .ringing(p.fraction)
                 labels = Labels(start: ClockFormat.digits(a.start), caption: "Next pulse in \(p.nextIn) s",
                                 end: ClockFormat.digits(a.end))
@@ -559,17 +675,19 @@ struct HomeModel {
                 subline = "Pulses are ringing"
                 comb = .ringing(0.5)
             }
+            holdWord = phone?.profile.kind == .work ? "I'M HERE" : "I'M UP"
             notice = Notice(icon: nil, tint: .textTertiary,
-                            text: "Stopping a pulse on your Watch won't end the morning. Slide here when you're up.")
-            slide = .ringing("Slide to end the alarm")
-            showImUp = true
+                            text: "Stopping a pulse on your Watch won't end the morning. Hold the button below for 5 seconds when you're up.")
+            hold = .ringing("Hold to end · \(holdWord)")
+            holdAvailable = true
+            showLastNight = phone != nil && phone?.isTest != true && phone?.profile.kind != .work
             if let desk, desk.start <= now.addingTimeInterval(AlarmEngine.earlyDismissWindow) {
-                primary = .endAtMac
+                deskPanel = true
                 if phone == nil && !engine.untrackedRinging {
                     notice = Notice(icon: "desktopcomputer", tint: .textTertiary,
                                     text: "This session ends at your Mac. Scan or type the code shown on your Mac.")
-                    slide = nil
-                    showImUp = false
+                    hold = nil
+                    holdAvailable = false
                 }
             }
             return
@@ -577,6 +695,8 @@ struct HomeModel {
 
         let status = engine.status(now: now)
         let next = engine.nextOccurrence(now: now)
+        nextLabel = next.flatMap { engine.schedule(for: $0)?.label } ?? ""
+        holdWord = next?.profile.kind == .work && next?.deskLock == false ? "I'M HERE" : "I'M UP"
         let windowOpen = engine.isWakeWindowOpen(now: now)
         let duration = engine.settings.durationMinutes
 
@@ -718,30 +838,42 @@ struct HomeModel {
             }
         }
 
-        // The slide sits under every armed-ish state: available in the hour before the alarm
+        // The hold pill sits under every armed-ish state: available in the hour before the alarm
         // (Morning 01, no pill), otherwise locked with the time it opens.
-        if engine.canEnd(now: now) {
-            slide = .available("Slide to wake early")
-            showImUp = true
+        let canEnd = engine.canEnd(now: now)
+        if canEnd {
+            hold = .available("Hold to end early · \(holdWord)")
+            holdAvailable = true
             if case .armed = status { pill = nil }
         } else if let next {
             switch status {
             case .armed, .arming, .incomplete, .notArmed, .ringing:
                 let opens = next.start.addingTimeInterval(-AlarmEngine.earlyDismissWindow)
-                slide = .locked("Slide to wake · opens \(ClockFormat.digits(opens))")
+                hold = .locked("\(holdWord) · opens \(ClockFormat.digits(opens))")
             case .noAlarms, .needsPermission, .paused:
                 break
             }
         }
 
-        // A Desk Lock session due within the hour can be completed early at the Mac.
-        if desk != nil && primary == nil { primary = .endAtMac }
+        // A Desk Lock session due within the hour can be completed early at the Mac (L9).
+        if desk != nil && primary == nil { deskPanel = true }
+
+        // v1.2 integrated layout: a calm locked-in (or locking-in) evening with a wake-up alarm.
+        // The hour before the alarm keeps the RC hero (Morning 01).
+        switch status {
+        case .armed, .arming:
+            integrated = !canEnd && desk == nil
+                && engine.schedules.contains { $0.isEnabled && $0.kind == .wake }
+        default:
+            integrated = false
+        }
 
         // U1: from the engine's verified coverage, never from the schedules alone.
         switch status {
         case .armed, .incomplete, .notArmed:
             let c = engine.coverage(now: now)
             if c.armedCount > 0, let through = c.armedThrough {
+                armedThrough = WakeText.dayTime(through)
                 var line = "Armed through \(WakeText.dayTime(through))."
                 if let gap = c.firstGap {
                     line += " Open WakeLock before \(WakeText.dayTime(gap.start)) to keep it going."
@@ -756,6 +888,11 @@ struct HomeModel {
 
     private mutating func showNext(_ occ: Occurrence, now: Date, windowOpen: Bool) {
         eyebrow = WakeText.dayEyebrow(occ.start)
+        // L8: identify a Desk Lock / Work Lock session ("Desk Lock · Standup").
+        if occ.deskLock || occ.profile.kind == .work {
+            let kind = occ.deskLock ? "Desk Lock" : "Work Lock"
+            eyebrow = nextLabel.isEmpty ? "\(kind) · \(eyebrow)" : "\(kind) · \(nextLabel)"
+        }
         heroDate = occ.start
         let countdown = WakeText.countdown(to: occ.start, now: now)
         subline = windowOpen ? "\(countdown) · you can get up early" : countdown
@@ -791,7 +928,7 @@ struct WakeResult: Identifiable {
     let early: Bool
 }
 
-// MARK: - You're up (Morning 05)
+// MARK: - You're up (Morning 05; v1.2 "After I'M UP" 85:306)
 
 struct WakeUpSuccessView: View {
     @EnvironmentObject private var engine: AlarmEngine
@@ -799,9 +936,11 @@ struct WakeUpSuccessView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var appeared = false
     let result: WakeResult
+    var openSleepRecord: (() -> Void)?
 
-    init(result: WakeResult) {
+    init(result: WakeResult, openSleepRecord: (() -> Void)? = nil) {
         self.result = result
+        self.openSleepRecord = openSleepRecord
     }
 
     var body: some View {
@@ -836,6 +975,16 @@ struct WakeUpSuccessView: View {
                 }
 
                 VStack(spacing: 0) {
+                    if !result.early && result.start != nil {
+                        CheckRow(status: .ok, title: "Wake-up kept", subtitle: "Held I'M UP at \(ClockFormat.short(result.endedAt))", value: nil)
+                    }
+                    lastNightRow(now: now)
+                    streakRow(now: now)
+                    if let plan = engine.tonight(now: now) {
+                        CheckRow(status: .ok, title: "Tonight",
+                                 subtitle: "Bed \(ClockFormat.short(plan.bedtime)) · \(SleepPlan.compact(minutes: plan.plannedSleepMinutes)) before \(ClockFormat.short(plan.wake))",
+                                 value: nil)
+                    }
                     if let next {
                         let h = engine.health(next, now: now)
                         CheckRow(status: h.isComplete ? .ok : (engine.progress != nil ? .pending : .warn),
@@ -861,6 +1010,11 @@ struct WakeUpSuccessView: View {
                 }
                 .padding(.top, 32)
                 .opacity(appeared ? 1 : 0)
+
+                if let openSleepRecord {
+                    QuietTextButton(title: "See your sleep record", color: .textSecondary) { openSleepRecord() }
+                        .padding(.top, 16)
+                }
             }
             .padding(.horizontal, WL.margin)
         }
@@ -875,6 +1029,40 @@ struct WakeUpSuccessView: View {
         .onAppear {
             withAnimation(reduceMotion ? nil : .spring(response: 0.6, dampingFraction: 0.9)) { appeared = true }
         }
+    }
+
+    /// Bedtime last night: Apple Health only, "Not verified" otherwise (never a check-in).
+    @ViewBuilder
+    private func lastNightRow(now: Date) -> some View {
+        if let r = engine.lastNightBedtime(now: now) {
+            switch r.outcome {
+            case .atDesk:
+                CheckRow(status: .ok, title: "Bedtime last night",
+                         subtitle: r.method == .health ? "On time · from Apple Health" : "On time", value: nil)
+            case .missed:
+                CheckRow(status: .warn, title: "Bedtime last night",
+                         subtitle: r.endedAt.map { "Asleep at \(ClockFormat.short($0)) · from Apple Health" } ?? "Late · from Apple Health",
+                         value: nil)
+            case .override:
+                CheckRow(status: .warn, title: "Bedtime last night", subtitle: "Blocking overridden", value: nil)
+            case .unverified:
+                CheckRow(status: .pending, title: "Bedtime last night", subtitle: "Not verified · no Apple Health data", value: nil)
+            }
+        } else if engine.lastNightPlannedBedtime(now: now) != nil {
+            CheckRow(status: .pending, title: "Bedtime last night",
+                     subtitle: HealthSleep.shared.isEnabled ? "Waiting for Apple Health" : "Not verified · Apple Health not connected",
+                     value: nil)
+        }
+    }
+
+    private func streakRow(now: Date) -> some View {
+        let cal = Calendar.autoupdatingCurrent
+        let today = DayStamp(now, calendar: cal)
+        let bed = Adherence.streaks(engine.attendance, category: .bedtime, today: today, calendar: cal).current
+        let wake = Adherence.streaks(engine.attendance, category: .wake, today: today, calendar: cal).current
+        return CheckRow(status: .ok, title: "Streaks",
+                        subtitle: "Bed \(bed) \(bed == 1 ? "night" : "nights") · wake \(wake) \(wake == 1 ? "morning" : "mornings")",
+                        value: nil)
     }
 
     private var summary: String {

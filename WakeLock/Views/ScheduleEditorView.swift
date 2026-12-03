@@ -2,8 +2,11 @@
 // Time wheel, repeat chips with day chips, label, sequence (new) or enabled + delete (edit).
 //
 // v1.2 commitments (type, dismissal device, alarm mode, bedtime) are added as plain rows built
-// from the existing Signature components (SheetRow / SegmentButton). Their final visual design
-// awaits the owner's Figma approval (docs/V1_2_INTEGRATION.md); this is functional only.
+// from the existing Signature components (SheetRow / SegmentButton).
+// v1.2 sleep (FEATURE_AUDIT L1, restored 3 Dec 2026): with Bedtime on, the sleep dial is back
+// (both handles: moon = bedtime, sun = wake time, 5-min snapping) with a "Recommended · reset"
+// row. Bedtime follows wake − target until you drag the moon (then it's your own); Reset goes
+// back to the recommendation. The time picker stays as the accessible fallback.
 import SwiftUI
 
 struct ScheduleEditorView: View {
@@ -24,6 +27,8 @@ struct ScheduleEditorView: View {
     @State private var useBedtime: Bool
     @State private var bedTime: Date
     @State private var pendingMode: AlarmMode?
+    /// Recommended (wake − target) or the person's own bedtime.
+    @State private var bedMode: BedtimeMode
     @FocusState private var labelFocused: Bool
 
     init(schedule: WakeSchedule, isNew: Bool) {
@@ -36,6 +41,25 @@ struct ScheduleEditorView: View {
         _useBedtime = State(initialValue: schedule.bedtime != nil)
         let bed = schedule.bedtime ?? ClockTime(minutes: schedule.hour * 60 + schedule.minute - 8 * 60)
         _bedTime = State(initialValue: WakeSchedule.referenceDate(hour: bed.hour, minute: bed.minute))
+        _bedMode = State(initialValue: schedule.effectiveBedtimeMode ?? .recommended)
+    }
+
+    private var wakeClock: ClockTime {
+        let c = Calendar.autoupdatingCurrent.dateComponents([.hour, .minute], from: time)
+        return ClockTime(hour: c.hour ?? 0, minute: c.minute ?? 0)
+    }
+
+    private var recommendedClock: ClockTime {
+        SleepPlan.recommendedBedtime(wake: wakeClock, targetMinutes: engine.sleepTarget.minutes)
+    }
+
+    /// The bedtime that will be saved.
+    private var effectiveBed: ClockTime { bedMode == .recommended ? recommendedClock : bedClock }
+
+    /// Own bedtime outside 6–10 h before the alarm: can't be saved.
+    private var bedtimeOutOfRange: Bool {
+        draft.kind == .wake && useBedtime && bedMode == .manual
+            && !SleepPlan.drag(bedtime: bedClock, wake: wakeClock).isValid
     }
 
     /// A running commitment's type, dismissal device and alarm mode can't change until it ends.
@@ -46,7 +70,7 @@ struct ScheduleEditorView: View {
         return ClockTime(hour: c.hour ?? 0, minute: c.minute ?? 0)
     }
 
-    private var isInvalid: Bool { mode == .custom && draft.days.isEmpty }
+    private var isInvalid: Bool { (mode == .custom && draft.days.isEmpty) || bedtimeOutOfRange }
 
     /// True once anything differs from what the sheet opened with.
     private var hasChanges: Bool {
@@ -58,8 +82,9 @@ struct ScheduleEditorView: View {
         if !isNew && enabled != original.isEnabled { return true }
         if draft.kind != original.kind || draft.endMode != original.endMode || draft.alarmMode != original.alarmMode
             || draft.escalateAfterMinutes != original.escalateAfterMinutes { return true }
-        let bed: ClockTime? = (draft.kind == .wake && useBedtime) ? bedClock : nil
-        if bed != original.bedtime { return true }
+        let bed: ClockTime? = (draft.kind == .wake && useBedtime) ? effectiveBed : nil
+        if bed != original.effectiveBedtime(targetMinutes: engine.sleepTarget.minutes) { return true }
+        if useBedtime && draft.kind == .wake && bedMode != (original.effectiveBedtimeMode ?? .recommended) { return true }
         return false
     }
 
@@ -164,9 +189,20 @@ struct ScheduleEditorView: View {
                         Toggle("Bedtime", isOn: $useBedtime).labelsHidden().tint(Color.statusArmed)
                     }
                     if useBedtime {
-                        SheetRow(title: "Planned bedtime") {
-                            DatePicker("Planned bedtime", selection: $bedTime, displayedComponents: .hourAndMinute)
-                                .labelsHidden()
+                        sleepDial
+                        SheetRow(title: bedMode == .recommended ? "Recommended" : "Your own bedtime") {
+                            HStack(spacing: 10) {
+                                if bedMode == .manual {
+                                    Button("Reset") { bedMode = .recommended }
+                                        .font(.subheadline.weight(.semibold))
+                                        .foregroundStyle(Color.ember)
+                                        .accessibilityLabel("Reset to recommended bedtime \(recommendedClock.display)")
+                                }
+                                DatePicker("Bedtime", selection: Binding(get: { effectiveBed.date },
+                                                                         set: { bedTime = $0; bedMode = .manual }),
+                                           displayedComponents: .hourAndMinute)
+                                    .labelsHidden()
+                            }
                         }
                     }
                 }
@@ -199,9 +235,38 @@ struct ScheduleEditorView: View {
                          : "Silent for \(draft.escalateAfterMinutes) min, then a sound until you end it.")
         }
         if draft.kind == .wake && useBedtime {
-            parts.append("Bedtime drives wind-down reminders, the bedtime check-in and scheduled blocking.")
+            if bedtimeOutOfRange {
+                parts.append("Bedtime must be 6–10 h before the alarm. Drag the moon closer, or Reset.")
+            } else if bedMode == .recommended {
+                parts.append("Recommended: \(recommendedClock.display), your alarm − \(SleepPlan.compact(minutes: engine.sleepTarget.minutes)) target. Drag the moon to set your own.")
+            }
+            parts.append("Bedtime drives wind-down reminders, the bedtime countdown and scheduled blocking. It's verified only from Apple Health.")
         }
         return parts.joined(separator: " ")
+    }
+
+    /// L1: the sleep dial. Moon = bedtime (dragging it makes it your own), sun = the alarm time.
+    private var sleepDial: some View {
+        SleepWheel(bedtime: Binding(get: { effectiveBed },
+                                    set: { bedTime = $0.date; bedMode = .manual }),
+                   wake: Binding(get: { wakeClock }, set: { time = $0.date })) {
+            VStack(spacing: 2) {
+                Eyebrow(text: "Sleep", color: .textSecondary)
+                Text(SleepPlan.compact(minutes: SleepPlan.durationMinutes(bedtime: effectiveBed, wake: wakeClock)))
+                    .font(.system(size: 34, weight: .thin)).monospacedDigit()
+                    .foregroundStyle(bedtimeOutOfRange ? Color.statusWarning : Color.textPrimary)
+                Text(bedMode == .recommended ? "Recommended" : "Your own")
+                    .font(.caption.weight(.medium)).foregroundStyle(Color.textTertiary)
+            }
+            .lineLimit(1).minimumScaleFactor(0.6)
+        }
+        .frame(maxWidth: 260)
+        .padding(.vertical, 16)
+        .frame(maxWidth: .infinity)
+        .background(Color.bgRaised)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Sleep dial. Bedtime \(effectiveBed.display), alarm \(wakeClock.display).")
+        .accessibilityHint("Use the bedtime and time pickers to change them.")
     }
 
     // MARK: Rows
@@ -300,7 +365,13 @@ struct ScheduleEditorView: View {
         if mode == .once { s.days = [] }
         // New alarms are always on. When editing, the Enabled switch decides.
         s.isEnabled = enabled
-        s.bedtime = (s.kind == .wake && useBedtime) ? bedClock : nil
+        if s.kind == .wake && useBedtime {
+            s.bedtimeMode = bedMode
+            s.bedtime = effectiveBed
+        } else {
+            s.bedtime = nil
+            s.bedtimeMode = nil
+        }
         saveCount += 1
         engine.upsert(s)
         dismiss()

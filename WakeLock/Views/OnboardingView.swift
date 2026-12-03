@@ -24,6 +24,7 @@ struct OnboardingView: View {
     @State private var testPassed = false
     @State private var testButtonHaptic = 0
     @State private var ending = false
+    @State private var confirmTestEnd = false
     @ScaledMetric(relativeTo: .largeTitle) private var displaySize: CGFloat = 48
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
@@ -205,7 +206,7 @@ struct OnboardingView: View {
                 HowStepRow(number: "02", icon: "waveform", title: "The pulses keep coming",
                            message: "Stopping one on the Watch only stops that pulse. The next one comes anyway, for up to \(engine.settings.durationMinutes) min.")
                 HowStepRow(number: "03", icon: "iphone", title: "I'M UP on your iPhone",
-                           message: "Your iPhone stays outside the bedroom. Walking to it and sliding to wake ends the morning.")
+                           message: "Your iPhone stays outside the bedroom. Walking to it and holding I'M UP for 5 seconds ends the morning.")
             }
             .padding(.top, 16)
         }
@@ -586,9 +587,12 @@ struct OnboardingView: View {
             let running = testOccurrence(now: context.date) != nil
             VStack(spacing: 12) {
                 if running {
-                    SlideToWake(mode: .ringing("Slide to end the alarm")) { endTest(fromButton: false) }
+                    // v1.2: the same "Hold to end · I'M UP" as Home (5 s hold; the pill plays
+                    // the success haptic). VoiceOver: "End morning", then a confirmation.
+                    HoldToEndPill(mode: .ringing("Hold to end · I'M UP"),
+                                  onComplete: { endTest(fromButton: false) },
+                                  onAccessibleEnd: { confirmTestEnd = true })
                         .disabled(ending)
-                    ImUpTextButton(enabled: !ending) { endTest(fromButton: true) }
                 } else if testEnded {
                     Button("Continue") { go(.done) }
                         .buttonStyle(WLButtonStyle(kind: .primary))
@@ -614,6 +618,10 @@ struct OnboardingView: View {
                         .buttonStyle(WLButtonStyle(kind: .outline))
                 }
             }
+        }
+        .alert("End the test alarm?", isPresented: $confirmTestEnd) {
+            Button("Cancel", role: .cancel) {}
+            Button("End test") { endTest(fromButton: true) }
         }
     }
 
