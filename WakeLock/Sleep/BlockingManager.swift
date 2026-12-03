@@ -73,7 +73,8 @@ final class BlockingManager: ObservableObject {
         }
         // One weekly-repeating activity per bedtime window shape (weekday + times).
         let beds = SleepPlan.bedtimes(for: schedules, from: Date().addingTimeInterval(-86_400),
-                                      to: Date().addingTimeInterval(7 * 86_400), calendar: cal)
+                                      to: Date().addingTimeInterval(7 * 86_400), calendar: cal,
+                                      targetMinutes: AlarmEngine.shared.sleepTarget.minutes)
         BlockingShared.windows = beds.map { [$0.bedtime, $0.wake] }
         var wanted: [String: DeviceActivitySchedule] = [:]
         for b in beds {
@@ -103,21 +104,24 @@ final class BlockingManager: ObservableObject {
     func enforce(reason: String) {
         guard isProvisioned else { return }
         guard isAuthorized, enabled, hasSelection,
-              SleepPlan.activeWindow(for: AlarmEngine.shared.schedules, now: Date(), calendar: .autoupdatingCurrent) != nil
+              SleepPlan.activeWindow(for: AlarmEngine.shared.schedules, now: Date(), calendar: .autoupdatingCurrent,
+                                    targetMinutes: AlarmEngine.shared.sleepTarget.minutes) != nil
         else { BlockingShared.clearShield(reason: reason); return }
         BlockingShared.applyShield(reason: reason)
     }
 
     var isShieldingNow: Bool {
         isProvisioned && isAuthorized && enabled && hasSelection && !BlockingShared.isUnlocked()
-            && SleepPlan.activeWindow(for: AlarmEngine.shared.schedules, now: Date(), calendar: .autoupdatingCurrent) != nil
+            && SleepPlan.activeWindow(for: AlarmEngine.shared.schedules, now: Date(), calendar: .autoupdatingCurrent,
+                                    targetMinutes: AlarmEngine.shared.sleepTarget.minutes) != nil
     }
 
     /// Emergency unlock: lifts the shield until this bedtime window ends, and records the
     /// bedtime as overridden.
     func emergencyUnlock() {
         let engine = AlarmEngine.shared
-        guard let w = SleepPlan.activeWindow(for: engine.schedules, now: Date(), calendar: .autoupdatingCurrent) else { return }
+        guard let w = SleepPlan.activeWindow(for: engine.schedules, now: Date(), calendar: .autoupdatingCurrent,
+                                    targetMinutes: AlarmEngine.shared.sleepTarget.minutes) else { return }
         BlockingShared.unlockedUntil = w.wake
         BlockingShared.clearShield(reason: "emergency unlock")
         engine.recordBedtime(key: w.key, bedtime: w.bedtime, outcome: .override, method: nil, at: Date())

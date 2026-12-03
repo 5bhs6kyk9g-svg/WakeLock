@@ -14,6 +14,8 @@ import UserNotifications
 extension AlarmEngine {
     private static let windDownKey = "windDown.v1"
     private static let checkInsKey = "bedtimeCheckIns.v1"
+    private static let sleepTargetKey = "sleepTarget.v1"
+    private static let bedtimeModesMigratedKey = "bedtimeModes.migrated.v1"
 
     var windDown: WindDownSettings {
         get {
@@ -28,18 +30,78 @@ extension AlarmEngine {
         Task { await scheduleWindDown() }
     }
 
+    // MARK: Target sleep and recommended bedtime (rules in Shared/Core/SleepTarget.swift)
+
+    /// Target sleep duration (default 8 h, 6–10 h in 15-min steps).
+    var sleepTarget: SleepTarget {
+        UserDefaults.standard.data(forKey: Self.sleepTargetKey).flatMap { try? JSONDecoder().decode(SleepTarget.self, from: $0) }
+            ?? SleepTarget()
+    }
+
+    /// Saves a new target, moves every recommended-mode bedtime to wake − target and reschedules
+    /// the wind-down reminders. Manual bedtimes are not changed. No alarm is re-armed (bedtime
+    /// is not part of any alarm's key or profile).
+    func setSleepTarget(minutes: Int) {
+        let target = SleepTarget(minutes: minutes)
+        UserDefaults.standard.set(try? JSONEncoder().encode(target), forKey: Self.sleepTargetKey)
+        objectWillChange.send()
+        log.log("Sleep target → \(SleepPlan.describe(minutes: target.minutes))")
+        applySleepFields(SleepPlan.syncingRecommended(schedules, targetMinutes: target.minutes))
+        // Also when Alarms permission is off (reconcile then stops before refreshSleep).
+        Task { await scheduleWindDown() }
+    }
+
+    /// Hook called by `upsert` before saving: decides recommended vs manual bedtime for the edit
+    /// and recalculates a recommended bedtime for the (possibly new) wake time.
+    func sleepAdjusted(_ edited: WakeSchedule) -> WakeSchedule {
+        SleepPlan.normalizedEdit(edited, previous: schedules.first { $0.id == edited.id }, targetMinutes: sleepTarget.minutes)
+    }
+
+    /// Tonight's plan: bedtime from the earliest wake-up of the next morning (for Home, pending
+    /// the Figma design).
+    func tonight(now: Date = Date()) -> NightPlan? {
+        SleepPlan.nextNight(for: schedules, now: now, calendar: calendar, targetMinutes: sleepTarget.minutes)
+    }
+
+    /// One-time upgrade to bedtime modes (see `SleepPlan.migratedBedtimeModes`). "Sleep feature
+    /// enabled" = wind-down reminders on. Skipped while no schedules are loaded (e.g. before the
+    /// first unlock after a restart) so it isn't marked done against an empty list.
+    func migrateBedtimeModesIfNeeded() {
+        let d = UserDefaults.standard
+        guard !d.bool(forKey: Self.bedtimeModesMigratedKey), !schedules.isEmpty else { return }
+        d.set(true, forKey: Self.bedtimeModesMigratedKey)
+        let migrated = SleepPlan.migratedBedtimeModes(schedules, sleepFeatureEnabled: windDown.enabled,
+                                                      targetMinutes: sleepTarget.minutes)
+        let changed = applySleepFields(migrated)
+        log.log("Bedtime modes migrated: \(changed) schedules updated (wind-down \(windDown.enabled ? "on" : "off"))")
+    }
+
+    /// Saves schedules whose bedtime fields changed, through the normal `upsert` path.
+    @discardableResult
+    private func applySleepFields(_ updated: [WakeSchedule]) -> Int {
+        var n = 0
+        for s in updated {
+            guard let old = schedules.first(where: { $0.id == s.id }),
+                  old.bedtime != s.bedtime || old.bedtimeMode != s.bedtimeMode else { continue }
+            upsert(s, askForNotifications: false)
+            n += 1
+        }
+        return n
+    }
+
     var hasSleepSchedule: Bool { schedules.contains { $0.isEnabled && $0.kind == .wake && $0.bedtime != nil } }
 
     /// Next bedtime (for Home and the check-in button).
     func nextBedtime(now: Date = Date()) -> Bedtime? {
         SleepPlan.bedtimes(for: schedules, from: now.addingTimeInterval(-BedtimeVerifier.grace), to: now.addingTimeInterval(2 * 86_400),
-                           calendar: calendar).first
+                           calendar: calendar, targetMinutes: sleepTarget.minutes).first
     }
 
     /// The bedtime a check-in now would count for: from 1 h before it until 8 h after.
     func checkInTarget(now: Date = Date()) -> Bedtime? {
         SleepPlan.bedtimes(for: schedules, from: now.addingTimeInterval(-BedtimeVerifier.resolveAfter),
-                           to: now.addingTimeInterval(BedtimeVerifier.earliestCheckIn), calendar: calendar)
+                           to: now.addingTimeInterval(BedtimeVerifier.earliestCheckIn), calendar: calendar,
+                           targetMinutes: sleepTarget.minutes)
             .last { $0.bedtime.addingTimeInterval(-BedtimeVerifier.earliestCheckIn) <= now }
     }
 
@@ -51,7 +113,8 @@ extension AlarmEngine {
         let center = UNUserNotificationCenter.current()
         let pending = await center.pendingNotificationRequests().map(\.identifier).filter { $0.hasPrefix("winddown-") }
         center.removePendingNotificationRequests(withIdentifiers: pending)
-        let reminders = WindDown.reminders(for: schedules, settings: windDown, now: Date(), calendar: calendar)
+        let reminders = WindDown.reminders(for: schedules, settings: windDown, now: Date(), calendar: calendar,
+                                           targetMinutes: sleepTarget.minutes)
         guard !reminders.isEmpty else { return }
         let status = await center.notificationSettings().authorizationStatus
         if status == .notDetermined { _ = try? await center.requestAuthorization(options: [.alert, .sound]) }
@@ -94,7 +157,9 @@ extension AlarmEngine {
     /// Records outcomes for recent bedtimes: Health data first, then check-ins, else unverified
     /// once 8 h have passed.
     func resolveBedtimes(now: Date = Date()) {
-        let beds = SleepPlan.bedtimes(for: schedules, from: now.addingTimeInterval(-3 * 86_400), to: now, calendar: calendar)
+        // Adherence uses the effective bedtime (recommended or manual).
+        let beds = SleepPlan.bedtimes(for: schedules, from: now.addingTimeInterval(-3 * 86_400), to: now, calendar: calendar,
+                                      targetMinutes: sleepTarget.minutes)
         let samples = HealthSleep.shared.cachedSamples
         let c = checkIns
         for b in beds {
@@ -107,6 +172,7 @@ extension AlarmEngine {
 
     /// Called on foreground / reconcile.
     func refreshSleep() async {
+        migrateBedtimeModesIfNeeded()
         if HealthSleep.shared.isEnabled { await HealthSleep.shared.refresh() }
         resolveBedtimes()
         await scheduleWindDown()

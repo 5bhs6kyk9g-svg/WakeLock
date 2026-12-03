@@ -282,7 +282,8 @@ final class AlarmEngine: ObservableObject {
     /// `askForNotifications: false` skips the notifications prompt (onboarding has its own step).
     func upsert(_ schedule: WakeSchedule, askForNotifications: Bool = true) {
         _ = ensureStateLoaded()   // never save over the real list with a not-yet-readable empty one
-        var s = schedule
+        // Sleep target: recommended vs manual bedtime (bedtime only; not part of any alarm key).
+        var s = sleepAdjusted(schedule)
         if let old = schedules.first(where: { $0.id == s.id }), isLocked(s.id),
            old.endMode != s.endMode || old.kind != s.kind || old.alarmMode != s.alarmMode || old.escalateAfterMinutes != s.escalateAfterMinutes {
             s.endMode = old.endMode; s.kind = old.kind; s.alarmMode = old.alarmMode; s.escalateAfterMinutes = old.escalateAfterMinutes
