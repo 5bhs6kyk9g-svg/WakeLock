@@ -22,7 +22,6 @@ struct HomeView: View {
                             let phone = engine.activeOccurrence(now: context.date, matching: { !$0.deskLock })
                             if desk != nil { DeskEndPanel(now: context.date) }
                             if (desk == nil || phone != nil) && imUpVisible(now: context.date) { imUpButton(now: context.date) }
-                            bedtimeCard(now: context.date)
                             consistencyCard
                             linksCard(now: context.date)
                         }
