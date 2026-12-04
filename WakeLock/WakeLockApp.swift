@@ -3,6 +3,9 @@ import SwiftUI
 @main
 struct WakeLockApp: App {
     @StateObject private var engine = AlarmEngine.shared
+    /// Subscriptions are OFF (`SubscriptionStore.isEnabled == false`): this store never touches
+    /// StoreKit, no view reads it and the engine is not gated. See docs/SUBSCRIPTIONS.md.
+    @StateObject private var subscriptions = SubscriptionStore()
     @Environment(\.scenePhase) private var scenePhase
 
     init() {
@@ -17,6 +20,7 @@ struct WakeLockApp: App {
         WindowGroup {
             RootView()
                 .environmentObject(engine)
+                .environmentObject(subscriptions)
                 .tint(Color.ember)
                 .preferredColorScheme(.dark)
                 .task { engine.start() }
@@ -25,7 +29,10 @@ struct WakeLockApp: App {
                     if !AppRouter.shared.handle(url) { engine.handle(url: url) }
                 }
                 .onChange(of: scenePhase) { _, phase in
-                    if phase == .active { engine.foregrounded() }
+                    if phase == .active {
+                        engine.foregrounded()
+                        if SubscriptionStore.isActive { subscriptions.recompute() }
+                    }
                 }
         }
         .backgroundTask(.appRefresh(AlarmEngine.refreshTaskID)) {

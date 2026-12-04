@@ -1,0 +1,104 @@
+{
+  "identifier" : "9C4E2B10",
+  "nonRenewingSubscriptions" : [],
+  "products" : [],
+  "settings" : {
+    "_askToBuyEnabled" : false,
+    "_billingGracePeriodEnabled" : true,
+    "_billingIssuesEnabled" : false,
+    "_disableDialogs" : false,
+    "_failTransactionsEnabled" : false,
+    "_locale" : "en_AU",
+    "_storefront" : "AUS",
+    "_storeKitErrors" : [],
+    "_timeRate" : 0
+  },
+  "subscriptionGroups" : [
+    {
+      "id" : "21500001",
+      "localizations" : [],
+      "name" : "WakeLock",
+      "subscriptions" : [
+        {
+          "adHocOffers" : [],
+          "codeOffers" : [],
+          "displayPrice" : "49.99",
+          "familyShareable" : true,
+          "groupNumber" : 1,
+          "internalID" : "21500011",
+          "introductoryOffer" : {
+            "internalID" : "21500111",
+            "numberOfPeriods" : 1,
+            "paymentMode" : "free",
+            "subscriptionPeriod" : "P3D"
+          },
+          "localizations" : [
+            {
+              "description" : "Full WakeLock, billed yearly. 3 days free for new subscribers.",
+              "displayName" : "WakeLock Annual",
+              "locale" : "en_AU"
+            }
+          ],
+          "productID" : "com.wakelock.app74fca0.sub.annual",
+          "recurringSubscriptionPeriod" : "P1Y",
+          "referenceName" : "Annual",
+          "subscriptionGroupID" : "21500001",
+          "type" : "RecurringSubscription",
+          "winbackOffers" : []
+        },
+        {
+          "adHocOffers" : [],
+          "codeOffers" : [],
+          "displayPrice" : "9.99",
+          "familyShareable" : true,
+          "groupNumber" : 1,
+          "internalID" : "21500012",
+          "localizations" : [
+            {
+              "description" : "Full WakeLock, billed monthly.",
+              "displayName" : "WakeLock Monthly",
+              "locale" : "en_AU"
+            }
+          ],
+          "productID" : "com.wakelock.app74fca0.sub.monthly",
+          "recurringSubscriptionPeriod" : "P1M",
+          "referenceName" : "Monthly",
+          "subscriptionGroupID" : "21500001",
+          "type" : "RecurringSubscription",
+          "winbackOffers" : []
+        },
+        {
+          "adHocOffers" : [],
+          "codeOffers" : [],
+          "displayPrice" : "29.99",
+          "familyShareable" : true,
+          "groupNumber" : 1,
+          "internalID" : "21500013",
+          "introductoryOffer" : {
+            "internalID" : "21500113",
+            "numberOfPeriods" : 1,
+            "paymentMode" : "free",
+            "subscriptionPeriod" : "P3D"
+          },
+          "localizations" : [
+            {
+              "description" : "Full WakeLock, billed yearly at a lower price. 3 days free for new subscribers.",
+              "displayName" : "WakeLock Annual",
+              "locale" : "en_AU"
+            }
+          ],
+          "productID" : "com.wakelock.app74fca0.sub.annual.offer",
+          "recurringSubscriptionPeriod" : "P1Y",
+          "referenceName" : "Annual (offer)",
+          "subscriptionGroupID" : "21500001",
+          "type" : "RecurringSubscription",
+          "winbackOffers" : []
+        }
+      ]
+    }
+  ],
+  "version" : {
+    "major" : 4,
+    "minor" : 0
+  }
+}
