@@ -1,0 +1,610 @@
+{
+  "schemaVersion": 1,
+  "rulesVersion": "2026.12.04-1",
+  "platforms": [
+    {
+      "platform": "instagram",
+      "displayName": "Instagram",
+      "primaryHosts": [
+        "www.instagram.com",
+        "instagram.com"
+      ],
+      "extraHosts": [
+        {
+          "host": "accountscenter.instagram.com",
+          "category": "settings",
+          "note": "Password, 2FA, linked accounts. Guess: may be needed during login checkpoints."
+        }
+      ],
+      "ssoHosts": [
+        "accounts.google.com",
+        "appleid.apple.com",
+        "www.facebook.com",
+        "m.facebook.com",
+        "facebook.com",
+        "web.facebook.com"
+      ],
+      "landingPath": "/direct/inbox/",
+      "shortcuts": [
+        {
+          "id": "create",
+          "title": "Create",
+          "symbol": "plus.square",
+          "path": "/create/select/"
+        },
+        {
+          "id": "inbox",
+          "title": "Inbox",
+          "symbol": "paperplane",
+          "path": "/direct/inbox/"
+        },
+        {
+          "id": "activity",
+          "title": "Activity",
+          "symbol": "heart",
+          "path": "/accounts/activity/"
+        },
+        {
+          "id": "settings",
+          "title": "Account",
+          "symbol": "person.crop.circle",
+          "path": "/accounts/edit/"
+        }
+      ],
+      "routes": [
+        {
+          "id": "ig.feed",
+          "pattern": "/",
+          "category": "feed",
+          "action": "redirect",
+          "verified": false,
+          "note": "Home feed."
+        },
+        {
+          "id": "ig.auth.login",
+          "pattern": "/accounts/login/**",
+          "category": "auth",
+          "action": "allow",
+          "verified": false,
+          "note": "Includes /accounts/login/two_factor (historical)."
+        },
+        {
+          "id": "ig.auth.onetap",
+          "pattern": "/accounts/onetap/**",
+          "category": "auth",
+          "action": "allow",
+          "verified": false,
+          "note": "'Save your login info?' interstitial (historical)."
+        },
+        {
+          "id": "ig.auth.signup",
+          "pattern": "/accounts/emailsignup/**",
+          "category": "auth",
+          "action": "allow",
+          "verified": false
+        },
+        {
+          "id": "ig.auth.password",
+          "pattern": "/accounts/password/**",
+          "category": "auth",
+          "action": "allow",
+          "verified": false,
+          "note": "Password reset."
+        },
+        {
+          "id": "ig.auth.twofactor",
+          "pattern": "/two_factor/**",
+          "category": "auth",
+          "action": "allow",
+          "verified": false,
+          "note": "Guess."
+        },
+        {
+          "id": "ig.auth.challenge",
+          "pattern": "/challenge/**",
+          "category": "auth",
+          "action": "allow",
+          "verified": false,
+          "note": "Suspicious-login checkpoint."
+        },
+        {
+          "id": "ig.auth.platform",
+          "pattern": "/auth_platform/**",
+          "category": "auth",
+          "action": "allow",
+          "verified": false,
+          "note": "Guess: newer checkpoint / code-entry flow."
+        },
+        {
+          "id": "ig.auth.consent",
+          "pattern": "/consent/**",
+          "category": "auth",
+          "action": "allow",
+          "verified": false,
+          "note": "Guess: EU consent / age checks."
+        },
+        {
+          "id": "ig.activity",
+          "pattern": "/accounts/activity/**",
+          "category": "notifications",
+          "action": "allow",
+          "verified": false,
+          "note": "Mobile-web notifications (heart). Items can link to Reels: leak test L-4."
+        },
+        {
+          "id": "ig.settings",
+          "pattern": "/accounts/**",
+          "category": "settings",
+          "action": "allow",
+          "verified": false,
+          "note": "Edit profile, privacy, etc. Must stay after the auth and activity rules."
+        },
+        {
+          "id": "ig.inbox",
+          "pattern": "/direct/**",
+          "category": "inbox",
+          "action": "allow",
+          "verified": false,
+          "note": "/direct/inbox, /direct/t/<thread>, /direct/new."
+        },
+        {
+          "id": "ig.create",
+          "pattern": "/create/**",
+          "category": "create",
+          "action": "allow",
+          "verified": false,
+          "note": "Historical mobile-web composer: /create/select, /create/style, /create/details, /create/story."
+        },
+        {
+          "id": "ig.explore",
+          "pattern": "/explore/**",
+          "category": "explore",
+          "action": "redirect",
+          "verified": false,
+          "note": "Includes /explore/search, /explore/tags, /explore/locations, /explore/people."
+        },
+        {
+          "id": "ig.reels.tab",
+          "pattern": "/reels/**",
+          "category": "reels",
+          "action": "redirect",
+          "verified": false,
+          "note": "Reels tab and the swipeable /reels/<id> viewer."
+        },
+        {
+          "id": "ig.reel.single",
+          "pattern": "/reel/*",
+          "category": "singleItem",
+          "action": "allow",
+          "verified": false,
+          "note": "One reel (shared in DMs, or your own). Leak test L-2: can you swipe to the next one?"
+        },
+        {
+          "id": "ig.post.single",
+          "pattern": "/p/*",
+          "category": "singleItem",
+          "action": "allow",
+          "verified": false,
+          "note": "One post. Leak test L-1: 'More posts from' grid below."
+        },
+        {
+          "id": "ig.tv.single",
+          "pattern": "/tv/*",
+          "category": "singleItem",
+          "action": "allow",
+          "verified": false,
+          "note": "Legacy IGTV URLs."
+        },
+        {
+          "id": "ig.stories",
+          "pattern": "/stories/**",
+          "category": "stories",
+          "action": "redirect",
+          "verified": false,
+          "note": "Other people's stories viewer. Your own story's viewers list may live here too: test S-3."
+        },
+        {
+          "id": "ig.live",
+          "pattern": "/*/live/**",
+          "category": "live",
+          "action": "redirect",
+          "verified": false
+        },
+        {
+          "id": "ig.profile.reels",
+          "pattern": "/*/reels",
+          "category": "profile",
+          "action": "allow",
+          "verified": false,
+          "exceptReserved": true,
+          "note": "A profile's Reels grid (needed to manage your own reels)."
+        },
+        {
+          "id": "ig.profile.tagged",
+          "pattern": "/*/tagged",
+          "category": "profile",
+          "action": "allow",
+          "verified": false,
+          "exceptReserved": true
+        },
+        {
+          "id": "ig.profile.saved",
+          "pattern": "/*/saved/**",
+          "category": "profile",
+          "action": "allow",
+          "verified": false,
+          "exceptReserved": true,
+          "note": "Your saved collections."
+        },
+        {
+          "id": "ig.profile.followers",
+          "pattern": "/*/followers",
+          "category": "profile",
+          "action": "allow",
+          "verified": false,
+          "exceptReserved": true
+        },
+        {
+          "id": "ig.profile.following",
+          "pattern": "/*/following",
+          "category": "profile",
+          "action": "allow",
+          "verified": false,
+          "exceptReserved": true
+        },
+        {
+          "id": "ig.profile",
+          "pattern": "/*",
+          "category": "profile",
+          "action": "allow",
+          "verified": false,
+          "exceptReserved": true,
+          "note": "Any /<username>. Other people's profiles are browsable; their grids lead to single posts only."
+        }
+      ],
+      "defaultAction": "redirect",
+      "reservedFirstSegments": [
+        "accounts",
+        "direct",
+        "create",
+        "explore",
+        "reels",
+        "reel",
+        "p",
+        "tv",
+        "stories",
+        "challenge",
+        "auth_platform",
+        "two_factor",
+        "consent",
+        "legal",
+        "about",
+        "developer",
+        "api",
+        "graphql",
+        "ajax",
+        "web",
+        "emails",
+        "oauth",
+        "session",
+        "privacy",
+        "terms",
+        "directory",
+        "lite",
+        "nametag",
+        "qr",
+        "topics",
+        "locations",
+        "live",
+        "threads",
+        "data",
+        "download",
+        "invites",
+        "static",
+        "your_activity",
+        "ar",
+        "music",
+        "audio",
+        "popular",
+        "fragment"
+      ],
+      "hideRules": [
+        {
+          "id": "ig.nav.reels",
+          "selector": "a[href=\"/reels/\"], a[href^=\"/reels/\"]",
+          "verified": false,
+          "note": "Reels tab in the bottom bar / side nav. href-based, so it survives class-name churn."
+        },
+        {
+          "id": "ig.nav.explore",
+          "selector": "a[href=\"/explore/\"], a[href^=\"/explore/\"]",
+          "verified": false,
+          "note": "Explore / search tab. Also hides 'Suggested for you' links that point into /explore/people."
+        },
+        {
+          "id": "ig.nav.home",
+          "selector": "a[href=\"/\"]",
+          "verified": false,
+          "note": "Home links (logo, home tab). Route guard redirects / anyway; this just removes the button."
+        },
+        {
+          "id": "ig.story.rings",
+          "selector": "a[href^=\"/stories/\"]",
+          "verified": false,
+          "note": "Story ring links on profiles and in the inbox. Guess: rings may be buttons, not links."
+        }
+      ]
+    },
+    {
+      "platform": "tiktok",
+      "displayName": "TikTok",
+      "primaryHosts": [
+        "www.tiktok.com",
+        "tiktok.com",
+        "m.tiktok.com"
+      ],
+      "extraHosts": [
+        {
+          "host": "vm.tiktok.com",
+          "category": "singleItem",
+          "note": "Share short links; they redirect to /@user/video/<id>, which is classified again."
+        },
+        {
+          "host": "vt.tiktok.com",
+          "category": "singleItem",
+          "note": "As vm.tiktok.com."
+        }
+      ],
+      "ssoHosts": [
+        "accounts.google.com",
+        "appleid.apple.com",
+        "www.facebook.com",
+        "m.facebook.com",
+        "facebook.com",
+        "api.twitter.com",
+        "twitter.com",
+        "x.com"
+      ],
+      "landingPath": "/tiktokstudio/upload",
+      "shortcuts": [
+        {
+          "id": "upload",
+          "title": "Upload",
+          "symbol": "arrow.up.square",
+          "path": "/tiktokstudio/upload"
+        },
+        {
+          "id": "content",
+          "title": "Posts",
+          "symbol": "square.grid.2x2",
+          "path": "/tiktokstudio/content"
+        },
+        {
+          "id": "comments",
+          "title": "Comments",
+          "symbol": "text.bubble",
+          "path": "/tiktokstudio/comment"
+        },
+        {
+          "id": "messages",
+          "title": "Messages",
+          "symbol": "paperplane",
+          "path": "/messages"
+        }
+      ],
+      "routes": [
+        {
+          "id": "tt.feed",
+          "pattern": "/",
+          "category": "forYou",
+          "action": "redirect",
+          "verified": false,
+          "note": "Logged-in home is the For You feed."
+        },
+        {
+          "id": "tt.foryou",
+          "pattern": "/foryou/**",
+          "category": "forYou",
+          "action": "redirect",
+          "verified": false
+        },
+        {
+          "id": "tt.following",
+          "pattern": "/following/**",
+          "category": "forYou",
+          "action": "redirect",
+          "verified": false
+        },
+        {
+          "id": "tt.friends",
+          "pattern": "/friends/**",
+          "category": "forYou",
+          "action": "redirect",
+          "verified": false
+        },
+        {
+          "id": "tt.explore",
+          "pattern": "/explore/**",
+          "category": "explore",
+          "action": "redirect",
+          "verified": false
+        },
+        {
+          "id": "tt.discover",
+          "pattern": "/discover/**",
+          "category": "explore",
+          "action": "redirect",
+          "verified": false
+        },
+        {
+          "id": "tt.tag",
+          "pattern": "/tag/**",
+          "category": "explore",
+          "action": "redirect",
+          "verified": false
+        },
+        {
+          "id": "tt.music",
+          "pattern": "/music/**",
+          "category": "explore",
+          "action": "redirect",
+          "verified": false
+        },
+        {
+          "id": "tt.live",
+          "pattern": "/live/**",
+          "category": "live",
+          "action": "redirect",
+          "verified": false
+        },
+        {
+          "id": "tt.user.live",
+          "pattern": "/@*/live/**",
+          "category": "live",
+          "action": "redirect",
+          "verified": false
+        },
+        {
+          "id": "tt.search",
+          "pattern": "/search/**",
+          "category": "search",
+          "action": "redirect",
+          "verified": false
+        },
+        {
+          "id": "tt.auth.login",
+          "pattern": "/login/**",
+          "category": "auth",
+          "action": "allow",
+          "verified": false
+        },
+        {
+          "id": "tt.auth.signup",
+          "pattern": "/signup/**",
+          "category": "auth",
+          "action": "allow",
+          "verified": false
+        },
+        {
+          "id": "tt.auth.passport",
+          "pattern": "/passport/**",
+          "category": "auth",
+          "action": "allow",
+          "verified": false,
+          "note": "Guess: account/verification pages."
+        },
+        {
+          "id": "tt.studio.upload",
+          "pattern": "/tiktokstudio/upload/**",
+          "category": "create",
+          "action": "allow",
+          "verified": false,
+          "note": "TikTok Studio upload (reported working in Safari despite an 'unsupported browser' banner)."
+        },
+        {
+          "id": "tt.studio",
+          "pattern": "/tiktokstudio/**",
+          "category": "manage",
+          "action": "allow",
+          "verified": false,
+          "note": "Posts, comments, analytics. Exact sub-paths unverified."
+        },
+        {
+          "id": "tt.upload.legacy",
+          "pattern": "/upload/**",
+          "category": "create",
+          "action": "allow",
+          "verified": false,
+          "note": "Legacy upload URL; reportedly redirects to TikTok Studio."
+        },
+        {
+          "id": "tt.creator.center",
+          "pattern": "/creator-center/**",
+          "category": "manage",
+          "action": "allow",
+          "verified": false,
+          "note": "Guess: older creator tools."
+        },
+        {
+          "id": "tt.messages",
+          "pattern": "/messages/**",
+          "category": "inbox",
+          "action": "allow",
+          "verified": false,
+          "note": "Guess: desktop-web inbox path."
+        },
+        {
+          "id": "tt.notifications",
+          "pattern": "/notifications/**",
+          "category": "notifications",
+          "action": "allow",
+          "verified": false,
+          "note": "Guess: may not exist as a page (inbox is a panel)."
+        },
+        {
+          "id": "tt.settings",
+          "pattern": "/setting/**",
+          "category": "settings",
+          "action": "allow",
+          "verified": false
+        },
+        {
+          "id": "tt.video.single",
+          "pattern": "/@*/video/*",
+          "category": "singleItem",
+          "action": "allow",
+          "verified": false,
+          "note": "One video. Leak test L-6: recommended videos / swipe-to-next under it."
+        },
+        {
+          "id": "tt.photo.single",
+          "pattern": "/@*/photo/*",
+          "category": "singleItem",
+          "action": "allow",
+          "verified": false
+        },
+        {
+          "id": "tt.profile",
+          "pattern": "/@*",
+          "category": "profile",
+          "action": "allow",
+          "verified": false
+        }
+      ],
+      "defaultAction": "redirect",
+      "reservedFirstSegments": [],
+      "hideRules": [
+        {
+          "id": "tt.nav.foryou",
+          "selector": "a[href=\"/\"], a[href=\"/foryou\"], a[href^=\"/foryou?\"]",
+          "verified": false,
+          "note": "For You links in the side nav."
+        },
+        {
+          "id": "tt.nav.explore",
+          "selector": "a[href^=\"/explore\"]",
+          "verified": false,
+          "note": "Explore link."
+        },
+        {
+          "id": "tt.nav.following",
+          "selector": "a[href^=\"/following\"], a[href^=\"/friends\"]",
+          "verified": false,
+          "note": "Following / Friends feeds."
+        },
+        {
+          "id": "tt.nav.live",
+          "selector": "a[href^=\"/live\"]",
+          "verified": false,
+          "note": "LIVE link."
+        },
+        {
+          "id": "tt.recommend",
+          "selector": "[data-e2e^=\"recommend\"]",
+          "verified": false,
+          "note": "Guess: TikTok tags many elements with data-e2e attributes; recommendation lists may use a 'recommend' prefix."
+        }
+      ]
+    }
+  ]
+}

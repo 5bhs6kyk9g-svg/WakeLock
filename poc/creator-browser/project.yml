@@ -1,0 +1,66 @@
+# XcodeGen spec for the Creator Browser proof of concept.
+# Standalone: does not touch WakeLock.xcodeproj or any WakeLock target.
+#   brew install xcodegen
+#   cd poc/creator-browser && xcodegen generate && open CreatorBrowserPoC.xcodeproj
+name: CreatorBrowserPoC
+
+options:
+  bundleIdPrefix: com.example.creatorbrowserpoc
+  deploymentTarget:
+    iOS: "17.0"   # WKWebsiteDataStore(forIdentifier:) needs iOS 17
+  createIntermediateGroups: true
+
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    # Set your own team here or in Xcode's Signing & Capabilities.
+    DEVELOPMENT_TEAM: ""
+    CODE_SIGN_STYLE: Automatic
+
+packages:
+  CreatorBrowserKit:
+    path: CreatorBrowserKit
+
+targets:
+  CreatorBrowserPoC:
+    type: application
+    platform: iOS
+    sources:
+      - path: App/Sources
+    dependencies:
+      - package: CreatorBrowserKit
+        product: CreatorBrowserKit
+      - sdk: FamilyControls.framework
+      - sdk: ManagedSettings.framework
+    entitlements:
+      path: App/Resources/CreatorBrowserPoC.entitlements
+      properties:
+        # Family Controls (Development) is self-serve for any paid team; only the
+        # Shield lab uses it. Remove this and ShieldLab.swift if you cannot add it.
+        com.apple.developer.family-controls: true
+    info:
+      path: App/Resources/Info.plist
+      properties:
+        CFBundleDisplayName: Creator PoC
+        CFBundleShortVersionString: "0.1.0"
+        CFBundleVersion: "1"
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        ITSAppUsesNonExemptEncryption: false
+        # <input type="file"> in WKWebView offers "Take Photo or Video", which needs these.
+        NSCameraUsageDescription: "Lets you take a photo or video to post, when the website asks for one."
+        NSMicrophoneUsageDescription: "Records sound with videos you choose to capture for a post."
+        NSPhotoLibraryUsageDescription: "Lets you choose photos and videos to post."
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.example.creatorbrowserpoc.app
+        TARGETED_DEVICE_FAMILY: "1"
+        ENABLE_PREVIEWS: YES
+
+schemes:
+  CreatorBrowserPoC:
+    build:
+      targets:
+        CreatorBrowserPoC: all
+    run:
+      config: Debug
