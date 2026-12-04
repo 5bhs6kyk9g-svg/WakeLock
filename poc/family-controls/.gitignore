@@ -1,0 +1,4 @@
+FCPoC.xcodeproj/
+Generated/
+.build/
+.swiftpm/

@@ -1,0 +1,8 @@
+// Family Controls PoC signing. DEVELOPMENT signing only: the PoC is never distributed and its
+// bundle IDs are never submitted for Family Controls (Distribution).
+//
+// Separate bundle IDs and App Group from WakeLock (com.wakelock.app74fca0 / group.com.wakelock.app74fca0),
+// so installing the PoC registers nothing on WakeLock's App IDs and both can live on one iPhone.
+DEVELOPMENT_TEAM = U3SZLD2NU2
+POC_BUNDLE_ID = com.wakelock.fcpoc74fca0
+POC_APP_GROUP = group.$(POC_BUNDLE_ID)

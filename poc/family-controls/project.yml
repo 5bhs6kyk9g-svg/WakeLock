@@ -1,0 +1,133 @@
+# XcodeGen spec for the Family Controls proof of concept (development entitlement only).
+#   brew install xcodegen      # free
+#   cd poc/family-controls && xcodegen generate && open FCPoC.xcodeproj
+# The generated FCPoC.xcodeproj and Generated/ are not committed (see .gitignore). Signing: Config/PoC.xcconfig.
+# Steps and tests: docs/validation/family-controls/DEVICE_TESTS.md
+name: FCPoC
+options:
+  bundleIdPrefix: com.wakelock.fcpoc74fca0
+  deploymentTarget:
+    iOS: "26.0"
+  createIntermediateGroups: true
+configFiles:
+  Debug: Config/PoC.xcconfig
+  Release: Config/PoC.xcconfig
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    CODE_SIGN_STYLE: Automatic
+    TARGETED_DEVICE_FAMILY: "1"
+    IPHONEOS_DEPLOYMENT_TARGET: "26.0"
+    GENERATE_INFOPLIST_FILE: NO
+    CURRENT_PROJECT_VERSION: "1"
+    MARKETING_VERSION: "0.1"
+
+targets:
+  FCPoC:
+    type: application
+    platform: iOS
+    sources:
+      - App
+      - Shared
+      - Core
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(POC_BUNDLE_ID)
+        PRODUCT_NAME: FC PoC
+    info:
+      path: Generated/App-Info.plist
+      properties:
+        CFBundleDisplayName: FC PoC
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        UILaunchScreen: {}
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+        PoCAppGroup: $(POC_APP_GROUP)
+    entitlements:
+      path: Generated/App.entitlements
+      properties:
+        com.apple.developer.family-controls: true
+        com.apple.security.application-groups: [$(POC_APP_GROUP)]
+    dependencies:
+      - target: FCPoCMonitor
+      - target: FCPoCShieldConfig
+      - target: FCPoCShieldAction
+
+  FCPoCMonitor:
+    type: app-extension
+    platform: iOS
+    sources: [Monitor, Shared, Core]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(POC_BUNDLE_ID).monitor
+    info:
+      path: Generated/Monitor-Info.plist
+      properties:
+        CFBundleDisplayName: FC PoC Monitor
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        PoCAppGroup: $(POC_APP_GROUP)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.deviceactivity.monitor-extension
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).PoCMonitor
+    entitlements:
+      path: Generated/Monitor.entitlements
+      properties:
+        com.apple.developer.family-controls: true
+        com.apple.security.application-groups: [$(POC_APP_GROUP)]
+
+  FCPoCShieldConfig:
+    type: app-extension
+    platform: iOS
+    sources: [ShieldConfig, Shared, Core]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(POC_BUNDLE_ID).shieldconfig
+    info:
+      path: Generated/ShieldConfig-Info.plist
+      properties:
+        CFBundleDisplayName: FC PoC Shield
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        PoCAppGroup: $(POC_APP_GROUP)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.ManagedSettingsUI.shield-configuration-service
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).PoCShieldConfiguration
+    entitlements:
+      path: Generated/ShieldConfig.entitlements
+      properties:
+        com.apple.developer.family-controls: true
+        com.apple.security.application-groups: [$(POC_APP_GROUP)]
+
+  FCPoCShieldAction:
+    type: app-extension
+    platform: iOS
+    sources: [ShieldAction, Shared, Core]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(POC_BUNDLE_ID).shieldaction
+    info:
+      path: Generated/ShieldAction-Info.plist
+      properties:
+        CFBundleDisplayName: FC PoC Shield Action
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        PoCAppGroup: $(POC_APP_GROUP)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.ManagedSettings.shield-action-service
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).PoCShieldAction
+    entitlements:
+      path: Generated/ShieldAction.entitlements
+      properties:
+        com.apple.developer.family-controls: true
+        com.apple.security.application-groups: [$(POC_APP_GROUP)]
+
+schemes:
+  FCPoC:
+    build:
+      targets:
+        FCPoC: all
+    run:
+      config: Debug
+# Core unit tests run through Package.swift (`swift test`, or open Package.swift in Xcode).
