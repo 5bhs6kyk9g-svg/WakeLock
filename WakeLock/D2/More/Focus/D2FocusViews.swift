@@ -129,6 +129,7 @@ struct D2FocusSessionView: View {
     }
 }
 
+@MainActor
 enum D2FocusTimes {
     static func endsLine(_ s: MoreFocusSession) -> String {
         "ends \(D2Format.time(s.end, calendar: .autoupdatingCurrent, style: D2EngineAdapter.clockStyle))"
