@@ -154,10 +154,13 @@ public enum MoreReadiness {
         switch i.alarm {
         case .armed(let next):
             return "Ready for \(weekday(next, calendar: i.calendar)) · \(D2Format.time(next, calendar: i.calendar, style: i.clockStyle))"
+        case .unverified(let next):
+            return "Not verified · \(weekday(next, calendar: i.calendar)) \(D2Format.time(next, calendar: i.calendar, style: i.clockStyle))"
         case .arming: return "Arming"
         case .notArmed: return "Not ready: alarm not armed"
         case .paused: return "Arming paused"
         case .permissionDenied: return "Not ready: Alarms off"
+        case .permissionNotAsked: return "Not ready: Alarms not allowed"
         case .noAlarms: return "No alarm set"
         }
     }
@@ -180,6 +183,10 @@ public enum MoreReadiness {
         switch i.alarm {
         case .armed(let next):
             return item("Allowed · \(weekday(next, calendar: i.calendar)) \(t(next)) armed", .ok, nil)
+        case .unverified(let next):
+            // Reconcile re-reads AlarmKit and arms whatever is missing.
+            return item("Allowed · \(weekday(next, calendar: i.calendar)) \(t(next)) not verified. Couldn't check iOS alarms.",
+                        .needsAction, .armNow)
         case .arming:
             return item("Allowed · arming now", .ok, nil)
         case .notArmed(let next):
@@ -188,6 +195,8 @@ public enum MoreReadiness {
             return item("Allowed · arming paused by Emergency", .needsAction, .resumeArming)
         case .permissionDenied:
             return item("Off for WakeLock in iOS Settings. Nothing can ring.", .needsAction, .openSystemSettings)
+        case .permissionNotAsked:
+            return item("Not allowed yet. Nothing can ring until you allow it.", .needsAction, .allowAlarms)
         case .noAlarms:
             return item("Allowed · no alarm set", .ok, nil)
         }

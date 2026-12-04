@@ -151,10 +151,12 @@ public enum MoreFailures {
             let arming: String
             switch i.alarm {
             case .armed(let next): arming = "Alarm armed · \(t(next)) local."
+            case .unverified(let next): arming = "\(t(next)) local is not verified yet."
             case .arming: arming = "Arming now in local time."
             case .notArmed(let next): arming = next.map { "\(t($0)) local is not armed yet." } ?? "Your next alarm is not armed yet."
             case .paused: arming = "Arming is paused."
             case .permissionDenied: arming = "Alarms are off for WakeLock."
+            case .permissionNotAsked: arming = "Alarms aren't allowed for WakeLock yet."
             case .noAlarms: arming = "No alarm is set."
             }
             let wake = nextAlarm(i.alarm).map { "Wake time is \(t($0)) local." } ?? "Alarms follow local time."
@@ -174,9 +176,9 @@ public enum MoreFailures {
 
     static func nextAlarm(_ a: AlarmReadiness) -> Date? {
         switch a {
-        case .armed(let d): return d
+        case .armed(let d), .unverified(let d): return d
         case .arming(let d), .notArmed(let d): return d
-        case .paused, .permissionDenied, .noAlarms: return nil
+        case .paused, .permissionDenied, .permissionNotAsked, .noAlarms: return nil
         }
     }
 

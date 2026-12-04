@@ -113,6 +113,8 @@ public enum TodayAction: Equatable, Sendable {
     case armNow
     case resumeArming
     case openAlarmSettings
+    /// The Alarms permission was never asked: "Allow alarms" requests it.
+    case allowAlarms
     case runTestAlarm
     case reviewTomorrow
     /// 1b: Desk Lock pending → the existing Desk proof flow ("Scan code at your Mac").
@@ -129,6 +131,7 @@ public enum TodayAction: Equatable, Sendable {
         case .armNow: return "Arm now"
         case .resumeArming: return "Resume arming"
         case .openAlarmSettings: return "Open iOS Settings"
+        case .allowAlarms: return "Allow alarms"
         case .runTestAlarm: return "Run test alarm"
         case .reviewTomorrow: return "Review tomorrow"
         case .scanAtMac: return "Scan code at your Mac"
@@ -141,7 +144,7 @@ public enum TodayAction: Equatable, Sendable {
     /// The single primary (off-white) button on the screen; others are secondary.
     public var isPrimary: Bool {
         switch self {
-        case .lockIn, .scanAtMac, .armNow: return true
+        case .lockIn, .scanAtMac, .armNow, .allowAlarms: return true
         default: return false
         }
     }
@@ -151,6 +154,7 @@ public enum TodayAction: Equatable, Sendable {
         case .armNow: self = .armNow
         case .resumeArming: self = .resumeArming
         case .openAlarmSettings: self = .openAlarmSettings
+        case .allowAlarms: self = .allowAlarms
         case .runTestAlarm: self = .runTestAlarm
         case .reviewTomorrow: self = .reviewTomorrow
         }
@@ -450,8 +454,9 @@ public enum TodayScreenResolver {
     static func lightsOutAlarmStatus(_ a: AlarmReadiness, time: (Date) -> String) -> String? {
         switch a {
         case .armed(let next): return "Alarm armed" + D2Format.separator + time(next)
+        case .unverified(let next): return "Alarm not verified" + D2Format.separator + time(next)
         case .arming: return "Alarm arming"
-        case .notArmed, .paused, .permissionDenied: return "Alarm not armed"
+        case .notArmed, .paused, .permissionDenied, .permissionNotAsked: return "Alarm not armed"
         case .noAlarms: return nil
         }
     }
@@ -663,6 +668,7 @@ public enum TodayOrderedList {
                 let armed: String
                 switch i.alarm {
                 case .armed: armed = "alarm armed"
+                case .unverified: armed = "alarm not verified"
                 case .arming: armed = "alarm arming"
                 case .noAlarms: armed = "no alarm"
                 default: armed = "alarm not armed"

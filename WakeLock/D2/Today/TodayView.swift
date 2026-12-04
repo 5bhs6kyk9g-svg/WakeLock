@@ -63,6 +63,9 @@ struct TodayView: View {
             Task { await engine.resumeArming() }
         case .openAlarmSettings:
             WL.openSystemSettings()
+        case .allowAlarms:
+            // Never asked yet: the system prompt (existing engine API), then it re-checks and arms.
+            Task { await engine.requestAlarmsPermission() }
         default:
             break
         }

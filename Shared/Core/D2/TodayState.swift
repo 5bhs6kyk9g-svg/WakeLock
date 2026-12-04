@@ -48,8 +48,11 @@ public struct TodayItem: Equatable, Sendable, Identifiable {
 /// AlarmKit arming, from `AlarmEngine.status(now:)` / `coverage(now:)` (RC U8), never from
 /// schedules alone.
 public enum AlarmReadiness: Equatable, Sendable {
-    /// The next wake alarm is fully armed.
+    /// The next wake alarm is fully armed, verified against a successful AlarmKit read (RC U8).
     case armed(next: Date)
+    /// The status says armed, but the last AlarmKit read failed (`systemReadFailed`), so it is
+    /// computed from a stale list: never shown with ✓ (v1.2 "Not verified").
+    case unverified(next: Date)
     /// Arming is in progress.
     case arming(next: Date?)
     /// The next alarm is not (fully) armed.
@@ -58,8 +61,49 @@ public enum AlarmReadiness: Equatable, Sendable {
     case paused
     /// Alarms are off for WakeLock in iOS Settings.
     case permissionDenied
+    /// The Alarms permission was never requested: iOS Settings has no switch yet, so the fix is
+    /// to ask (`requestAlarmsPermission()`), not to open Settings.
+    case permissionNotAsked
     /// No alarm is set.
     case noAlarms
+}
+
+/// The engine's `HomeStatus` (app target), mirrored so the mapping to `AlarmReadiness` is pure
+/// and tested. `arming` drops the progress count (readiness doesn't show it).
+public enum AlarmEngineStatus: Equatable, Sendable {
+    case noAlarms, needsPermission, paused, arming, ringing, armed, incomplete, notArmed
+}
+
+/// `AlarmEngine` state → `AlarmReadiness` (D2EngineAdapter.alarm). ✓ (`.armed`) only for a next
+/// morning iOS verifiably holds in full (RC U8), matching v1.2 HomeModel / ReadinessView:
+///  - `.ringing` is reported before pause, permission and health are checked, so they are checked
+///    here; it is never ✓ unless `health(next).isComplete` (v1.2 never shows Ready while ringing).
+///  - a failed AlarmKit read (`systemReadFailed`) makes an otherwise armed morning `.unverified`.
+///  - `.needsPermission` splits into never asked (request it) and denied (iOS Settings).
+public enum AlarmReadinessMapper {
+    public static func readiness(status: AlarmEngineStatus, next: Date?, nextComplete: Bool, paused: Bool,
+                                 permission: MorePermission, readFailed: Bool) -> AlarmReadiness {
+        func verified(_ d: Date) -> AlarmReadiness {
+            guard nextComplete else { return .notArmed(next: d) }
+            return readFailed ? .unverified(next: d) : .armed(next: d)
+        }
+        func permissionState() -> AlarmReadiness { permission == .notAsked ? .permissionNotAsked : .permissionDenied }
+        switch status {
+        case .noAlarms: return .noAlarms
+        case .needsPermission: return permissionState()
+        case .paused: return .paused
+        case .arming: return .arming(next: next)
+        case .ringing:
+            if permission != .allowed { return permissionState() }
+            if paused { return .paused }
+            guard let next else { return .noAlarms }
+            return verified(next)
+        case .armed:
+            guard let next else { return .noAlarms }
+            return verified(next)
+        case .incomplete, .notArmed: return .notArmed(next: next)
+        }
+    }
 }
 
 public enum BlockingReadiness: Equatable, Sendable {
@@ -152,10 +196,12 @@ public struct ReadinessRowModel: Equatable, Sendable {
         func t(_ d: Date) -> String { D2Format.time(d, calendar: calendar, style: style, meridiem: false) }
         switch alarm {
         case .armed(let next): cells.append(.init(kind: .alarm, text: "Alarm \(t(next)) ✓", tone: .normal))
+        case .unverified(let next): cells.append(.init(kind: .alarm, text: "Alarm \(t(next))" + D2Format.separator + "not verified", tone: .warning))
         case .arming: cells.append(.init(kind: .alarm, text: "Alarm arming", tone: .warning))
         case .notArmed: cells.append(.init(kind: .alarm, text: "Alarm not armed", tone: .critical))
         case .paused: cells.append(.init(kind: .alarm, text: "Alarms paused", tone: .critical))
         case .permissionDenied: cells.append(.init(kind: .alarm, text: "Alarms off", tone: .critical))
+        case .permissionNotAsked: cells.append(.init(kind: .alarm, text: "Alarms not allowed", tone: .critical))
         case .noAlarms: cells.append(.init(kind: .alarm, text: "No alarm", tone: .normal))
         }
         switch blocking {
@@ -197,6 +243,8 @@ public enum GuidanceAction: Equatable, Sendable {
     case armNow
     case resumeArming
     case openAlarmSettings
+    /// The Alarms permission was never asked: request it (existing `requestAlarmsPermission()`).
+    case allowAlarms
     case runTestAlarm
     case reviewTomorrow
 }
@@ -310,7 +358,11 @@ public enum TodayResolver {
             return state(.alarmsOff,
                          TodayHero(eyebrow: "ALARMS OFF", primary: "Off", detail: nil, isTimer: false),
                          "Alarms are off for WakeLock in iOS Settings. Turn them on to arm.", .openAlarmSettings)
-        case .armed, .arming, .noAlarms:
+        case .permissionNotAsked:
+            return state(.alarmsOff,
+                         TodayHero(eyebrow: "ALARMS NOT ALLOWED", primary: "Off", detail: nil, isTimer: false),
+                         "WakeLock isn't allowed to set alarms yet. Allow alarms to arm.", .allowAlarms)
+        case .armed, .unverified, .arming, .noAlarms:
             break
         }
 

@@ -312,7 +312,7 @@ struct TodayScreenView: View {
 
     private func icon(_ a: TodayAction) -> LIIcon? {
         switch a {
-        case .armNow, .resumeArming, .runTestAlarm: return .alarm
+        case .armNow, .resumeArming, .runTestAlarm, .allowAlarms: return .alarm
         case .openAlarmSettings: return .gear
         case .reviewTomorrow: return .calendar
         case .scanAtMac: return .desk
@@ -329,7 +329,7 @@ struct TodayScreenView: View {
         case .scanAtMac: routes.openDeskProof()
         case .lockIn(let minutes): routes.lockIn(minutes)
         case .holdToEndEarly, .endFlexible: routes.endFocusEarly()
-        case .armNow, .resumeArming, .openAlarmSettings: perform(a)
+        case .armNow, .resumeArming, .openAlarmSettings, .allowAlarms: perform(a)
         }
     }
 

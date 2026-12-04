@@ -187,10 +187,12 @@ struct D2SettingsView: View {
     private func armingValue(now: Date) -> String {
         switch D2EngineAdapter.alarm(engine, now: now) {
         case .armed: return "Armed"
+        case .unverified: return "Not verified"
         case .arming: return "Arming"
         case .notArmed: return "Not armed"
         case .paused: return "Paused"
         case .permissionDenied: return "Alarms off"
+        case .permissionNotAsked: return "Not allowed"
         case .noAlarms: return "No alarm"
         }
     }

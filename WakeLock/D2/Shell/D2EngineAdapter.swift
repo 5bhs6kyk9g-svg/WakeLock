@@ -37,16 +37,26 @@ enum D2EngineAdapter {
 
     // MARK: Pieces
 
+    /// Pure mapping (AlarmReadinessMapper, tested in D2CoreTests): `.ringing` is ✓ only when the
+    /// next morning is fully held; a failed AlarmKit read is "not verified"; a never-asked Alarms
+    /// permission offers "Allow alarms" rather than iOS Settings.
     static func alarm(_ engine: AlarmEngine, now: Date) -> AlarmReadiness {
-        let next = engine.nextOccurrence(now: now)?.start
+        let next = engine.nextOccurrence(now: now)
+        let status: AlarmEngineStatus
         switch engine.status(now: now) {
-        case .noAlarms: return .noAlarms
-        case .needsPermission: return .permissionDenied
-        case .paused: return .paused
-        case .arming: return .arming(next: next)
-        case .ringing, .armed: return next.map { .armed(next: $0) } ?? .noAlarms
-        case .incomplete, .notArmed: return .notArmed(next: next)
+        case .noAlarms: status = .noAlarms
+        case .needsPermission: status = .needsPermission
+        case .paused: status = .paused
+        case .arming: status = .arming
+        case .ringing: status = .ringing
+        case .armed: status = .armed
+        case .incomplete: status = .incomplete
+        case .notArmed: status = .notArmed
         }
+        return AlarmReadinessMapper.readiness(status: status, next: next?.start,
+                                              nextComplete: next.map { engine.health($0, now: now).isComplete } ?? false,
+                                              paused: engine.paused, permission: alarmPermission(engine),
+                                              readFailed: engine.systemReadFailed)
     }
 
     static func blocking(_ engine: AlarmEngine) -> BlockingReadiness {

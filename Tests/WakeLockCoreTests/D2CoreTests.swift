@@ -311,6 +311,66 @@ final class D2CoreTests: XCTestCase {
         XCTAssertEqual(inBlock.readiness.worstTone, .critical)
     }
 
+    // MARK: Engine status → AlarmReadiness (review M2 / m3)
+
+    private func map(_ status: AlarmEngineStatus, next: Date? = nil, complete: Bool = true, paused: Bool = false,
+                     permission: MorePermission = .allowed, readFailed: Bool = false) -> AlarmReadiness {
+        AlarmReadinessMapper.readiness(status: status, next: next, nextComplete: complete, paused: paused,
+                                       permission: permission, readFailed: readFailed)
+    }
+
+    func testRingingIsArmedOnlyWhenTheNextMorningIsFullyHeld() {
+        let n = at(4, 0, day: 9)
+        XCTAssertEqual(map(.ringing, next: n, complete: true), .armed(next: n))
+        XCTAssertEqual(map(.ringing, next: n, complete: false), .notArmed(next: n))
+        XCTAssertEqual(map(.ringing, next: nil), .noAlarms)
+        XCTAssertEqual(map(.ringing, next: n, paused: true), .paused)
+        XCTAssertEqual(map(.ringing, next: n, permission: .denied), .permissionDenied)
+        XCTAssertEqual(map(.ringing, next: n, readFailed: true), .unverified(next: n))
+        let row = ReadinessRowModel.make(alarm: map(.ringing, next: n, complete: false), blocking: .notSetUp, mac: .notSetUp,
+                                         calendar: cal, style: .twelveHour)
+        XCTAssertFalse(row.text.contains("✓"))
+    }
+
+    func testFailedSystemReadIsNotVerifiedAndNeverChecked() {
+        let n = at(4, 0, day: 9)
+        let r = map(.armed, next: n, readFailed: true)
+        XCTAssertEqual(r, .unverified(next: n))
+        let row = ReadinessRowModel.make(alarm: r, blocking: .notSetUp, mac: .notSetUp, calendar: cal, style: .twelveHour)
+        XCTAssertEqual(row.cells.first?.text, "Alarm 4:00 · not verified")
+        XCTAssertEqual(row.cells.first?.tone, .warning)
+        XCTAssertFalse(row.text.contains("✓"))
+        XCTAssertEqual(map(.armed, next: n), .armed(next: n))
+        XCTAssertEqual(map(.armed, next: n, complete: false), .notArmed(next: n), "never ✓ without full health")
+        XCTAssertEqual(map(.notArmed, next: n, readFailed: true), .notArmed(next: n))
+        // Today keeps its normal hero; the readiness row carries the warning.
+        let t = TodayResolver.resolve(inputs(at(14, 30), alarm: r))
+        XCTAssertEqual(t.mode, .free)
+        XCTAssertEqual(t.readiness.worstTone, .warning)
+        XCTAssertEqual(TodayScreenResolver.lightsOutAlarmStatus(r, time: { _ in "4:00" }), "Alarm not verified · 4:00")
+    }
+
+    func testOtherEngineStatusesMapAsBefore() {
+        let n = at(4, 0, day: 9)
+        XCTAssertEqual(map(.noAlarms), .noAlarms)
+        XCTAssertEqual(map(.paused, next: n), .paused)
+        XCTAssertEqual(map(.arming, next: n), .arming(next: n))
+        XCTAssertEqual(map(.incomplete, next: n), .notArmed(next: n))
+        XCTAssertEqual(map(.notArmed, next: nil), .notArmed(next: nil))
+        XCTAssertEqual(map(.armed, next: nil), .noAlarms)
+    }
+
+    func testNeverAskedAlarmsPermissionOffersAllowAlarmsNotSettings() {
+        XCTAssertEqual(map(.needsPermission, permission: .notAsked), .permissionNotAsked)
+        XCTAssertEqual(map(.needsPermission, permission: .denied), .permissionDenied)
+        let s = TodayResolver.resolve(inputs(at(20, 0), alarm: .permissionNotAsked))
+        XCTAssertEqual(s.mode, .alarmsOff)
+        XCTAssertEqual(s.action, .allowAlarms)
+        XCTAssertEqual(TodayAction(.allowAlarms).title, "Allow alarms")
+        XCTAssertEqual(s.readiness.cells.first?.text, "Alarms not allowed")
+        XCTAssertEqual(TodayResolver.resolve(inputs(at(20, 0), alarm: .permissionDenied)).action, .openAlarmSettings)
+    }
+
     func testRingingPreemptsEverything() {
         let s = TodayResolver.resolve(inputs(at(4, 45), items: items(status: .upcoming), ringing: .wake))
         XCTAssertEqual(s.mode, .ringing); XCTAssertEqual(s.guidance, "Feet on the floor. The day has begun.")
