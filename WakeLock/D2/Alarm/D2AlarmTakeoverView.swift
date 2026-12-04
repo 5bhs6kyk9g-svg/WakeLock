@@ -26,10 +26,16 @@ struct D2AlarmTakeoverView: View {
     /// Opens the existing Readiness sheet / screen.
     var openReadiness: (() -> Void)?
 
-    init(onBackToToday: @escaping () -> Void, openBedtimeUnlock: (() -> Void)? = nil, openReadiness: (() -> Void)? = nil) {
+    /// Tells the shell while I'M UP is ending or a result screen is up, so a Desk Lock session
+    /// that overlaps the wake alarm doesn't replace this view before the result is shown (m5).
+    var onHoldingResult: ((Bool) -> Void)?
+
+    init(onBackToToday: @escaping () -> Void, openBedtimeUnlock: (() -> Void)? = nil, openReadiness: (() -> Void)? = nil,
+         onHoldingResult: ((Bool) -> Void)? = nil) {
         self.onBackToToday = onBackToToday
         self.openBedtimeUnlock = openBedtimeUnlock
         self.openReadiness = openReadiness
+        self.onHoldingResult = onHoldingResult
     }
 
     @EnvironmentObject private var engine: AlarmEngine
@@ -64,8 +70,12 @@ struct D2AlarmTakeoverView: View {
             let now = context.date
             let running = engine.isMorningRunning(now: now)
             let isTest = running && (engine.activePhoneOccurrence(now: now)?.isTest ?? false)
+            // Wake and Desk Lock overlap: once I'M UP has ended the phone alarm, only the Desk
+            // session runs. Show the wake result first; its button continues to the Desk session.
+            let phoneDone = engine.activePhoneOccurrence(now: now) == nil && !engine.untrackedRinging
+            let showRinging = ending || (running && !(post != nil && phoneDone))
             ZStack {
-                if running || ending {
+                if showRinging {
                     ringing(now: now)
                         .transition(.opacity)
                 } else if let post {
@@ -76,7 +86,7 @@ struct D2AlarmTakeoverView: View {
                         .transition(.opacity)
                 }
             }
-            .animation(LI.Motion.animation(LI.Motion.standard, reduceMotion: reduceMotion), value: running || ending)
+            .animation(LI.Motion.animation(LI.Motion.standard, reduceMotion: reduceMotion), value: showRinging)
             .onChange(of: RunKey(running: running, isTest: isTest), initial: true) { old, new in
                 if new.running && !old.running {
                     // A new sequence started: nothing should cover it (Emergency stays reachable).
@@ -123,6 +133,13 @@ struct D2AlarmTakeoverView: View {
             D2AudibleConsentView(source: .settings) { showConsent = false }
         }
         .sensoryFeedback(.error, trigger: failureCount)
+        .onChange(of: ending || post != nil, initial: true) { _, holding in onHoldingResult?(holding) }
+    }
+
+    /// The result screens' button: "Continue to Desk Lock" when the shell will show the Desk
+    /// session next, otherwise "Back to Today".
+    private var doneTitle: String {
+        D2EngineAdapter.deskTakeoverApplies(engine, now: Date()) ? "Continue to Desk Lock" : "Back to Today"
     }
 
     // MARK: Ringing (4a / S07 / S08)
@@ -247,14 +264,14 @@ struct D2AlarmTakeoverView: View {
     private func postView(_ p: Post) -> some View {
         switch p {
         case .after(let result):
-            D2AfterImUpView(result: result, onDone: finish, openReadiness: openReadiness)
+            D2AfterImUpView(result: result, onDone: finish, openReadiness: openReadiness, doneTitle: doneTitle)
         case .wristQuestion:
             D2WristQuestionView(onDone: finish,
                                 openConsent: UIFlags.audibleFallbackConsent ? { showConsent = true } : nil)
         case .paused:
             D2AlarmPausedView(onBack: finish)
         case .wakeStopped(let wasTest):
-            D2WakeStoppedView(wasTest: wasTest, onDone: finish, openReadiness: openReadiness)
+            D2WakeStoppedView(wasTest: wasTest, onDone: finish, openReadiness: openReadiness, doneTitle: doneTitle)
         }
     }
 

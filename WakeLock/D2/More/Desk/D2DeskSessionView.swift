@@ -60,7 +60,7 @@ struct D2DeskSessionView: View {
             .scrollBounceBehavior(.basedOnSize)
         }
         .liScreen()
-        .overlay(alignment: .top) { BannerView() }
+        // No BannerView here: the shell (D2RootView) already overlays one above every takeover.
         .sensoryFeedback(.success, trigger: confirmedTrigger)
         .sheet(isPresented: $scanning) { D2DeskScannerSheet(startTyping: false) }
         .sheet(isPresented: $typing) { D2DeskScannerSheet(startTyping: true) }

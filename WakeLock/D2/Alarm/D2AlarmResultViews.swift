@@ -21,6 +21,8 @@ struct D2AfterImUpView: View {
     let result: D2WakeResult
     let onDone: () -> Void
     var openReadiness: (() -> Void)?
+    /// "Continue to Desk Lock" when a Desk Lock session takes over next (review m5).
+    var doneTitle: String = "Back to Today"
 
     @EnvironmentObject private var engine: AlarmEngine
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -65,7 +67,7 @@ struct D2AfterImUpView: View {
         }
         .scrollBounceBehavior(.basedOnSize)
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            LIButton("Back to Today", icon: .sun, variant: .primary, action: onDone)
+            LIButton(doneTitle, icon: .sun, variant: .primary, action: onDone)
                 .padding(.horizontal, LI.Space.s20)
                 .padding(.bottom, LI.Space.s8)
                 .background(LI.Colors.bg)
@@ -161,6 +163,8 @@ struct D2WakeStoppedView: View {
     let wasTest: Bool
     let onDone: () -> Void
     var openReadiness: (() -> Void)?
+    /// "Continue to Desk Lock" when a Desk Lock session takes over next (review m5).
+    var doneTitle: String = "Back to Today"
     @EnvironmentObject private var engine: AlarmEngine
 
     var body: some View {
@@ -181,7 +185,7 @@ struct D2WakeStoppedView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            LIButton("Back to Today", icon: .sun, variant: .primary, action: onDone)
+            LIButton(doneTitle, icon: .sun, variant: .primary, action: onDone)
                 .padding(.horizontal, LI.Space.s20)
                 .padding(.bottom, LI.Space.s8)
                 .background(LI.Colors.bg)

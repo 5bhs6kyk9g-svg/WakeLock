@@ -11,7 +11,9 @@
 //    ringing Home instead. The takeover stays latched until the person taps "Back to Today" after
 //    the sequence has stopped, so the I'M UP flow is never torn down mid-way.
 //  - Deep links (`wakelock://ringing|home`, AppRouter) close every sheet and push and land on
-//    Today (or the takeover).
+//    Today (or the takeover), except Emergency sheets (hub, v1.2 disarm, bedtime unlock) and
+//    Classic Home, which stay open as on v1.2 HomeView ("it's the way out"). Entering the
+//    takeover still closes everything: it has its own Emergency.
 //  - The Desk Lock presence loop and the pairing confirmation run here while the takeover isn't
 //    shown (the existing Home runs its own while it is).
 //  - The existing Home stays reachable: "Classic Home" on Today, and the Settings switch.
@@ -82,6 +84,9 @@ struct D2RootView: View {
     @State private var deskTakeover = false
     /// Bedtime unlock requested from the takeover's Emergency hub (presented over the takeover).
     @State private var takeoverBedtimeUnlock = false
+    /// The alarm takeover is ending I'M UP or showing its result: a Desk Lock session that
+    /// overlaps doesn't replace it until the person continues (review m5).
+    @State private var alarmResultShowing = false
     /// One-shot tab request written by D2 onboarding ("Design the rest of my day" → Plan).
     static let pendingTabKey = "d2.pendingTab"
 
@@ -110,7 +115,7 @@ struct D2RootView: View {
         }
         .liScreen()
         .overlay(alignment: .top) { BannerView() }
-        .onChange(of: router.homeRequest) { _, _ in closeEverything() }
+        .onChange(of: router.homeRequest) { _, _ in handleHomeRequest() }
         .onAppear { applyPendingTab() }
     }
 
@@ -138,18 +143,19 @@ struct D2RootView: View {
                             .background(LI.Colors.bg)
                     }
                 }
-        } else if deskTakeover && engine.activePhoneOccurrence(now: now) == nil && !engine.untrackedRinging {
+        } else if deskTakeover && !alarmResultShowing && engine.activePhoneOccurrence(now: now) == nil && !engine.untrackedRinging {
             // Desk Lock only (no phone alarm ringing): the D2 Desk session. It runs the Desk
             // presence loop itself. Minimise stays off (`UIFlags.deskMinimise`).
             D2DeskSessionView(onMinimise: nil, onDone: { leaveTakeover() })
         } else {
-            D2AlarmTakeoverView(onBackToToday: { leaveTakeover() },
+            D2AlarmTakeoverView(onBackToToday: { backFromAlarm() },
                                 openBedtimeUnlock: {
                                     // The hub closes itself first; present the unlock over the
                                     // takeover once that dismissal has finished.
                                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { takeoverBedtimeUnlock = true }
                                 },
-                                openReadiness: nil)
+                                openReadiness: nil,
+                                onHoldingResult: { alarmResultShowing = $0 })
                 .sheet(isPresented: $takeoverBedtimeUnlock) {
                     D2BedtimeUnlockSheet { takeoverBedtimeUnlock = false }
                 }
@@ -162,11 +168,43 @@ struct D2RootView: View {
         deskTakeover = D2EngineAdapter.deskTakeoverApplies(engine, now: Date())
     }
 
+    /// The alarm takeover's result screens: on to the Desk session if one is running now
+    /// ("Continue to Desk Lock"; it has its own exits and Back to Today), else back to Today.
+    private func backFromAlarm() {
+        alarmResultShowing = false
+        if D2EngineAdapter.deskTakeoverApplies(engine, now: Date()) {
+            deskTakeover = true
+            takeoverLatched = true
+        } else {
+            leaveTakeover()
+        }
+    }
+
     private func leaveTakeover() {
+        alarmResultShowing = false
         deskTakeover = false
         takeoverBedtimeUnlock = false
         takeoverLatched = false
         tab = .today
+    }
+
+    /// v1.2 parity (HomeView keeps Emergency disarm open on `homeRequest`): a deep link or Live
+    /// Activity tap never closes an Emergency sheet mid-hold, nor Classic Home (HomeView handles
+    /// the request itself and keeps its own Emergency disarm open).
+    private func handleHomeRequest() {
+        let keepSheet = sheet.map(Self.isEmergencySheet) ?? false
+        if !keepSheet { sheet = nil }
+        todayPath = []
+        planPath = []
+        progressPath = []
+        tab = .today
+    }
+
+    static func isEmergencySheet(_ s: D2Sheet) -> Bool {
+        switch s {
+        case .emergencyHub, .emergencyDisarm, .bedtimeUnlock: return true
+        default: return false
+        }
     }
 
     private func closeEverything() {
@@ -221,6 +259,9 @@ struct D2RootView: View {
         .sheet(item: $sheet) { s in sheetView(s) }
         .fullScreenCover(isPresented: $showClassicHome) {
             HomeView()
+                // The cover hides the shell's banner overlay: engine banners (e.g. a failed I'M UP
+                // pointing to Emergency disarm) must be visible here too.
+                .overlay(alignment: .top) { BannerView() }
                 .safeAreaInset(edge: .bottom, spacing: 0) {
                     LIButton("Back to Today", icon: .sun, variant: .secondary) { showClassicHome = false }
                         .padding(.horizontal, LI.Space.s20)

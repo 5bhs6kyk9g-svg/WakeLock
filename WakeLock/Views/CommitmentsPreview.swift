@@ -184,7 +184,11 @@ struct CommitmentTestsScreen: View {
             // not production UI. Results go to the Troubleshooting log.
             Section {
                 Button("Log AlarmKit schedule") { engine.logScheduleListing(reason: "manual") }
-                Button("Emergency: current wake alarm only") { confirmWakeStop = true }
+                // DEBUG-only device test (V1–V12) of the wake-only Emergency scope. It calls
+                // emergencyDisarm(scope: .currentWakeAlarm) on purpose even while
+                // UIFlags.wakeOnlyEmergency is OFF: it is not the production Emergency, and the
+                // whole section is compiled out of release builds.
+                Button("Debug test: wake-only Emergency scope") { confirmWakeStop = true }
                 Button("Log wrist status + audible safeguards") { engine.logAudibleSafeguards() }
                 Button("It reached my Watch (record confirmation)") {
                     engine.confirmWristDelivery(source: .devHook)
@@ -225,9 +229,9 @@ struct CommitmentTestsScreen: View {
             Button("Start escalation test") { Task { await engine.runQuickTest(audibleAfter: 60) } }
         }
         #if DEBUG
-        .confirmationDialog("Stop the wake alarm that's ringing now? Upcoming alarms, Desk Lock and blocking are not changed.",
+        .confirmationDialog("Debug test of the wake-only Emergency scope (not the production Emergency, which \(UIFlags.wakeOnlyEmergency ? "offers this scope" : "still removes every alarm")). Stops the wake alarm ringing now; upcoming alarms, Desk Lock and blocking are not changed.",
                             isPresented: $confirmWakeStop, titleVisibility: .visible) {
-            Button("Stop this wake alarm", role: .destructive) { Task { await engine.emergencyDisarm(scope: .currentWakeAlarm) } }
+            Button("Run debug test: stop this wake alarm", role: .destructive) { Task { await engine.emergencyDisarm(scope: .currentWakeAlarm) } }
         }
         .confirmationDialog("Probe the AlarmKit limit now?", isPresented: $confirmProbe, titleVisibility: .visible) {
             Button("Start probe") {
