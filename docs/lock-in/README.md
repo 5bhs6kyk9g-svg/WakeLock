@@ -15,3 +15,5 @@ No production code changes on this branch. Designs: Figma file UbA3K4rpzwdduaT1A
 | PHILOSOPHY.md | Sourced daily-philosophy entries |
 | DEVICE_TEST_CHECKLIST.md | Real-device tests for RC and v1.2 |
 | CONCEPTS_BRIEF.md / DIRECTIONS_BRIEF.md | Design briefs used for the Figma exploration |
+| REVIEW.md | Independent customer review of the prototypes |
+| GLOSSARY.md | Binding terms, strictness rule and sample data after review |
