@@ -20,7 +20,7 @@ Legend:
 | iOS alarm limit learned, graceful degradation | ✅ | ✅ | ✅ budget logic | ⏳ | D3 |
 | Verified count and Armed only when complete | ✅ | ✅ | ✅ health | ⏳ | D2 |
 | No duplicates, orphan cleanup | ✅ | ✅ | ✅ | ⏳ | D2 |
-| Daylight saving | ✅ | ✅ | ✅ Sydney spring/fall | ⏳ (next DST change 5 Apr 2027) | — |
+| Daylight saving | ✅ | ✅ | ✅ Sydney spring/fall | ⏳ (next DST change Sun 4 Apr 2027) | — |
 | Time-zone change | ✅ | ✅ | ✅ | ⏳ | D11 |
 | Silent reminder if a morning isn't armed | ✅ | ✅ | — | ⏳ | D10 |
 | Emergency disarm + pause/resume | ✅ | ✅ | — | ⏳ | D7 |
