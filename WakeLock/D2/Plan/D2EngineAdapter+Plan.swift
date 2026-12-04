@@ -5,12 +5,12 @@
 import SwiftUI
 
 /// Plan-only switches. `oneDaySkips` needs an additive engine change (ARCHITECTURE §3.2); see
-/// Shared/Core/D2/PlanExceptions.swift and WakeLock/D2/Plan/README.md. The integrator may move it
-/// into `UIFlags` (exact code in the README).
+/// Shared/Core/D2/PlanExceptions.swift and WakeLock/D2/Plan/README.md. The value lives in
+/// `UIFlags.oneDaySkips` (OFF).
 enum PlanFlags {
     /// Skip one day of a REPEATING alarm / rest days. OFF: the engine doesn't read the exception
     /// log yet, so turning this on alone would show skips that don't happen.
-    static let oneDaySkips = false
+    static var oneDaySkips: Bool { UIFlags.oneDaySkips }
 }
 
 @MainActor

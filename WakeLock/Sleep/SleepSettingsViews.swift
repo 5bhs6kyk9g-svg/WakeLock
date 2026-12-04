@@ -47,6 +47,8 @@ struct BlockingSection: View {
     @ObservedObject private var blocking = BlockingManager.shared
     @State private var picking = false
     @State private var unlockHold = false
+    /// VoiceOver / Switch Control path to the same unlock (they can't perform the 3-s hold).
+    @State private var confirmUnlock = false
 
     var body: some View {
         Section {
@@ -68,6 +70,14 @@ struct BlockingSection: View {
                 if blocking.isShieldingNow {
                     Button("Emergency unlock (hold)", role: .destructive) {}
                         .simultaneousGesture(LongPressGesture(minimumDuration: 3).onEnded { _ in blocking.emergencyUnlock() })
+                        .accessibilityHint("Hold for 3 seconds. With VoiceOver, use the Unlock action.")
+                        .accessibilityAction(named: "Unlock") { confirmUnlock = true }
+                        .alert("Unlock blocked apps?", isPresented: $confirmUnlock) {
+                            Button("Unlock", role: .destructive) { blocking.emergencyUnlock() }
+                            Button("Cancel", role: .cancel) {}
+                        } message: {
+                            Text("Lifts blocking until wake-up. It is recorded as an override.")
+                        }
                 }
             }
             if let e = blocking.lastError { Text(e).font(.caption).foregroundStyle(Color.statusCritical) }

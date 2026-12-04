@@ -7,87 +7,152 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		010D066A66FE87CCC903DD1E /* TodaySamples.swift in Sources */ = {isa = PBXBuildFile; fileRef = 324DDE58045DB452DF4EBD31 /* TodaySamples.swift */; };
 		01E2BBEAA56CE7AE23AE0F30 /* StopWakeAlarmIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3E0073F7B96BC377FBB64E33 /* StopWakeAlarmIntent.swift */; };
+		04E36438E8F4CA08CB38EB44 /* D2OnboardingPaywallView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CDA51813B7CCFF88777C625C /* D2OnboardingPaywallView.swift */; };
 		07B60F64F410DB2B6AA47707 /* WakeLockWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = 384188DA97D81ED623EE7B37 /* WakeLockWidget.swift */; };
 		081C1BF8B03ED2E7EB120EC4 /* NavState.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9AB531A8D099D46734D2638B /* NavState.swift */; };
+		0B9CC073F1AAA40C8F5BB15C /* D2DeskSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC99953CF9FFC33ACF93D6EE /* D2DeskSettingsView.swift */; };
+		0BB611E9392573366524FD79 /* D2ReadinessListView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D00618E73079D5E0A9696794 /* D2ReadinessListView.swift */; };
 		0C4435A4D409E934F0232CDB /* EngineRules.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1BFB402D1EFCB9437AEECAE3 /* EngineRules.swift */; };
 		0DEAF6CF4B8052D16BF494FA /* BlockingShared.swift in Sources */ = {isa = PBXBuildFile; fileRef = 29DBBDB3397CE026F2035DB3 /* BlockingShared.swift */; };
+		0FFC949546FC07CA0D0EE0C7 /* LIDayDial.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2FE3D1EC95062A6206AF0AF1 /* LIDayDial.swift */; };
 		10D60BA549DB23BFA6CA24C2 /* SleepWheel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 650F7BD8CE1A30A2F2015F9F /* SleepWheel.swift */; };
 		13BDD53A0A1A03F9231ED127 /* EngineUI.swift in Sources */ = {isa = PBXBuildFile; fileRef = 396626494B7818B31B734727 /* EngineUI.swift */; };
 		15F7C4580C3631BE973B4F7F /* AlarmEngine+LimitProbe.swift in Sources */ = {isa = PBXBuildFile; fileRef = B079A6D470D1956D95F2B440 /* AlarmEngine+LimitProbe.swift */; };
+		16DECD78A4E5CD78FF6ED59E /* D2OnboardingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = EAEF09F3AD1E68F70C9E703D /* D2OnboardingView.swift */; };
+		17C08B9D7B3D9810848BAFFF /* D2EngineAdapter+More.swift in Sources */ = {isa = PBXBuildFile; fileRef = 71892519CD36481CE5515AAC /* D2EngineAdapter+More.swift */; };
+		184C0F1A71AB1D1EDA48B72A /* D2SettingsPages.swift in Sources */ = {isa = PBXBuildFile; fileRef = 37B5CEADB1BCC3E2CC6091D1 /* D2SettingsPages.swift */; };
+		189C304B6FDD7C5C3B2FB85F /* D2EngineAdapter+Plan.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB43F862C20651307CB1F082 /* D2EngineAdapter+Plan.swift */; };
 		1ACE869FD9E889C575C79E7D /* AlarmEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B4DE3DB5D640C018D51960D /* AlarmEngine.swift */; };
 		1BFD574F0B7B093E7A4E8477 /* D2RootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0FA4440D562081BCA66C54D4 /* D2RootView.swift */; };
+		1D425AC13812DB5A2CEFCF12 /* AlarmEmergency.swift in Sources */ = {isa = PBXBuildFile; fileRef = 36D26FCF490AC9B77AC914FA /* AlarmEmergency.swift */; };
 		1D6BA4CE108E9C4D8BB3C48F /* SleepSettingsViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7239A9E1DA3E73F6D70D095B /* SleepSettingsViews.swift */; };
 		1DCB1DE8FEE9057EDEEDC445 /* FamilyControls.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 7492FA7F7E436FCC45328113 /* FamilyControls.framework */; };
+		2149719FFF2DC45FD4706E6E /* TodayRoutes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9F0A6E13A7720B71A8149ADB /* TodayRoutes.swift */; };
+		257550CC6A6C3872958BD762 /* D2OnboardingComponents.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7E3CBBC2CD152441E2D64B7 /* D2OnboardingComponents.swift */; };
+		27F5BFB76F2FF8783C8F33C8 /* D2AudibleConsentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3703C8E0AB4F929FB61BDD30 /* D2AudibleConsentView.swift */; };
 		2828DC67A34FEDA2151E41DB /* HomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6FAAF08A519189A68E305137 /* HomeView.swift */; };
 		293EA51414752448085D1447 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1776477A3C2E149E490DE30 /* SettingsView.swift */; };
 		2979F606FA432BE6C0C09075 /* Subscription.swift in Sources */ = {isa = PBXBuildFile; fileRef = BA9E8726B0BE321FAC3809A0 /* Subscription.swift */; };
+		2A7B740A12CAF2F84137409D /* PlanPrecedence.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5C4536CA12ED2A375D46DB7 /* PlanPrecedence.swift */; };
+		2BCF064E4FB31B8D45BF412C /* PlanDialView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C391A95DD22F3896449EF2E5 /* PlanDialView.swift */; };
 		2C604BCABEE33FE84092E862 /* silence.wav in Resources */ = {isa = PBXBuildFile; fileRef = C6F62F0BABCD631C5E5693DF /* silence.wav */; };
 		2D1812A62CA12C845F98C37E /* BedtimeCountdownLiveActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6F6D789F163EA9C59FB6432C /* BedtimeCountdownLiveActivity.swift */; };
 		2E3820010120CC402CBE1E44 /* Planner.swift in Sources */ = {isa = PBXBuildFile; fileRef = DE39B301074904166DC25625 /* Planner.swift */; };
 		30E252F26A20DCA8FB02C142 /* DeviceActivity.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = F7E9806DAD2158DB6553BFF5 /* DeviceActivity.framework */; };
+		33E4A8F62850D9A375B2722A /* AlarmConfig.swift in Sources */ = {isa = PBXBuildFile; fileRef = 52A534456CBF37D655863C83 /* AlarmConfig.swift */; };
+		35457AEFF64BA0CA99436A63 /* D2AlarmResultViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = B86BC3DC2942A69ACB1EFEC5 /* D2AlarmResultViews.swift */; };
+		3A9CBC51B4155FE0F2F3F226 /* OnboardingPaywall.swift in Sources */ = {isa = PBXBuildFile; fileRef = E8D284D86D5A824F9279274C /* OnboardingPaywall.swift */; };
+		3BF2264985CD1FDC0B569E35 /* PlanSkipRestSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1B4DF8CAB1E61FBC30B93375 /* PlanSkipRestSheet.swift */; };
 		3DA020D1BE3DD1C9391B9F1B /* silence_6s.caf in Resources */ = {isa = PBXBuildFile; fileRef = DE9E5AC7649DD5DDD29736D7 /* silence_6s.caf */; };
+		3FC938295B1DA959821040B5 /* TodayScreenView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2941F022403BF43FD8BE9B9F /* TodayScreenView.swift */; };
 		41098E71A7B4AB81D65BCE3B /* UIFlags.swift in Sources */ = {isa = PBXBuildFile; fileRef = 89841A1AEF45F9C065AEA512 /* UIFlags.swift */; };
+		418742147A0E0361E50C1260 /* PlanExceptions.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC10FAB8525E7D773EB28C8E /* PlanExceptions.swift */; };
+		42F299D45CE531D0569DF686 /* MoreSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70FFE3F76B6EA661393042E3 /* MoreSettings.swift */; };
 		42FC6213A91FC0D316C4D1EA /* StopWakeAlarmIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3E0073F7B96BC377FBB64E33 /* StopWakeAlarmIntent.swift */; };
+		432373ECA5DF70ECE541A16C /* ProgressModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4E342C83B74A46D58D11F105 /* ProgressModel.swift */; };
 		447B70AB4DA62405F879E607 /* WakeMetadata.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8E9DB85FEA6D7602F3521835 /* WakeMetadata.swift */; };
+		45B64574FE105F1E019164AD /* PlanNestedWindowSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5B8B7CC507D5127828B6273A /* PlanNestedWindowSheet.swift */; };
 		4663F3ACAD6A1BBF7433EBF6 /* DesignSystem.swift in Sources */ = {isa = PBXBuildFile; fileRef = B3D017E9BD525935BE3FA7D8 /* DesignSystem.swift */; };
 		487D2CB06D5F7CDD623E79D7 /* OpenWakeLockIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = F78A32132752C8952D0E5F56 /* OpenWakeLockIntent.swift */; };
 		48FAB2C28A55E5850A8F5A74 /* D2EngineAdapter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 222A5DD10EDA4F25E03F6C5B /* D2EngineAdapter.swift */; };
 		49D93FC7EF91BE6F0825B026 /* TodayState.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8F7BDE093B57D5D1B00858E6 /* TodayState.swift */; };
 		49F4B1CE9A2B91DFFEB54452 /* OpenWakeLockIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = F78A32132752C8952D0E5F56 /* OpenWakeLockIntent.swift */; };
+		4B8FF8F407DE7322F371C2DC /* D2TestAlarmView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8DB14CEE64920D123E0E47D7 /* D2TestAlarmView.swift */; };
 		4CBB2237B95302D3E0373508 /* AlarmEngine+Sleep.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8126DA093D64150BA7260055 /* AlarmEngine+Sleep.swift */; };
+		4E4DB41DBA37A1FFD12233CB /* TodayScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 416B05154A9FC71C1613A3CB /* TodayScreen.swift */; };
+		51D6C83353139DD214C4248C /* D2OnboardingView+Start.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9FA71819E7D1B8A235D636F6 /* D2OnboardingView+Start.swift */; };
 		520951115AD38C7FAE2E36F0 /* LIControls.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8E1E1E4E7221DD366046D5DB /* LIControls.swift */; };
 		55095311EDEAC9DD80B66F4B /* silence.caf in Resources */ = {isa = PBXBuildFile; fileRef = 6B65D1DCFF509FC59D358F6A /* silence.caf */; };
+		58A9C31543C9E910FF218AB6 /* D2BedtimeUnlock.swift in Sources */ = {isa = PBXBuildFile; fileRef = 728CDC10C047AB71A075C2A8 /* D2BedtimeUnlock.swift */; };
 		5B64A121F779E1E29B58497D /* LIButton.swift in Sources */ = {isa = PBXBuildFile; fileRef = 165AFC09A454B332762B56E7 /* LIButton.swift */; };
+		5CC9112D85BAB94629894BEE /* D2EngineAdapter+Today.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8F518EA4E4ABC5B58CB1CCB3 /* D2EngineAdapter+Today.swift */; };
+		5D7BA86519971C86EC9E6293 /* D2ProgressView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8F7C3910CCDBE76915283101 /* D2ProgressView.swift */; };
+		5ECAA90DF6027390CBA53314 /* MoreDesk.swift in Sources */ = {isa = PBXBuildFile; fileRef = 92654D9FD45009164508C493 /* MoreDesk.swift */; };
 		610677E2A605B1D864F1D19C /* SleepTarget.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A285EEFAE1B15F18733933A /* SleepTarget.swift */; };
+		6177F291AE68F0BB808BCA41 /* PlanCommitmentEditorSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 46CAA8050CBC7F37B7645C34 /* PlanCommitmentEditorSheet.swift */; };
 		61875FD1DE7F2026C0E130FB /* DeskViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7BA0BBD6EEB5EF9D700F0136 /* DeskViews.swift */; };
+		61E7E134D4B738D18ED12A53 /* D2AlarmConfigView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9E84344DE42F6E1F60422166 /* D2AlarmConfigView.swift */; };
 		63B125194766A6EC1F1CC25B /* BedtimeActivityAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7C9AC79E8B5DA3336E6D17AF /* BedtimeActivityAttributes.swift */; };
+		64D99325FE4429E19E48D1DD /* D2EmergencyHubView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF9963150F2037DDFEB024FE /* D2EmergencyHubView.swift */; };
+		66E9FC55656519F99EF62916 /* MoreFocus.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6339AD93BEC4144957499E11 /* MoreFocus.swift */; };
+		69AECB7E37500B4BEADCE378 /* D2DeskSessionView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B1DB7D08C5615663C95ABE9 /* D2DeskSessionView.swift */; };
+		6A9DCE36B663563B1EB989F9 /* D2OnboardingView+Questions.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0443ECFC1F396219B71ADE5 /* D2OnboardingView+Questions.swift */; };
+		6B42D43269BA4921E894F586 /* AlarmSurfaces.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB0F9BC92C646D89CA73BE23 /* AlarmSurfaces.swift */; };
 		6D3D399E854A67DB29C341B4 /* DeskLock.swift in Sources */ = {isa = PBXBuildFile; fileRef = 234747B74EFF65B5F4D17305 /* DeskLock.swift */; };
 		6F08123EA3B0BCD84F55BB1A /* AlarmEngine+Desk.swift in Sources */ = {isa = PBXBuildFile; fileRef = BA33D03CA55E7AFA09B74B03 /* AlarmEngine+Desk.swift */; };
 		70A233D96502A9D5D4EF0B41 /* DayDialModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 44ECDFFB4C76680ED9BBA5FB /* DayDialModel.swift */; };
 		7329AAE4FA36495503031012 /* BedtimeCountdown.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00C3436158DC87FFC85B4F3E /* BedtimeCountdown.swift */; };
+		75BD0029A9F5CD4048B38714 /* SleepEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 27FE304008E29C6129D9C7C4 /* SleepEditor.swift */; };
+		79F0A65DA6D7277E82C14EF5 /* PlanNesting.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E680F7FBEBDA5F410DDF64E /* PlanNesting.swift */; };
 		7CCD438538D953B88FE73A8B /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 4CDAD3CCCE4EB10AEEFA1145 /* PrivacyInfo.xcprivacy */; };
 		7EA0BDA3E3D955CCF8E9A000 /* BlockingManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3DC741F163E9C1589012CAA1 /* BlockingManager.swift */; };
 		7F4C8A3FFF70D42199D21593 /* HealthSleep.swift in Sources */ = {isa = PBXBuildFile; fileRef = 15A012E61A45249BEC62FA71 /* HealthSleep.swift */; };
 		804918442CD231AE61920E75 /* WakeModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 41C11829165B8EF42B01DE19 /* WakeModels.swift */; };
 		85F0C869FD7257A50BC8C729 /* WakeLockActivityMonitor.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = F796F719A366D31A65A5E066 /* WakeLockActivityMonitor.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		868D250AC272C8C2D1270801 /* D2CreatorWindowView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6B95BA73936FEE3B64A2D165 /* D2CreatorWindowView.swift */; };
 		896466CC3BC63C36555B7258 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = EE4B1540286123A4DA229A7D /* Assets.xcassets */; };
+		8CDA5488AC62B399B6F94A54 /* D2SleepTonightCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = BBFD40BB5BE500DB81EE3AE4 /* D2SleepTonightCard.swift */; };
+		9755CFA8A299B2C0D02FE1D5 /* MoreFailures.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7D4B629CB11C4334FC370536 /* MoreFailures.swift */; };
+		99CD12B770945386D192F1F8 /* D2EveningReviewView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5CFA2BBF698D6B7D9D3215EE /* D2EveningReviewView.swift */; };
 		9CF8C6F7F1D26ED7B71222D8 /* EngineValidation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 45D32275F1E53574605C5285 /* EngineValidation.swift */; };
 		9D667615204B5957D8D00DAB /* WakeLockApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7D5C12991C174ED35A10F937 /* WakeLockApp.swift */; };
 		9DD6FFD391151191B4FDBBB0 /* D2Format.swift in Sources */ = {isa = PBXBuildFile; fileRef = A8017927E5C2C31784797BD2 /* D2Format.swift */; };
+		9F0C518EC2265C584246B984 /* D2EngineAdapter+Alarm.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCA589FF0BDDB5926EA874F1 /* D2EngineAdapter+Alarm.swift */; };
 		A06BE1B5935FB08846788E1E /* DeskLAN.swift in Sources */ = {isa = PBXBuildFile; fileRef = 99ED6C6AD454D6F355D0A132 /* DeskLAN.swift */; };
 		A1718D7491AFF86BB0E1A5FF /* PhilosophyEntries.swift in Sources */ = {isa = PBXBuildFile; fileRef = D5412C002097428A2776E9BD /* PhilosophyEntries.swift */; };
 		A1D67932CF365C1CDB43B98F /* ActivityMonitor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3FA5EDB356207F2C8449ED98 /* ActivityMonitor.swift */; };
 		A6A88F6AC03E7683CAB699DA /* HomeSleepViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6BA3AFA3CE374BB751887C3D /* HomeSleepViews.swift */; };
 		A6DFC82FDA49E1F9B2913ABB /* HoldPurpose.swift in Sources */ = {isa = PBXBuildFile; fileRef = 54638C79BEBD721E761F73D1 /* HoldPurpose.swift */; };
+		AA87FE7F6166C365C5A18D43 /* D2FocusViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E93D2431F28AD8CCF498031 /* D2FocusViews.swift */; };
 		AB0260076AE40FB98C2B53DC /* WakeMetadata.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8E9DB85FEA6D7602F3521835 /* WakeMetadata.swift */; };
 		ADFC1E3A524042DF522A1056 /* noise_-60dBFS.caf in Resources */ = {isa = PBXBuildFile; fileRef = E7C7982D027F7463CB5512E7 /* noise_-60dBFS.caf */; };
 		AE16738453B59CFEB9D9E691 /* LIChrome.swift in Sources */ = {isa = PBXBuildFile; fileRef = E4362FEF8DA57CD854B00B13 /* LIChrome.swift */; };
 		B075BE9B8DF2C8102329D220 /* FlowComponents.swift in Sources */ = {isa = PBXBuildFile; fileRef = 95C7221D2CCB0933D1EEA0BA /* FlowComponents.swift */; };
+		B44853AD04EA8CDD7315FD66 /* D2SleepScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = B6C7E405DB302B3C6BE3C2C6 /* D2SleepScreen.swift */; };
 		B524E18692A700AFA57DBFEE /* BedtimeActivityController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8471281649D29D7E9DEEC4C7 /* BedtimeActivityController.swift */; };
 		B5450D8B5DF2119A09CD9F6B /* SoundOption.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2DD0362F7E868D47B2F1572 /* SoundOption.swift */; };
+		B88376DD663D942AB3A2847D /* EveningReviewStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6D418EC7508CA2DBF570F20E /* EveningReviewStore.swift */; };
+		B934042DAC8F20ABE05918D7 /* D2AlarmTakeoverView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8D1124B4DC4324C21D6B5B88 /* D2AlarmTakeoverView.swift */; };
 		B980172328AE93822F954AA3 /* ReadinessView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 33596BCDDFB6E482461EBB5E /* ReadinessView.swift */; };
+		BB300757FAF6B0F0A388DE33 /* D2EngineAdapter+Sleep.swift in Sources */ = {isa = PBXBuildFile; fileRef = B41FEBDDD66D0C5554428C1D /* D2EngineAdapter+Sleep.swift */; };
 		BB68ADB660074C2B35B7313F /* CommitmentsPreview.swift in Sources */ = {isa = PBXBuildFile; fileRef = A0F559C17FB15C1B99A25EDA /* CommitmentsPreview.swift */; };
+		BDEC42886D1E6173AFC153FA /* D2SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 84DBE14B7551016BF0857B13 /* D2SettingsView.swift */; };
 		BEE407278947AD59F00BAADB /* ManagedSettings.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 0147A5286D7703ADAE92A526 /* ManagedSettings.framework */; };
 		BFFE66E86CA92EAE0B0A48D6 /* alert_audible.caf in Resources */ = {isa = PBXBuildFile; fileRef = D5E8D382534825C7B41AE62E /* alert_audible.caf */; };
 		C0B1A58DFFAC649121E19BCA /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 9063BE04DE7C11DC48532688 /* Foundation.framework */; };
+		C104EDC4A43008DC318FC573 /* D2ProgressDial.swift in Sources */ = {isa = PBXBuildFile; fileRef = 851F8CA6C1100F741B761D7A /* D2ProgressDial.swift */; };
 		C1972770ED6F2BFB2D1E8AB3 /* D2Placeholders.swift in Sources */ = {isa = PBXBuildFile; fileRef = AEE936FEF1359A98329A3086 /* D2Placeholders.swift */; };
 		C278C1837846D93377DA43B4 /* Reconciler.swift in Sources */ = {isa = PBXBuildFile; fileRef = CFDB1DC4E4F96215FE167716 /* Reconciler.swift */; };
+		C48D79222AB86933D4513529 /* PlanEdit.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1CC27E9267991FBB541CC8AE /* PlanEdit.swift */; };
+		C51E954D40EB94B115100B50 /* D2OnboardingView+Finish.swift in Sources */ = {isa = PBXBuildFile; fileRef = CFAC6AC7B33F265C983BBAB5 /* D2OnboardingView+Finish.swift */; };
+		C6757D56730CD56CAB0529E9 /* ProgressEveningReview.swift in Sources */ = {isa = PBXBuildFile; fileRef = 046446C5A27DB14815A6685F /* ProgressEveningReview.swift */; };
 		C796081AA9F67133B784EA3A /* dither_lsb.caf in Resources */ = {isa = PBXBuildFile; fileRef = 0484865867BA40FF75B862E1 /* dither_lsb.caf */; };
+		CB93EFBCE3528B6C2A1598EE /* D2AlarmEntry.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5D9D20CB228B58EAF424A80 /* D2AlarmEntry.swift */; };
+		CD432ED464964A401871F096 /* D2FailureBanner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 45369124249E2080748F5AC4 /* D2FailureBanner.swift */; };
 		CD67FE821701F75E7BF36921 /* HoldToEndPill.swift in Sources */ = {isa = PBXBuildFile; fileRef = 852295FB1C7D77EABDEDF94E /* HoldToEndPill.swift */; };
 		CE77DF458D98C1B640FD9C2D /* DeskCheckIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1D520F1A9AA3B645A2575C8 /* DeskCheckIntent.swift */; };
 		D05A13142FF335ADCF394FCE /* LITokens.swift in Sources */ = {isa = PBXBuildFile; fileRef = BE6B7288BF5695D92070F68B /* LITokens.swift */; };
+		D206FAE3C0FEF904D0051A52 /* D2EngineAdapter+Progress.swift in Sources */ = {isa = PBXBuildFile; fileRef = FD5DFD7C8F4B8191165B4850 /* D2EngineAdapter+Progress.swift */; };
 		D4B4B461D01DF7DE2DC051AA /* AdherenceView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 928B061BB099440C43CF4B69 /* AdherenceView.swift */; };
 		D5898200870DF2319EFC4858 /* PhilosophyLibrary.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD92F606D843CC945C5EA5D6 /* PhilosophyLibrary.swift */; };
+		D66075BA94B8C8AF35162095 /* PlanModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4E4CDA206D99BC8896DEAFA6 /* PlanModel.swift */; };
+		D66714978CFB908A859F8EA3 /* OnboardingFlow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 51B50016E2558FDC4988F666 /* OnboardingFlow.swift */; };
 		D6A5B18DB1061BB092392F21 /* BedtimeActivityAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7C9AC79E8B5DA3336E6D17AF /* BedtimeActivityAttributes.swift */; };
+		D70D06D5A4B08B1E0897E0BE /* TodayView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1EB2721A562958A83DC24674 /* TodayView.swift */; };
 		D90561AAD5177689077DCD29 /* SleepSheets.swift in Sources */ = {isa = PBXBuildFile; fileRef = D51D29CC68AB1F54CF98D017 /* SleepSheets.swift */; };
+		DA19C1A535EBC203EE7A5E31 /* D2SleepDial.swift in Sources */ = {isa = PBXBuildFile; fileRef = 439CFEF40E07D809E4564047 /* D2SleepDial.swift */; };
 		DA57BF3B63FDFA23FF2B5023 /* HoldToEnd.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD62F0D05B56CED8DCA9CE24 /* HoldToEnd.swift */; };
 		DAB385DF01E0F806DAC8CF0F /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 35552D7EADE7DDDEC6F33AB0 /* PrivacyInfo.xcprivacy */; };
+		DC6718B2CDCF2AE6C10541EB /* D2OnboardingView+Footer.swift in Sources */ = {isa = PBXBuildFile; fileRef = D70AB97BA30F8891E0A621EC /* D2OnboardingView+Footer.swift */; };
 		DF48A052D8993B03602C36BB /* DiagnosticLog.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0261F694D0618A1A34728217 /* DiagnosticLog.swift */; };
 		E1E7BE0E26D93D79E0C56100 /* DiagnosticLog.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0261F694D0618A1A34728217 /* DiagnosticLog.swift */; };
 		E24931D1C1B1BB54961D1619 /* DeskStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0BBDCD45B91321AC23C60ED /* DeskStore.swift */; };
+		E260FB06B6EB8F814324F59E /* PlanRootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC3F480ED31566E516B88DE7 /* PlanRootView.swift */; };
 		E4414E911F9F04D3C1B9B129 /* BlockingShared.swift in Sources */ = {isa = PBXBuildFile; fileRef = 29DBBDB3397CE026F2035DB3 /* BlockingShared.swift */; };
 		E6F6F99DB49A913BDA090B55 /* ScheduleEditorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3865BF5AC68E8C559CD5A67F /* ScheduleEditorView.swift */; };
+		E8230F9591718C28B87EB6D0 /* MoreReadiness.swift in Sources */ = {isa = PBXBuildFile; fileRef = D9F44405AC6BE7C1F311A39D /* MoreReadiness.swift */; };
 		E9EA4DA43C195196EF714218 /* WakeLockWidget.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 91EC4ACAAC22D2A2A9060526 /* WakeLockWidget.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		EA6F98DFE45C29BCC23A0DA1 /* subbass_30Hz_-30dBFS.caf in Resources */ = {isa = PBXBuildFile; fileRef = 87DF00C1E43ECAC46140B2A4 /* subbass_30Hz_-30dBFS.caf */; };
 		EAE9783A3C5E70B95B2C5067 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 46282A30C573A474AAC8ED26 /* PrivacyInfo.xcprivacy */; };
@@ -95,9 +160,14 @@
 		ECF05C65E5C23B902ABD7007 /* SubscriptionStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = DB6AF81CE83CD80A316040CB /* SubscriptionStore.swift */; };
 		EE1F32EFDE5CEF3AC0A8E14B /* DeskCheckIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1D520F1A9AA3B645A2575C8 /* DeskCheckIntent.swift */; };
 		EEB7A899D24794E80F887C96 /* AppRouter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 17653EE09FDA9E10C0B5F3DE /* AppRouter.swift */; };
+		EF871F546A80780FC14CBF5C /* PlanCreateSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0ACCC1CFA73560F2820422C3 /* PlanCreateSheet.swift */; };
 		F0667C76487AA77B48CBAD66 /* Adherence.swift in Sources */ = {isa = PBXBuildFile; fileRef = B3CB060BFC99B0B1DBD0F4E0 /* Adherence.swift */; };
 		F2C307B50CA9A8FA2B84D67A /* OnboardingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 40B598F95B7E8D7366FDBD37 /* OnboardingView.swift */; };
 		F4F4F683B93C6FBAD8C3F3E4 /* LIHoldToConfirm.swift in Sources */ = {isa = PBXBuildFile; fileRef = 322513BD2B2B4A2828D00C8F /* LIHoldToConfirm.swift */; };
+		F4F68C528F7521B18DE85D63 /* MoreSettingsComponents.swift in Sources */ = {isa = PBXBuildFile; fileRef = 79D7724B2AAE9C52FCF5BAA6 /* MoreSettingsComponents.swift */; };
+		F7AA4E5A59088A4F1F242476 /* D2AlarmComponents.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7548E7D3E921560B2E34851C /* D2AlarmComponents.swift */; };
+		F7F6FC52C444215013ACDA68 /* D2OnboardingDayReveal.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2CA8C9B5BAE9F5A8BA24C006 /* D2OnboardingDayReveal.swift */; };
+		F96ED6D68F055DB5540A73F3 /* D2SleepSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = DE7E222625AE3D61046AFC1F /* D2SleepSettings.swift */; };
 		FBE70DA790BF9F5A4170B0B2 /* LIContent.swift in Sources */ = {isa = PBXBuildFile; fileRef = 78A5295676341A4237340699 /* LIContent.swift */; };
 /* End PBXBuildFile section */
 
@@ -138,20 +208,33 @@
 		00F5B4585FA7BC343F504FF9 /* Info.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		0147A5286D7703ADAE92A526 /* ManagedSettings.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = ManagedSettings.framework; path = System/Library/Frameworks/ManagedSettings.framework; sourceTree = SDKROOT; };
 		0261F694D0618A1A34728217 /* DiagnosticLog.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = DiagnosticLog.swift; sourceTree = "<group>"; };
+		046446C5A27DB14815A6685F /* ProgressEveningReview.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ProgressEveningReview.swift; sourceTree = "<group>"; };
 		0484865867BA40FF75B862E1 /* dither_lsb.caf */ = {isa = PBXFileReference; includeInIndex = 1; path = dither_lsb.caf; sourceTree = "<group>"; };
+		0ACCC1CFA73560F2820422C3 /* PlanCreateSheet.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PlanCreateSheet.swift; sourceTree = "<group>"; };
 		0FA4440D562081BCA66C54D4 /* D2RootView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = D2RootView.swift; sourceTree = "<group>"; };
 		15A012E61A45249BEC62FA71 /* HealthSleep.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = HealthSleep.swift; sourceTree = "<group>"; };
 		165AFC09A454B332762B56E7 /* LIButton.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LIButton.swift; sourceTree = "<group>"; };
 		17653EE09FDA9E10C0B5F3DE /* AppRouter.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AppRouter.swift; sourceTree = "<group>"; };
+		1B4DF8CAB1E61FBC30B93375 /* PlanSkipRestSheet.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PlanSkipRestSheet.swift; sourceTree = "<group>"; };
 		1BFB402D1EFCB9437AEECAE3 /* EngineRules.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = EngineRules.swift; sourceTree = "<group>"; };
+		1CC27E9267991FBB541CC8AE /* PlanEdit.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PlanEdit.swift; sourceTree = "<group>"; };
+		1EB2721A562958A83DC24674 /* TodayView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = TodayView.swift; sourceTree = "<group>"; };
 		222A5DD10EDA4F25E03F6C5B /* D2EngineAdapter.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = D2EngineAdapter.swift; sourceTree = "<group>"; };
 		234747B74EFF65B5F4D17305 /* DeskLock.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = DeskLock.swift; sourceTree = "<group>"; };
+		27FE304008E29C6129D9C7C4 /* SleepEditor.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SleepEditor.swift; sourceTree = "<group>"; };
+		2941F022403BF43FD8BE9B9F /* TodayScreenView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = TodayScreenView.swift; sourceTree = "<group>"; };
 		29DBBDB3397CE026F2035DB3 /* BlockingShared.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = BlockingShared.swift; sourceTree = "<group>"; };
+		2CA8C9B5BAE9F5A8BA24C006 /* D2OnboardingDayReveal.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = D2OnboardingDayReveal.swift; sourceTree = "<group>"; };
 		2FC1EF0D97A15F175642EA84 /* Info.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		2FE3D1EC95062A6206AF0AF1 /* LIDayDial.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LIDayDial.swift; sourceTree = "<group>"; };
 		2FFE0E6342FE3961CECFCDD6 /* WakeLock.entitlements */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.entitlements; path = WakeLock.entitlements; sourceTree = "<group>"; };
 		322513BD2B2B4A2828D00C8F /* LIHoldToConfirm.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LIHoldToConfirm.swift; sourceTree = "<group>"; };
+		324DDE58045DB452DF4EBD31 /* TodaySamples.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = TodaySamples.swift; sourceTree = "<group>"; };
 		33596BCDDFB6E482461EBB5E /* ReadinessView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ReadinessView.swift; sourceTree = "<group>"; };
 		35552D7EADE7DDDEC6F33AB0 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; includeInIndex = 1; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
+		36D26FCF490AC9B77AC914FA /* AlarmEmergency.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AlarmEmergency.swift; sourceTree = "<group>"; };
+		3703C8E0AB4F929FB61BDD30 /* D2AudibleConsentView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = D2AudibleConsentView.swift; sourceTree = "<group>"; };
+		37B5CEADB1BCC3E2CC6091D1 /* D2SettingsPages.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = D2SettingsPages.swift; sourceTree = "<group>"; };
 		384188DA97D81ED623EE7B37 /* WakeLockWidget.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = WakeLockWidget.swift; sourceTree = "<group>"; };
 		3865BF5AC68E8C559CD5A67F /* ScheduleEditorView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ScheduleEditorView.swift; sourceTree = "<group>"; };
 		396626494B7818B31B734727 /* EngineUI.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = EngineUI.swift; sourceTree = "<group>"; };
@@ -160,42 +243,78 @@
 		3F857627F1C8CB8E5B26382D /* WakeLock.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = WakeLock.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		3FA5EDB356207F2C8449ED98 /* ActivityMonitor.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ActivityMonitor.swift; sourceTree = "<group>"; };
 		40B598F95B7E8D7366FDBD37 /* OnboardingView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = OnboardingView.swift; sourceTree = "<group>"; };
+		416B05154A9FC71C1613A3CB /* TodayScreen.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = TodayScreen.swift; sourceTree = "<group>"; };
 		41C11829165B8EF42B01DE19 /* WakeModels.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = WakeModels.swift; sourceTree = "<group>"; };
+		439CFEF40E07D809E4564047 /* D2SleepDial.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = D2SleepDial.swift; sourceTree = "<group>"; };
 		44ECDFFB4C76680ED9BBA5FB /* DayDialModel.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = DayDialModel.swift; sourceTree = "<group>"; };
+		45369124249E2080748F5AC4 /* D2FailureBanner.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = D2FailureBanner.swift; sourceTree = "<group>"; };
 		45D32275F1E53574605C5285 /* EngineValidation.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = EngineValidation.swift; sourceTree = "<group>"; };
 		46282A30C573A474AAC8ED26 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; includeInIndex = 1; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
+		46CAA8050CBC7F37B7645C34 /* PlanCommitmentEditorSheet.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PlanCommitmentEditorSheet.swift; sourceTree = "<group>"; };
 		4CDAD3CCCE4EB10AEEFA1145 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; includeInIndex = 1; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
+		4E342C83B74A46D58D11F105 /* ProgressModel.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ProgressModel.swift; sourceTree = "<group>"; };
+		4E4CDA206D99BC8896DEAFA6 /* PlanModel.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PlanModel.swift; sourceTree = "<group>"; };
+		51B50016E2558FDC4988F666 /* OnboardingFlow.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = OnboardingFlow.swift; sourceTree = "<group>"; };
+		52A534456CBF37D655863C83 /* AlarmConfig.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AlarmConfig.swift; sourceTree = "<group>"; };
 		54638C79BEBD721E761F73D1 /* HoldPurpose.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = HoldPurpose.swift; sourceTree = "<group>"; };
 		56C1F3345C7462E6BEC11630 /* Info.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		5B8B7CC507D5127828B6273A /* PlanNestedWindowSheet.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PlanNestedWindowSheet.swift; sourceTree = "<group>"; };
+		5CFA2BBF698D6B7D9D3215EE /* D2EveningReviewView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = D2EveningReviewView.swift; sourceTree = "<group>"; };
+		6339AD93BEC4144957499E11 /* MoreFocus.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = MoreFocus.swift; sourceTree = "<group>"; };
 		650F7BD8CE1A30A2F2015F9F /* SleepWheel.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SleepWheel.swift; sourceTree = "<group>"; };
 		6B65D1DCFF509FC59D358F6A /* silence.caf */ = {isa = PBXFileReference; includeInIndex = 1; path = silence.caf; sourceTree = "<group>"; };
+		6B95BA73936FEE3B64A2D165 /* D2CreatorWindowView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = D2CreatorWindowView.swift; sourceTree = "<group>"; };
 		6BA3AFA3CE374BB751887C3D /* HomeSleepViews.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = HomeSleepViews.swift; sourceTree = "<group>"; };
+		6D418EC7508CA2DBF570F20E /* EveningReviewStore.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = EveningReviewStore.swift; sourceTree = "<group>"; };
 		6F6D789F163EA9C59FB6432C /* BedtimeCountdownLiveActivity.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = BedtimeCountdownLiveActivity.swift; sourceTree = "<group>"; };
 		6FAAF08A519189A68E305137 /* HomeView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = HomeView.swift; sourceTree = "<group>"; };
+		70FFE3F76B6EA661393042E3 /* MoreSettings.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = MoreSettings.swift; sourceTree = "<group>"; };
+		71892519CD36481CE5515AAC /* D2EngineAdapter+More.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = "D2EngineAdapter+More.swift"; sourceTree = "<group>"; };
 		7239A9E1DA3E73F6D70D095B /* SleepSettingsViews.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SleepSettingsViews.swift; sourceTree = "<group>"; };
+		728CDC10C047AB71A075C2A8 /* D2BedtimeUnlock.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = D2BedtimeUnlock.swift; sourceTree = "<group>"; };
 		7492FA7F7E436FCC45328113 /* FamilyControls.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = FamilyControls.framework; path = System/Library/Frameworks/FamilyControls.framework; sourceTree = SDKROOT; };
+		7548E7D3E921560B2E34851C /* D2AlarmComponents.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = D2AlarmComponents.swift; sourceTree = "<group>"; };
 		78A5295676341A4237340699 /* LIContent.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LIContent.swift; sourceTree = "<group>"; };
+		79D7724B2AAE9C52FCF5BAA6 /* MoreSettingsComponents.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = MoreSettingsComponents.swift; sourceTree = "<group>"; };
 		7BA0BBD6EEB5EF9D700F0136 /* DeskViews.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = DeskViews.swift; sourceTree = "<group>"; };
 		7C9AC79E8B5DA3336E6D17AF /* BedtimeActivityAttributes.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = BedtimeActivityAttributes.swift; sourceTree = "<group>"; };
+		7D4B629CB11C4334FC370536 /* MoreFailures.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = MoreFailures.swift; sourceTree = "<group>"; };
 		7D5C12991C174ED35A10F937 /* WakeLockApp.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = WakeLockApp.swift; sourceTree = "<group>"; };
+		7E680F7FBEBDA5F410DDF64E /* PlanNesting.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PlanNesting.swift; sourceTree = "<group>"; };
+		7E93D2431F28AD8CCF498031 /* D2FocusViews.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = D2FocusViews.swift; sourceTree = "<group>"; };
 		8126DA093D64150BA7260055 /* AlarmEngine+Sleep.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = "AlarmEngine+Sleep.swift"; sourceTree = "<group>"; };
 		8471281649D29D7E9DEEC4C7 /* BedtimeActivityController.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = BedtimeActivityController.swift; sourceTree = "<group>"; };
+		84DBE14B7551016BF0857B13 /* D2SettingsView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = D2SettingsView.swift; sourceTree = "<group>"; };
+		851F8CA6C1100F741B761D7A /* D2ProgressDial.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = D2ProgressDial.swift; sourceTree = "<group>"; };
 		852295FB1C7D77EABDEDF94E /* HoldToEndPill.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = HoldToEndPill.swift; sourceTree = "<group>"; };
 		87DF00C1E43ECAC46140B2A4 /* subbass_30Hz_-30dBFS.caf */ = {isa = PBXFileReference; includeInIndex = 1; path = "subbass_30Hz_-30dBFS.caf"; sourceTree = "<group>"; };
 		89841A1AEF45F9C065AEA512 /* UIFlags.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = UIFlags.swift; sourceTree = "<group>"; };
+		8D1124B4DC4324C21D6B5B88 /* D2AlarmTakeoverView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = D2AlarmTakeoverView.swift; sourceTree = "<group>"; };
+		8DB14CEE64920D123E0E47D7 /* D2TestAlarmView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = D2TestAlarmView.swift; sourceTree = "<group>"; };
 		8E1E1E4E7221DD366046D5DB /* LIControls.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LIControls.swift; sourceTree = "<group>"; };
 		8E9DB85FEA6D7602F3521835 /* WakeMetadata.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = WakeMetadata.swift; sourceTree = "<group>"; };
+		8F518EA4E4ABC5B58CB1CCB3 /* D2EngineAdapter+Today.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = "D2EngineAdapter+Today.swift"; sourceTree = "<group>"; };
 		8F7BDE093B57D5D1B00858E6 /* TodayState.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = TodayState.swift; sourceTree = "<group>"; };
+		8F7C3910CCDBE76915283101 /* D2ProgressView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = D2ProgressView.swift; sourceTree = "<group>"; };
 		9063BE04DE7C11DC48532688 /* Foundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Foundation.framework; path = System/Library/Frameworks/Foundation.framework; sourceTree = SDKROOT; };
 		91EC4ACAAC22D2A2A9060526 /* WakeLockWidget.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = WakeLockWidget.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		92654D9FD45009164508C493 /* MoreDesk.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = MoreDesk.swift; sourceTree = "<group>"; };
 		928B061BB099440C43CF4B69 /* AdherenceView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AdherenceView.swift; sourceTree = "<group>"; };
 		95C7221D2CCB0933D1EEA0BA /* FlowComponents.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = FlowComponents.swift; sourceTree = "<group>"; };
 		99ED6C6AD454D6F355D0A132 /* DeskLAN.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = DeskLAN.swift; sourceTree = "<group>"; };
 		9A285EEFAE1B15F18733933A /* SleepTarget.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SleepTarget.swift; sourceTree = "<group>"; };
 		9AB531A8D099D46734D2638B /* NavState.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = NavState.swift; sourceTree = "<group>"; };
+		9B1DB7D08C5615663C95ABE9 /* D2DeskSessionView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = D2DeskSessionView.swift; sourceTree = "<group>"; };
 		9B4DE3DB5D640C018D51960D /* AlarmEngine.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AlarmEngine.swift; sourceTree = "<group>"; };
+		9E84344DE42F6E1F60422166 /* D2AlarmConfigView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = D2AlarmConfigView.swift; sourceTree = "<group>"; };
+		9F0A6E13A7720B71A8149ADB /* TodayRoutes.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = TodayRoutes.swift; sourceTree = "<group>"; };
+		9FA71819E7D1B8A235D636F6 /* D2OnboardingView+Start.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = "D2OnboardingView+Start.swift"; sourceTree = "<group>"; };
 		A0F559C17FB15C1B99A25EDA /* CommitmentsPreview.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = CommitmentsPreview.swift; sourceTree = "<group>"; };
+		A5C4536CA12ED2A375D46DB7 /* PlanPrecedence.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PlanPrecedence.swift; sourceTree = "<group>"; };
+		A5D9D20CB228B58EAF424A80 /* D2AlarmEntry.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = D2AlarmEntry.swift; sourceTree = "<group>"; };
+		A7E3CBBC2CD152441E2D64B7 /* D2OnboardingComponents.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = D2OnboardingComponents.swift; sourceTree = "<group>"; };
 		A8017927E5C2C31784797BD2 /* D2Format.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = D2Format.swift; sourceTree = "<group>"; };
+		AB0F9BC92C646D89CA73BE23 /* AlarmSurfaces.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AlarmSurfaces.swift; sourceTree = "<group>"; };
 		AD62F0D05B56CED8DCA9CE24 /* HoldToEnd.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = HoldToEnd.swift; sourceTree = "<group>"; };
 		ADEC5C2B3C1D9F821DE27A3D /* ActivityMonitor.entitlements */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.entitlements; path = ActivityMonitor.entitlements; sourceTree = "<group>"; };
 		AEE936FEF1359A98329A3086 /* D2Placeholders.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = D2Placeholders.swift; sourceTree = "<group>"; };
@@ -204,29 +323,50 @@
 		B2DD0362F7E868D47B2F1572 /* SoundOption.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SoundOption.swift; sourceTree = "<group>"; };
 		B3CB060BFC99B0B1DBD0F4E0 /* Adherence.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Adherence.swift; sourceTree = "<group>"; };
 		B3D017E9BD525935BE3FA7D8 /* DesignSystem.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = DesignSystem.swift; sourceTree = "<group>"; };
+		B41FEBDDD66D0C5554428C1D /* D2EngineAdapter+Sleep.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = "D2EngineAdapter+Sleep.swift"; sourceTree = "<group>"; };
 		B68987C164554C41911AF297 /* Signing.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = Signing.xcconfig; path = Config/Signing.xcconfig; sourceTree = "<group>"; };
+		B6C7E405DB302B3C6BE3C2C6 /* D2SleepScreen.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = D2SleepScreen.swift; sourceTree = "<group>"; };
+		B86BC3DC2942A69ACB1EFEC5 /* D2AlarmResultViews.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = D2AlarmResultViews.swift; sourceTree = "<group>"; };
 		BA33D03CA55E7AFA09B74B03 /* AlarmEngine+Desk.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = "AlarmEngine+Desk.swift"; sourceTree = "<group>"; };
 		BA9E8726B0BE321FAC3809A0 /* Subscription.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Subscription.swift; sourceTree = "<group>"; };
+		BBFD40BB5BE500DB81EE3AE4 /* D2SleepTonightCard.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = D2SleepTonightCard.swift; sourceTree = "<group>"; };
+		BC10FAB8525E7D773EB28C8E /* PlanExceptions.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PlanExceptions.swift; sourceTree = "<group>"; };
+		BCA589FF0BDDB5926EA874F1 /* D2EngineAdapter+Alarm.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = "D2EngineAdapter+Alarm.swift"; sourceTree = "<group>"; };
 		BE6B7288BF5695D92070F68B /* LITokens.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LITokens.swift; sourceTree = "<group>"; };
+		BF9963150F2037DDFEB024FE /* D2EmergencyHubView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = D2EmergencyHubView.swift; sourceTree = "<group>"; };
 		C0BBDCD45B91321AC23C60ED /* DeskStore.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = DeskStore.swift; sourceTree = "<group>"; };
 		C1D520F1A9AA3B645A2575C8 /* DeskCheckIntent.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = DeskCheckIntent.swift; sourceTree = "<group>"; };
+		C391A95DD22F3896449EF2E5 /* PlanDialView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PlanDialView.swift; sourceTree = "<group>"; };
 		C6F62F0BABCD631C5E5693DF /* silence.wav */ = {isa = PBXFileReference; includeInIndex = 1; path = silence.wav; sourceTree = "<group>"; };
+		CB43F862C20651307CB1F082 /* D2EngineAdapter+Plan.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = "D2EngineAdapter+Plan.swift"; sourceTree = "<group>"; };
+		CC3F480ED31566E516B88DE7 /* PlanRootView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PlanRootView.swift; sourceTree = "<group>"; };
+		CC99953CF9FFC33ACF93D6EE /* D2DeskSettingsView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = D2DeskSettingsView.swift; sourceTree = "<group>"; };
 		CD92F606D843CC945C5EA5D6 /* PhilosophyLibrary.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PhilosophyLibrary.swift; sourceTree = "<group>"; };
+		CDA51813B7CCFF88777C625C /* D2OnboardingPaywallView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = D2OnboardingPaywallView.swift; sourceTree = "<group>"; };
+		CFAC6AC7B33F265C983BBAB5 /* D2OnboardingView+Finish.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = "D2OnboardingView+Finish.swift"; sourceTree = "<group>"; };
 		CFDB1DC4E4F96215FE167716 /* Reconciler.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Reconciler.swift; sourceTree = "<group>"; };
 		CFDFD6B6E5BFF9ABD752D7F4 /* WakeLock.storekit */ = {isa = PBXFileReference; includeInIndex = 1; path = WakeLock.storekit; sourceTree = "<group>"; };
+		D00618E73079D5E0A9696794 /* D2ReadinessListView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = D2ReadinessListView.swift; sourceTree = "<group>"; };
 		D51D29CC68AB1F54CF98D017 /* SleepSheets.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SleepSheets.swift; sourceTree = "<group>"; };
 		D5412C002097428A2776E9BD /* PhilosophyEntries.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PhilosophyEntries.swift; sourceTree = "<group>"; };
 		D5E8D382534825C7B41AE62E /* alert_audible.caf */ = {isa = PBXFileReference; includeInIndex = 1; path = alert_audible.caf; sourceTree = "<group>"; };
+		D70AB97BA30F8891E0A621EC /* D2OnboardingView+Footer.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = "D2OnboardingView+Footer.swift"; sourceTree = "<group>"; };
+		D9F44405AC6BE7C1F311A39D /* MoreReadiness.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = MoreReadiness.swift; sourceTree = "<group>"; };
 		DB6AF81CE83CD80A316040CB /* SubscriptionStore.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SubscriptionStore.swift; sourceTree = "<group>"; };
 		DE39B301074904166DC25625 /* Planner.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Planner.swift; sourceTree = "<group>"; };
+		DE7E222625AE3D61046AFC1F /* D2SleepSettings.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = D2SleepSettings.swift; sourceTree = "<group>"; };
 		DE9E5AC7649DD5DDD29736D7 /* silence_6s.caf */ = {isa = PBXFileReference; includeInIndex = 1; path = silence_6s.caf; sourceTree = "<group>"; };
 		E4362FEF8DA57CD854B00B13 /* LIChrome.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LIChrome.swift; sourceTree = "<group>"; };
 		E7C7982D027F7463CB5512E7 /* noise_-60dBFS.caf */ = {isa = PBXFileReference; includeInIndex = 1; path = "noise_-60dBFS.caf"; sourceTree = "<group>"; };
+		E8D284D86D5A824F9279274C /* OnboardingPaywall.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = OnboardingPaywall.swift; sourceTree = "<group>"; };
+		EAEF09F3AD1E68F70C9E703D /* D2OnboardingView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = D2OnboardingView.swift; sourceTree = "<group>"; };
 		EE4B1540286123A4DA229A7D /* Assets.xcassets */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		F0443ECFC1F396219B71ADE5 /* D2OnboardingView+Questions.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = "D2OnboardingView+Questions.swift"; sourceTree = "<group>"; };
 		F2FAE864555BAFB4EAB42BA8 /* DialAccessibility.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = DialAccessibility.swift; sourceTree = "<group>"; };
 		F78A32132752C8952D0E5F56 /* OpenWakeLockIntent.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = OpenWakeLockIntent.swift; sourceTree = "<group>"; };
 		F796F719A366D31A65A5E066 /* WakeLockActivityMonitor.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = WakeLockActivityMonitor.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		F7E9806DAD2158DB6553BFF5 /* DeviceActivity.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = DeviceActivity.framework; path = System/Library/Frameworks/DeviceActivity.framework; sourceTree = SDKROOT; };
+		FD5DFD7C8F4B8191165B4850 /* D2EngineAdapter+Progress.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = "D2EngineAdapter+Progress.swift"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -276,6 +416,18 @@
 			path = Screens;
 			sourceTree = "<group>";
 		};
+		12C2C82CC4BE7F6E96E69891 /* Settings */ = {
+			isa = PBXGroup;
+			children = (
+				D00618E73079D5E0A9696794 /* D2ReadinessListView.swift */,
+				37B5CEADB1BCC3E2CC6091D1 /* D2SettingsPages.swift */,
+				84DBE14B7551016BF0857B13 /* D2SettingsView.swift */,
+				79D7724B2AAE9C52FCF5BAA6 /* MoreSettingsComponents.swift */,
+			);
+			name = Settings;
+			path = Settings;
+			sourceTree = "<group>";
+		};
 		14DB06E578128A18C541C9D6 /* D2 */ = {
 			isa = PBXGroup;
 			children = (
@@ -283,9 +435,60 @@
 				0C5B3246D571312E1315A349 /* Screens */,
 				C2F3E6ECD4C4BB5F96A0C2EC /* Shell */,
 				89841A1AEF45F9C065AEA512 /* UIFlags.swift */,
+				DD804599AB61682CD7F80C55 /* Alarm */,
+				D5B85D631D8149E5338BA0F2 /* More */,
+				1E355AA25394004B941DF37B /* Onboarding */,
+				209DF0BD77B4A716E8ABE07E /* Plan */,
+				1D866AEA31DE55B186318C39 /* Progress */,
+				6B29497B79CE482275F1CA4B /* Sleep */,
+				C3541D6A9BC521473278F6C2 /* Today */,
 			);
 			name = D2;
 			path = D2;
+			sourceTree = "<group>";
+		};
+		1D866AEA31DE55B186318C39 /* Progress */ = {
+			isa = PBXGroup;
+			children = (
+				FD5DFD7C8F4B8191165B4850 /* D2EngineAdapter+Progress.swift */,
+				5CFA2BBF698D6B7D9D3215EE /* D2EveningReviewView.swift */,
+				851F8CA6C1100F741B761D7A /* D2ProgressDial.swift */,
+				8F7C3910CCDBE76915283101 /* D2ProgressView.swift */,
+				6D418EC7508CA2DBF570F20E /* EveningReviewStore.swift */,
+			);
+			name = Progress;
+			path = Progress;
+			sourceTree = "<group>";
+		};
+		1E355AA25394004B941DF37B /* Onboarding */ = {
+			isa = PBXGroup;
+			children = (
+				A7E3CBBC2CD152441E2D64B7 /* D2OnboardingComponents.swift */,
+				2CA8C9B5BAE9F5A8BA24C006 /* D2OnboardingDayReveal.swift */,
+				CDA51813B7CCFF88777C625C /* D2OnboardingPaywallView.swift */,
+				CFAC6AC7B33F265C983BBAB5 /* D2OnboardingView+Finish.swift */,
+				D70AB97BA30F8891E0A621EC /* D2OnboardingView+Footer.swift */,
+				F0443ECFC1F396219B71ADE5 /* D2OnboardingView+Questions.swift */,
+				9FA71819E7D1B8A235D636F6 /* D2OnboardingView+Start.swift */,
+				EAEF09F3AD1E68F70C9E703D /* D2OnboardingView.swift */,
+			);
+			name = Onboarding;
+			path = Onboarding;
+			sourceTree = "<group>";
+		};
+		209DF0BD77B4A716E8ABE07E /* Plan */ = {
+			isa = PBXGroup;
+			children = (
+				CB43F862C20651307CB1F082 /* D2EngineAdapter+Plan.swift */,
+				46CAA8050CBC7F37B7645C34 /* PlanCommitmentEditorSheet.swift */,
+				0ACCC1CFA73560F2820422C3 /* PlanCreateSheet.swift */,
+				C391A95DD22F3896449EF2E5 /* PlanDialView.swift */,
+				5B8B7CC507D5127828B6273A /* PlanNestedWindowSheet.swift */,
+				CC3F480ED31566E516B88DE7 /* PlanRootView.swift */,
+				1B4DF8CAB1E61FBC30B93375 /* PlanSkipRestSheet.swift */,
+			);
+			name = Plan;
+			path = Plan;
 			sourceTree = "<group>";
 		};
 		2B1243F3DC59185FF40AAF35 /* Frameworks */ = {
@@ -357,6 +560,29 @@
 			path = Shared;
 			sourceTree = "<group>";
 		};
+		686713FE8CCC72B97F98CD44 /* Failure */ = {
+			isa = PBXGroup;
+			children = (
+				45369124249E2080748F5AC4 /* D2FailureBanner.swift */,
+			);
+			name = Failure;
+			path = Failure;
+			sourceTree = "<group>";
+		};
+		6B29497B79CE482275F1CA4B /* Sleep */ = {
+			isa = PBXGroup;
+			children = (
+				728CDC10C047AB71A075C2A8 /* D2BedtimeUnlock.swift */,
+				B41FEBDDD66D0C5554428C1D /* D2EngineAdapter+Sleep.swift */,
+				439CFEF40E07D809E4564047 /* D2SleepDial.swift */,
+				B6C7E405DB302B3C6BE3C2C6 /* D2SleepScreen.swift */,
+				DE7E222625AE3D61046AFC1F /* D2SleepSettings.swift */,
+				BBFD40BB5BE500DB81EE3AE4 /* D2SleepTonightCard.swift */,
+			);
+			name = Sleep;
+			path = Sleep;
+			sourceTree = "<group>";
+		};
 		6C8B74B06B46F678A7C1378F /* Desk */ = {
 			isa = PBXGroup;
 			children = (
@@ -367,6 +593,15 @@
 			);
 			name = Desk;
 			path = Desk;
+			sourceTree = "<group>";
+		};
+		7E97885E1FCBBF3C056E4555 /* Creator */ = {
+			isa = PBXGroup;
+			children = (
+				6B95BA73936FEE3B64A2D165 /* D2CreatorWindowView.swift */,
+			);
+			name = Creator;
+			path = Creator;
 			sourceTree = "<group>";
 		};
 		9EF3E9735493617617CEE0D4 /* Core */ = {
@@ -463,6 +698,15 @@
 			path = Views;
 			sourceTree = "<group>";
 		};
+		BB4EDBAB6D42C203F0E00E46 /* Focus */ = {
+			isa = PBXGroup;
+			children = (
+				7E93D2431F28AD8CCF498031 /* D2FocusViews.swift */,
+			);
+			name = Focus;
+			path = Focus;
+			sourceTree = "<group>";
+		};
 		BDC5155A61AE32868DB344F7 /* D2 */ = {
 			isa = PBXGroup;
 			children = (
@@ -474,6 +718,25 @@
 				D5412C002097428A2776E9BD /* PhilosophyEntries.swift */,
 				CD92F606D843CC945C5EA5D6 /* PhilosophyLibrary.swift */,
 				8F7BDE093B57D5D1B00858E6 /* TodayState.swift */,
+				52A534456CBF37D655863C83 /* AlarmConfig.swift */,
+				36D26FCF490AC9B77AC914FA /* AlarmEmergency.swift */,
+				AB0F9BC92C646D89CA73BE23 /* AlarmSurfaces.swift */,
+				92654D9FD45009164508C493 /* MoreDesk.swift */,
+				7D4B629CB11C4334FC370536 /* MoreFailures.swift */,
+				6339AD93BEC4144957499E11 /* MoreFocus.swift */,
+				D9F44405AC6BE7C1F311A39D /* MoreReadiness.swift */,
+				70FFE3F76B6EA661393042E3 /* MoreSettings.swift */,
+				51B50016E2558FDC4988F666 /* OnboardingFlow.swift */,
+				E8D284D86D5A824F9279274C /* OnboardingPaywall.swift */,
+				1CC27E9267991FBB541CC8AE /* PlanEdit.swift */,
+				BC10FAB8525E7D773EB28C8E /* PlanExceptions.swift */,
+				4E4CDA206D99BC8896DEAFA6 /* PlanModel.swift */,
+				7E680F7FBEBDA5F410DDF64E /* PlanNesting.swift */,
+				A5C4536CA12ED2A375D46DB7 /* PlanPrecedence.swift */,
+				046446C5A27DB14815A6685F /* ProgressEveningReview.swift */,
+				4E342C83B74A46D58D11F105 /* ProgressModel.swift */,
+				27FE304008E29C6129D9C7C4 /* SleepEditor.swift */,
+				416B05154A9FC71C1613A3CB /* TodayScreen.swift */,
 			);
 			name = D2;
 			path = D2;
@@ -487,6 +750,20 @@
 			);
 			name = Shell;
 			path = Shell;
+			sourceTree = "<group>";
+		};
+		C3541D6A9BC521473278F6C2 /* Today */ = {
+			isa = PBXGroup;
+			children = (
+				8F518EA4E4ABC5B58CB1CCB3 /* D2EngineAdapter+Today.swift */,
+				2FE3D1EC95062A6206AF0AF1 /* LIDayDial.swift */,
+				9F0A6E13A7720B71A8149ADB /* TodayRoutes.swift */,
+				324DDE58045DB452DF4EBD31 /* TodaySamples.swift */,
+				2941F022403BF43FD8BE9B9F /* TodayScreenView.swift */,
+				1EB2721A562958A83DC24674 /* TodayView.swift */,
+			);
+			name = Today;
+			path = Today;
 			sourceTree = "<group>";
 		};
 		D2DF1300D80CE7B188096E60 /* WakeLock */ = {
@@ -511,6 +788,20 @@
 			path = WakeLock;
 			sourceTree = "<group>";
 		};
+		D5B85D631D8149E5338BA0F2 /* More */ = {
+			isa = PBXGroup;
+			children = (
+				7E97885E1FCBBF3C056E4555 /* Creator */,
+				71892519CD36481CE5515AAC /* D2EngineAdapter+More.swift */,
+				EA1704FFA3102E8BCAA46D59 /* Desk */,
+				686713FE8CCC72B97F98CD44 /* Failure */,
+				BB4EDBAB6D42C203F0E00E46 /* Focus */,
+				12C2C82CC4BE7F6E96E69891 /* Settings */,
+			);
+			name = More;
+			path = More;
+			sourceTree = "<group>";
+		};
 		D7F4430DC305DA82E289071E /* iOS */ = {
 			isa = PBXGroup;
 			children = (
@@ -520,6 +811,23 @@
 				F7E9806DAD2158DB6553BFF5 /* DeviceActivity.framework */,
 			);
 			name = iOS;
+			sourceTree = "<group>";
+		};
+		DD804599AB61682CD7F80C55 /* Alarm */ = {
+			isa = PBXGroup;
+			children = (
+				7548E7D3E921560B2E34851C /* D2AlarmComponents.swift */,
+				9E84344DE42F6E1F60422166 /* D2AlarmConfigView.swift */,
+				A5D9D20CB228B58EAF424A80 /* D2AlarmEntry.swift */,
+				B86BC3DC2942A69ACB1EFEC5 /* D2AlarmResultViews.swift */,
+				8D1124B4DC4324C21D6B5B88 /* D2AlarmTakeoverView.swift */,
+				3703C8E0AB4F929FB61BDD30 /* D2AudibleConsentView.swift */,
+				BF9963150F2037DDFEB024FE /* D2EmergencyHubView.swift */,
+				BCA589FF0BDDB5926EA874F1 /* D2EngineAdapter+Alarm.swift */,
+				8DB14CEE64920D123E0E47D7 /* D2TestAlarmView.swift */,
+			);
+			name = Alarm;
+			path = Alarm;
 			sourceTree = "<group>";
 		};
 		E1626432B50D8607B32638A5 /* Products */ = {
@@ -541,6 +849,16 @@
 			);
 			name = WakeLockActivityMonitor;
 			path = WakeLockActivityMonitor;
+			sourceTree = "<group>";
+		};
+		EA1704FFA3102E8BCAA46D59 /* Desk */ = {
+			isa = PBXGroup;
+			children = (
+				9B1DB7D08C5615663C95ABE9 /* D2DeskSessionView.swift */,
+				CC99953CF9FFC33ACF93D6EE /* D2DeskSettingsView.swift */,
+			);
+			name = Desk;
+			path = Desk;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -736,6 +1054,76 @@
 				A1718D7491AFF86BB0E1A5FF /* PhilosophyEntries.swift in Sources */,
 				D5898200870DF2319EFC4858 /* PhilosophyLibrary.swift in Sources */,
 				49D93FC7EF91BE6F0825B026 /* TodayState.swift in Sources */,
+				F7AA4E5A59088A4F1F242476 /* D2AlarmComponents.swift in Sources */,
+				61E7E134D4B738D18ED12A53 /* D2AlarmConfigView.swift in Sources */,
+				CB93EFBCE3528B6C2A1598EE /* D2AlarmEntry.swift in Sources */,
+				35457AEFF64BA0CA99436A63 /* D2AlarmResultViews.swift in Sources */,
+				B934042DAC8F20ABE05918D7 /* D2AlarmTakeoverView.swift in Sources */,
+				27F5BFB76F2FF8783C8F33C8 /* D2AudibleConsentView.swift in Sources */,
+				64D99325FE4429E19E48D1DD /* D2EmergencyHubView.swift in Sources */,
+				9F0C518EC2265C584246B984 /* D2EngineAdapter+Alarm.swift in Sources */,
+				4B8FF8F407DE7322F371C2DC /* D2TestAlarmView.swift in Sources */,
+				868D250AC272C8C2D1270801 /* D2CreatorWindowView.swift in Sources */,
+				17C08B9D7B3D9810848BAFFF /* D2EngineAdapter+More.swift in Sources */,
+				69AECB7E37500B4BEADCE378 /* D2DeskSessionView.swift in Sources */,
+				0B9CC073F1AAA40C8F5BB15C /* D2DeskSettingsView.swift in Sources */,
+				CD432ED464964A401871F096 /* D2FailureBanner.swift in Sources */,
+				AA87FE7F6166C365C5A18D43 /* D2FocusViews.swift in Sources */,
+				0BB611E9392573366524FD79 /* D2ReadinessListView.swift in Sources */,
+				184C0F1A71AB1D1EDA48B72A /* D2SettingsPages.swift in Sources */,
+				BDEC42886D1E6173AFC153FA /* D2SettingsView.swift in Sources */,
+				F4F68C528F7521B18DE85D63 /* MoreSettingsComponents.swift in Sources */,
+				257550CC6A6C3872958BD762 /* D2OnboardingComponents.swift in Sources */,
+				F7F6FC52C444215013ACDA68 /* D2OnboardingDayReveal.swift in Sources */,
+				04E36438E8F4CA08CB38EB44 /* D2OnboardingPaywallView.swift in Sources */,
+				C51E954D40EB94B115100B50 /* D2OnboardingView+Finish.swift in Sources */,
+				DC6718B2CDCF2AE6C10541EB /* D2OnboardingView+Footer.swift in Sources */,
+				6A9DCE36B663563B1EB989F9 /* D2OnboardingView+Questions.swift in Sources */,
+				51D6C83353139DD214C4248C /* D2OnboardingView+Start.swift in Sources */,
+				16DECD78A4E5CD78FF6ED59E /* D2OnboardingView.swift in Sources */,
+				189C304B6FDD7C5C3B2FB85F /* D2EngineAdapter+Plan.swift in Sources */,
+				6177F291AE68F0BB808BCA41 /* PlanCommitmentEditorSheet.swift in Sources */,
+				EF871F546A80780FC14CBF5C /* PlanCreateSheet.swift in Sources */,
+				2BCF064E4FB31B8D45BF412C /* PlanDialView.swift in Sources */,
+				45B64574FE105F1E019164AD /* PlanNestedWindowSheet.swift in Sources */,
+				E260FB06B6EB8F814324F59E /* PlanRootView.swift in Sources */,
+				3BF2264985CD1FDC0B569E35 /* PlanSkipRestSheet.swift in Sources */,
+				D206FAE3C0FEF904D0051A52 /* D2EngineAdapter+Progress.swift in Sources */,
+				99CD12B770945386D192F1F8 /* D2EveningReviewView.swift in Sources */,
+				C104EDC4A43008DC318FC573 /* D2ProgressDial.swift in Sources */,
+				5D7BA86519971C86EC9E6293 /* D2ProgressView.swift in Sources */,
+				B88376DD663D942AB3A2847D /* EveningReviewStore.swift in Sources */,
+				58A9C31543C9E910FF218AB6 /* D2BedtimeUnlock.swift in Sources */,
+				BB300757FAF6B0F0A388DE33 /* D2EngineAdapter+Sleep.swift in Sources */,
+				DA19C1A535EBC203EE7A5E31 /* D2SleepDial.swift in Sources */,
+				B44853AD04EA8CDD7315FD66 /* D2SleepScreen.swift in Sources */,
+				F96ED6D68F055DB5540A73F3 /* D2SleepSettings.swift in Sources */,
+				8CDA5488AC62B399B6F94A54 /* D2SleepTonightCard.swift in Sources */,
+				5CC9112D85BAB94629894BEE /* D2EngineAdapter+Today.swift in Sources */,
+				0FFC949546FC07CA0D0EE0C7 /* LIDayDial.swift in Sources */,
+				2149719FFF2DC45FD4706E6E /* TodayRoutes.swift in Sources */,
+				010D066A66FE87CCC903DD1E /* TodaySamples.swift in Sources */,
+				3FC938295B1DA959821040B5 /* TodayScreenView.swift in Sources */,
+				D70D06D5A4B08B1E0897E0BE /* TodayView.swift in Sources */,
+				33E4A8F62850D9A375B2722A /* AlarmConfig.swift in Sources */,
+				1D425AC13812DB5A2CEFCF12 /* AlarmEmergency.swift in Sources */,
+				6B42D43269BA4921E894F586 /* AlarmSurfaces.swift in Sources */,
+				5ECAA90DF6027390CBA53314 /* MoreDesk.swift in Sources */,
+				9755CFA8A299B2C0D02FE1D5 /* MoreFailures.swift in Sources */,
+				66E9FC55656519F99EF62916 /* MoreFocus.swift in Sources */,
+				E8230F9591718C28B87EB6D0 /* MoreReadiness.swift in Sources */,
+				42F299D45CE531D0569DF686 /* MoreSettings.swift in Sources */,
+				D66714978CFB908A859F8EA3 /* OnboardingFlow.swift in Sources */,
+				3A9CBC51B4155FE0F2F3F226 /* OnboardingPaywall.swift in Sources */,
+				C48D79222AB86933D4513529 /* PlanEdit.swift in Sources */,
+				418742147A0E0361E50C1260 /* PlanExceptions.swift in Sources */,
+				D66075BA94B8C8AF35162095 /* PlanModel.swift in Sources */,
+				79F0A65DA6D7277E82C14EF5 /* PlanNesting.swift in Sources */,
+				2A7B740A12CAF2F84137409D /* PlanPrecedence.swift in Sources */,
+				C6757D56730CD56CAB0529E9 /* ProgressEveningReview.swift in Sources */,
+				432373ECA5DF70ECE541A16C /* ProgressModel.swift in Sources */,
+				75BD0029A9F5CD4048B38714 /* SleepEditor.swift in Sources */,
+				4E4DB41DBA37A1FFD12233CB /* TodayScreen.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

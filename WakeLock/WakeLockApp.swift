@@ -66,6 +66,16 @@ struct RootView: View {
                         .overlay(alignment: .top) { BannerView() }
                         .transition(.opacity)
                 }
+            } else if direction2 {
+                // Direction 2 onboarding (WakeLock/D2/Onboarding). It sets `onboarded` itself.
+                D2OnboardingView(
+                    audibleConsent: UIFlags.audibleFallbackConsent
+                        ? { done in AnyView(D2AudibleConsentView(source: .onboarding, onDone: done)) }
+                        : nil,
+                    onFinish: { exit in
+                        if exit == .plan { UserDefaults.standard.set("plan", forKey: D2RootView.pendingTabKey) }
+                    })
+                    .transition(.opacity)
             } else {
                 OnboardingView()
                     .transition(.opacity)

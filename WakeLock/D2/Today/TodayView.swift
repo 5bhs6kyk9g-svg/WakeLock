@@ -19,6 +19,10 @@ struct TodayView: View {
 
     @EnvironmentObject private var engine: AlarmEngine
     @AppStorage(PhilosophyLibrary.enabledKey) private var philosophyEnabled = PhilosophyLibrary.defaultEnabled
+    /// Settings › Commitment defaults › Guidance lines (More area). Critical warnings always show.
+    @AppStorage(MoreSettings.guidanceEnabledKey) private var guidanceEnabled = MoreSettings.guidanceDefault
+    /// Bedtime blocking state, so Emergency appears while blocking is applied (its unlock is in the hub).
+    @ObservedObject private var blocking = BlockingManager.shared
 
     /// Today's flags: later-phase states only when their flags are on (all OFF in v1.2).
     private var flags: TodayFeatureFlags {
@@ -39,7 +43,14 @@ struct TodayView: View {
                             if let s = D2EngineAdapter.proposedWake(engine, minuteOfDay: minute, now: Date()) {
                                 routes.reviewWakeChange(s)
                             }
-                        })
+                        },
+                        bannerSlot: AnyView(D2FailureBannerSlot(now: now, openReadiness: routes.openReadiness)),
+                        cardsSlot: AnyView(VStack(spacing: LI.Space.s16) {
+                            D2DeskTodayCard(now: now)
+                            D2SleepTonightCard(now: now, openEditor: routes.openSleep, addAlarm: routes.addAlarm)
+                        }),
+                        bedtimeUnlockAvailable: D2BedtimeUnlock.isAvailable,
+                        guidanceEnabled: guidanceEnabled)
     }
 
     /// Engine actions (the same calls the phase-1 Today used).

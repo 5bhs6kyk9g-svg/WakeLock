@@ -37,6 +37,13 @@ enum UIFlags {
     /// Engine path exists (`emergencyDisarm(scope: .currentWakeAlarm)`); production still uses
     /// `.allFuture` until device tests pass.
     static let wakeOnlyEmergency = false
+    /// Onboarding paywall's one-time exit offer (PW-X). Pricing undecided; also needs the paywall
+    /// (subscriptions) to be on.
+    static let exitOffer = false
+    /// Plan: skip one day of a REPEATING alarm, and rest days. Needs the additive engine change in
+    /// ARCHITECTURE §3.2 (the engine must read `PlanExceptionStore` through `PlanSkipFilter`);
+    /// turning this on alone would show skips that don't happen. See WakeLock/D2/Plan/README.md.
+    static let oneDaySkips = false
     /// Onboarding reveal + paywall. Subscriptions stay OFF (`SubscriptionStore.isEnabled == false`).
     @MainActor static var paywall: Bool { SubscriptionStore.isEnabled }
 }

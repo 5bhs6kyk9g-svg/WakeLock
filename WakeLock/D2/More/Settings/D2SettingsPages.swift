@@ -132,6 +132,7 @@ struct D2HelpPrivacyView: View {
 struct D2AboutView: View {
     @AppStorage("onboarded") private var onboarded = false
     @AppStorage(UIFlags.direction2Key) private var direction2 = UIFlags.direction2Default
+    @AppStorage(D2AlarmSurfaces.classicTakeoverKey) private var classicTakeover = false
 
     var body: some View {
         MorePageScroll {
@@ -157,6 +158,12 @@ struct D2AboutView: View {
                 // Direction 2 (feature/d2-ui): switch between the new shell and the v1.2 Home
                 // (UIFlags.direction2), for fallback and comparison.
                 MoreToggleRow(title: "Direction 2 interface", caption: "Off shows the previous Home.", isOn: $direction2)
+                if direction2 {
+                    // D2AlarmSurfaces.useClassicTakeover: the v1.2 ringing Home inside the D2 shell.
+                    MoreToggleRow(title: "Classic ringing screen",
+                                  caption: "Shows the previous ringing screen when an alarm rings.",
+                                  isOn: $classicTakeover)
+                }
                 Button { onboarded = false } label: {
                     MoreRow(title: "Show introduction again", showsChevron: false, divider: false)
                 }

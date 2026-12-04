@@ -31,10 +31,10 @@ enum D2OnboardingExit: Equatable {
     case plan
 }
 
-/// Onboarding-only flags until the integrator moves them into `UIFlags` (see README).
+/// Onboarding switches. `exitOffer` reads `UIFlags.exitOffer` (OFF).
 enum D2OnboardingFlags {
     /// PW-X exit offer, shown once on paywall dismissal. OFF: pricing deferred (DECISIONS #9).
-    static let exitOffer = false
+    static var exitOffer: Bool { UIFlags.exitOffer }
     /// DEBUG only: launch with `-WakeLockD2PaywallPreview YES` to walk through the paywall with
     /// reference prices while subscriptions are off. Nothing can be bought in preview.
     static var paywallPreview: Bool {

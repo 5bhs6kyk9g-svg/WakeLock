@@ -18,6 +18,15 @@ struct TodayScreenView: View {
     var proposeWake: (Int) -> Void = { _ in }
     /// Previews: force the ordered list (1h) regardless of text size / VoiceOver.
     var forceList: Bool? = nil
+    /// Shell-supplied pieces from other areas (nil in previews, so this view stays engine-free):
+    /// the failure banner (More: `D2FailureBannerSlot`) above the dial, and the Desk Lock and
+    /// tonight's sleep cards (More: `D2DeskTodayCard`, Sleep: `D2SleepTonightCard`) under it.
+    var bannerSlot: AnyView? = nil
+    var cardsSlot: AnyView? = nil
+    /// Bedtime blocking is applied now: offer Emergency (its unlock lives in the hub).
+    var bedtimeUnlockAvailable: Bool = false
+    /// Settings › Guidance lines. Off hides calm guidance only; critical warnings always show.
+    var guidanceEnabled: Bool = true
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
@@ -30,6 +39,23 @@ struct TodayScreenView: View {
         forceList ?? DialListModel.prefersList(isAccessibilityTextSize: dynamicTypeSize.isAccessibilitySize,
                                                isVoiceOverRunning: voiceOver)
     }
+
+    private var showsEmergency: Bool {
+        model.showsEmergency || nav.showsEmergency || bedtimeUnlockAvailable
+    }
+
+    /// Alarm problems, ringing and lights out without a confirmed test alarm are critical.
+    private var showsGuidanceLine: Bool {
+        let critical: Bool
+        switch model.kind {
+        case .alarmProblem, .ringing, .lightsOut(wristConfirmed: false): critical = true
+        default: critical = false
+        }
+        return MoreSettings.showsGuidance(isCritical: critical, enabled: guidanceEnabled)
+    }
+
+    /// The other areas' cards: not at lights out (the night view stays minimal) or Locked In.
+    private var showsCards: Bool { !model.kind.isNight && model.kind != .lockedIn }
 
     var body: some View {
         GeometryReader { geo in
@@ -70,6 +96,10 @@ struct TodayScreenView: View {
                 .padding(.top, LI.Space.s16)
                 .padding(.bottom, LI.Space.s12)
 
+            if let bannerSlot {
+                bannerSlot.padding(.bottom, LI.Space.s12)
+            }
+
             LIDayDial(model: model.dial, nightOnly: model.dialNightOnly,
                       handles: model.showsTonightHandles
                         ? DialTonightHandles(onBedtimeEnd: commitBedtime, onWakeEnd: proposeWake) : nil,
@@ -107,7 +137,7 @@ struct TodayScreenView: View {
                 .lineLimit(2)
                 .accessibilityAddTraits(.isHeader)
             Spacer(minLength: LI.Space.s8)
-            if model.showsEmergency || nav.showsEmergency {
+            if showsEmergency {
                 LITextButton("Emergency", tone: .secondary, action: routes.openEmergency)
                     .accessibilityHint("Opens the emergency options.")
             } else if let trailing = model.headerTrailing {
@@ -190,7 +220,10 @@ struct TodayScreenView: View {
                         .multilineTextAlignment(.center)
                         .frame(maxWidth: .infinity)
                 }
-                if model.kind == .morning {
+                if !showsGuidanceLine {
+                    // Settings › Guidance lines is off and nothing here is critical.
+                    EmptyView()
+                } else if model.kind == .morning {
                     // 1b: the owner line is in the dial centre; the habit stack goes here.
                     Text(model.guidance).liFont(.callout).foregroundStyle(LI.Colors.textSecondary)
                         .multilineTextAlignment(.center).frame(maxWidth: .infinity)
@@ -236,6 +269,10 @@ struct TodayScreenView: View {
 
                 if let action = model.action {
                     actionView(action)
+                }
+
+                if showsCards, let cardsSlot {
+                    cardsSlot
                 }
             }
 
@@ -312,7 +349,11 @@ struct TodayScreenView: View {
             }
             .padding(.top, LI.Space.s16)
 
-            if model.showsEmergency || nav.showsEmergency {
+            if let bannerSlot {
+                bannerSlot
+            }
+
+            if showsEmergency {
                 LITextButton("Emergency", tone: .critical, action: routes.openEmergency)
                     .accessibilityHint("Opens the emergency options.")
             }
@@ -327,6 +368,9 @@ struct TodayScreenView: View {
 
             if let action = model.action {
                 actionView(action)
+            }
+            if showsCards, let cardsSlot {
+                cardsSlot
             }
             if model.showsPhilosophy {
                 LIDailyPhilosophySlot(date: input.today.now)

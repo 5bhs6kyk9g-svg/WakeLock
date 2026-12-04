@@ -173,7 +173,7 @@ extension D2OnboardingView {
     private var blockingLine: String {
         switch D2EngineAdapter.blocking(engine) {
         case .on: return "Blocking on at bedtime."
-        case .off: return "Blocking off. Choose apps in Settings › Distraction blocking to turn it on."
+        case .off: return "Blocking off. Choose apps in Settings › Blocking to turn it on."
         case .needsApproval: return "Blocking needs Screen Time approval."
         case .notSetUp: return "Blocking isn't set up."
         }

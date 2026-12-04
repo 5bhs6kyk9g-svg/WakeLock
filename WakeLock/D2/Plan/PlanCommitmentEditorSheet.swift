@@ -16,6 +16,8 @@ struct PlanCommitmentEditorSheet: View {
     let now: Date
     let openSkipRest: () -> Void
     let onClose: () -> Void
+    /// Pushes the D2 alarm settings (sound, length, arming status) for this alarm. nil hides it.
+    var openAlarmSettings: ((UUID) -> Void)? = nil
 
     @EnvironmentObject private var engine: AlarmEngine
     @State private var showScheduleEditor = false
@@ -165,6 +167,10 @@ struct PlanCommitmentEditorSheet: View {
                     .disabled(locked)
                 LIButton("Skip or rest", icon: .calendar, variant: .ghost, action: openSkipRest)
                     .disabled(!s.isEnabled)
+            }
+            if let openAlarmSettings {
+                LIButton("Sound and arming", icon: .alarm, variant: .ghost) { openAlarmSettings(s.id) }
+                    .accessibilityHint("Opens this alarm's sound, length and arming status.")
             }
         }
     }

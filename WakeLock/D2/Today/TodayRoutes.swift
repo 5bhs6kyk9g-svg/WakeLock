@@ -24,6 +24,10 @@ struct TodayRoutes {
     var endFocusEarly: () -> Void = {}
     /// 1f: the deliberate "Plan · Progress" control (1 s press) reveals the collapsed tab bar.
     var revealTabs: () -> Void = {}
+    /// Tonight's sleep card: open the Sleep editor (push).
+    var openSleep: () -> Void = {}
+    /// Tonight's sleep card with no alarm: the existing alarm editor for a new alarm.
+    var addAlarm: () -> Void = {}
     /// "Classic Home": the v1.2 Home (hour-before early I'M UP, Desk pending panel, tonight's
     /// sleep dial). Kept until those flows are rebuilt in D2. Nil hides the button.
     var openClassicHome: (() -> Void)?
@@ -33,23 +37,26 @@ struct TodayRoutes {
 }
 
 extension TodayRoutes {
-    /// The phase-1 shell's destinations (D2RootView): Settings is pushed, the readiness and
-    /// Emergency hub are sheets, the Desk proof and the hour-before flows live on Classic Home.
-    /// The Alarm area replaces `runTestAlarm` / `openEmergency` when its screens land.
+    /// The shell's destinations (D2RootView): Settings and Sleep are pushed; the readiness list,
+    /// the Emergency hub and the D2 test alarm (WakeLock/D2/Alarm) are sheets; the Desk proof and
+    /// the hour-before flows live on Classic Home.
     static func shell(sheet: Binding<D2Sheet?>, path: Binding<[D2Route]>,
                       openClassicHome: @escaping () -> Void) -> TodayRoutes {
         TodayRoutes(
             openSettings: { path.wrappedValue.append(.settings) },
             openReadiness: { sheet.wrappedValue = .readiness },
             openEmergency: { sheet.wrappedValue = .emergencyHub },
-            // Settings › Test alarm: the existing quick test and its Watch checklist.
-            runTestAlarm: { path.wrappedValue.append(.settings) },
+            // The D2 test alarm: the existing quick test, then "Did it reach your Watch?" in the
+            // takeover (ends in `confirmWristDelivery` only when the person says yes).
+            runTestAlarm: { sheet.wrappedValue = .testAlarm },
             reviewTomorrow: { sheet.wrappedValue = .readiness },
             openDeskProof: openClassicHome,
             reviewWakeChange: { schedule in sheet.wrappedValue = .editSchedule(schedule) },
             lockIn: { _ in },          // UIFlags.focusCommitments is OFF: never shown
             endFocusEarly: {},         // ditto
             revealTabs: {},            // Locked In needs focusCommitments
+            openSleep: { path.wrappedValue.append(.sleep(nil)) },
+            addAlarm: { sheet.wrappedValue = .newSchedule },
             openClassicHome: openClassicHome)
     }
 }

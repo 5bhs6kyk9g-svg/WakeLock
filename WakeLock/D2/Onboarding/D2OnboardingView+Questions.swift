@@ -157,7 +157,7 @@ extension D2OnboardingView {
                 if let error = blocking.lastError {
                     Text(error).liFont(.caption).foregroundStyle(LI.Colors.warning)
                 }
-                Text("Blocking can be removed in Settings › Screen Time. Emergency unlock stays in Settings › Distraction blocking.")
+                Text("Blocking can be removed in Settings › Screen Time. While it is on, Emergency on Today unlocks it.")
                     .liFont(.caption)
                     .foregroundStyle(LI.Colors.textTertiary)
                     .fixedSize(horizontal: false, vertical: true)

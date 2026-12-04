@@ -545,8 +545,9 @@ private struct PlanScreen: View {
 
     private var moreLinks: some View {
         VStack(spacing: LI.Space.s12) {
-            LIButton("Sleep target and bedtime", icon: .moon, variant: .ghost) { sheet = .sleepTarget }
-            LIButton("Wind-down reminders", icon: .calendar, variant: .ghost) { sheet = .reminders }
+            // Sleep (WakeLock/D2/Sleep): sleep target, bedtime, wind-down reminders and bedtime
+            // blocking, pushed on the Plan stack.
+            LIButton("Sleep and wind down", icon: .moon, variant: .ghost) { path.append(.sleep(nil)) }
         }
     }
 
@@ -586,7 +587,11 @@ private struct PlanScreen: View {
         case .edit(let c, let day):
             PlanCommitmentEditorSheet(commitment: c, day: day, now: now,
                                       openSkipRest: { planSheet = .skipRest(day: day, commitment: c) },
-                                      onClose: { planSheet = nil })
+                                      onClose: { planSheet = nil },
+                                      openAlarmSettings: { id in
+                                          planSheet = nil
+                                          path.append(.alarm(id))
+                                      })
         case .skipRest(let day, let c):
             PlanSkipRestSheet(day: day, commitment: c, now: now, exceptions: $exceptions,
                               onClose: { planSheet = nil })
