@@ -1,43 +1,56 @@
 // Validation branch (validation/alarm-engine): pure rules for two owner decisions
-// (docs/lock-in/DECISIONS.md #3 and #4). See docs/validation/ALARM_ENGINE_VALIDATION.md.
+// (docs/lock-in/DECISIONS.md #3 and #4, final owner decisions 2026-12-04). See docs/validation/ALARM_ENGINE_VALIDATION.md.
 //
-//  - EmergencyScope: Emergency disarm can stop only THIS morning's sequence(s) and keep every
-//    future commitment armed (`.thisMorning`), or remove everything and pause arming
-//    (`.allFuture`, the existing v1.0–v1.2 behaviour, still reachable unchanged).
-//  - AudibleFallbackPolicy + WristDeliveryConfirmation: a policy view over the existing
-//    per-commitment AlarmMode (silent / audible / escalate) plus safeguards for people who
-//    haven't confirmed that a test alarm reached their wrist. The rules never change a stored
-//    choice; they only warn and suggest.
+//  - EmergencyScope: Emergency disarm stops only the CURRENT WAKE ALARM (`.currentWakeAlarm`):
+//    future alarms, a morning that hasn't started and other commitments (Desk Lock, Work Lock,
+//    bedtime blocking) are untouched. `.allFuture` (remove everything and pause arming, the
+//    v1.0–v1.2 behaviour) remains as the separate, explicit scope.
+//  - AudibleFallbackPolicy + WristDeliveryConfirmation + AudibleFallbackConsent: a policy view
+//    over the existing per-commitment AlarmMode (silent / audible / escalate), safeguards for
+//    people who haven't confirmed that a test alarm reached their wrist, and the five-minute
+//    audible fallback the engine applies ONLY with the person's recorded consent. Without
+//    consent the stored choice is armed unchanged and the safeguard warns instead.
 //  - ScheduleListing: a diagnostics summary of what AlarmKit holds, per sequence, including how
 //    many alarms are audible, so device tests can record evidence from the log.
 //
 // Pure Foundation, no AlarmKit: unit-tested in EngineValidationTests.
 import Foundation
 
-// MARK: - Emergency scope (decision #3)
+// MARK: - Emergency scope (decision #3, final)
 
 /// What Emergency disarm removes.
 public enum EmergencyScope: String, Codable, CaseIterable, Sendable {
-    /// Stop the sequence(s) ringing or running now (else the one starting within the hour) and
-    /// keep every later commitment armed. Owner's chosen default for the redesigned flow.
-    case thisMorning
-    /// Remove every WakeLock alarm and pause automatic arming until resumed (v1.0–v1.2).
+    /// Stop the wake alarm ringing or running NOW (one wake alarm = the wake sequence in progress
+    /// plus every wake sequence overlapping it: merged mornings end together). Nothing else:
+    /// future alarms stay armed, a morning that hasn't started stays armed, and other commitments
+    /// (Desk Lock, Work Lock, bedtime blocking) keep running with their own emergency exits.
+    /// Owner's default for the redesigned flow (final decision, 2026-12-04).
+    case currentWakeAlarm
+    /// Remove every WakeLock alarm and pause automatic arming until resumed (v1.0–v1.2). The
+    /// separate, explicit "turn off all future alarms" scope.
     case allFuture
 
-    /// The owner's default for NEW installs (DECISIONS #3). Existing installs keep `.allFuture`
-    /// until they choose otherwise (see `EmergencyScopePreference`).
-    public static let productDefault: EmergencyScope = .thisMorning
+    /// The owner's default for NEW installs. Existing installs keep `.allFuture` until they
+    /// choose otherwise (see `EmergencyScopePreference`).
+    public static let productDefault: EmergencyScope = .currentWakeAlarm
+
+    /// Reads a stored value, accepting the earlier validation-build name "thisMorning" (only
+    /// ever written by DEBUG validation builds) as `.currentWakeAlarm`.
+    public init?(stored: String) {
+        if stored == "thisMorning" { self = .currentWakeAlarm; return }
+        self.init(rawValue: stored)
+    }
 }
 
 /// The stored preference (UserDefaults `emergency.scope.v1`). No surprise changes: an install
 /// that existed before this preference keeps the behaviour it had (`.allFuture`).
 public enum EmergencyScopePreference {
     /// The preference to use and whether it must be written back.
-    ///  - a valid stored value is kept as is;
+    ///  - a valid stored value is kept as is (a legacy alias is rewritten under its new name);
     ///  - nothing (or an unreadable value) stored: existing install → `.allFuture`,
     ///    new install → `EmergencyScope.productDefault`; written once so it never flips later.
     public static func resolve(stored: String?, isExistingInstall: Bool) -> (scope: EmergencyScope, needsWrite: Bool) {
-        if let stored, let s = EmergencyScope(rawValue: stored) { return (s, false) }
+        if let stored, let s = EmergencyScope(stored: stored) { return (s, s.rawValue != stored) }
         return (isExistingInstall ? .allFuture : EmergencyScope.productDefault, true)
     }
 }
@@ -53,10 +66,16 @@ public struct EmergencyPlan: Equatable, Sendable {
     public var overridden: [ArmedOccurrence] = []
     /// Ledger keys removed by this action.
     public var endedKeys: Set<String> = []
-    /// Windows recorded as ended, so a reconcile never re-arms the stopped morning.
+    /// Windows recorded as ended, so a reconcile never re-arms the stopped wake alarm.
     public var dismissals: [EndedWindow] = []
-    /// Ledger keys deliberately left armed (future commitments).
+    /// Ledger keys deliberately left armed (future alarms and other commitments).
     public var preservedKeys: Set<String> = []
+    /// `.currentWakeAlarm` only: other commitments (Desk Lock, Work Lock) ringing, running or
+    /// due within the hour that were deliberately left alone. They end through their own exits.
+    public var otherCommitmentsKept: Set<String> = []
+    /// `.currentWakeAlarm` only: wake alarms due within the hour that have NOT started and stay
+    /// armed (an emergency never pre-cancels a morning; "turn off all future alarms" does).
+    public var upcomingWakeKept: Set<String> = []
     /// True only for `.allFuture`: automatic arming is paused until resumed.
     public var pausesArming: Bool = false
     /// The ledger after the action.
@@ -67,27 +86,43 @@ public struct EmergencyPlan: Equatable, Sendable {
         public var window: DismissedWindow
     }
 
-    /// Nothing to stop, cancel or record (`.thisMorning` with nothing current).
+    /// Nothing to stop, cancel or record (`.currentWakeAlarm` with no wake alarm in progress).
     public var isNoOp: Bool { stop.isEmpty && cancel.isEmpty && overridden.isEmpty && dismissals.isEmpty && !pausesArming }
 }
 
 public enum EmergencyScopeRules {
-    /// The sequences "this morning" means right now: every tracked sequence ringing or running
-    /// (any commitment: wake-up, Work Lock, Desk Lock, quick test). If none, the ones starting
-    /// within `earlyWindow` (already awake). Later mornings are never current.
-    public static func current(in ledger: Ledger, alerting: Set<UUID>, now: Date, earlyWindow: TimeInterval) -> [ArmedOccurrence] {
-        let live = ledger.occurrences.values.filter { $0.isRunning(at: now) || $0.alarms.keys.contains(where: alerting.contains) }
-        if !live.isEmpty { return live.sorted { ($0.start, $0.key) < ($1.start, $1.key) } }
-        return ledger.occurrences.values
-            .filter { $0.start > now && $0.start <= now.addingTimeInterval(earlyWindow) }
-            .sorted { ($0.start, $0.key) < ($1.start, $1.key) }
+    /// A wake alarm (wake-up commitment, iPhone- or Mac-dismissed), as opposed to a Work Lock or
+    /// Desk Lock work session. Quick tests are wake-style test alarms.
+    static func isWake(_ occ: ArmedOccurrence) -> Bool { occ.kind == .wake }
+
+    /// The wake alarm "current" means right now: every wake sequence ringing or running, plus
+    /// every wake sequence overlapping one of those (transitively: merged / overlapping wake
+    /// schedules are one wake alarm and end together, as with I'M UP). Never a Desk Lock or Work
+    /// Lock session, and never a wake alarm that hasn't started (no early window).
+    public static func current(in ledger: Ledger, alerting: Set<UUID>, now: Date) -> [ArmedOccurrence] {
+        let wakes = ledger.occurrences.values.filter(isWake)
+        var targets = wakes.filter { $0.isRunning(at: now) || $0.alarms.keys.contains(where: alerting.contains) }
+        guard !targets.isEmpty else { return [] }
+        var keys = Set(targets.map(\.key))
+        var grew = true
+        while grew {
+            grew = false
+            for other in wakes where !keys.contains(other.key) && !other.isTest {
+                if targets.contains(where: { !$0.isTest && other.start <= $0.end && other.end >= $0.start }) {
+                    targets.append(other); keys.insert(other.key); grew = true
+                }
+            }
+        }
+        return targets.sorted { ($0.start, $0.key) < ($1.start, $1.key) }
     }
 
     /// The plan for `scope`.
     ///  - `read`: a fresh AlarmKit read, or nil if it failed (then `lastKnown` is used, plus,
     ///    for `.allFuture`, every ledger ID, exactly as `EmergencyDisarmRules`).
-    ///  - `untrackedScope`: schedule IDs whose window is recorded as ended when only untracked
-    ///    alarms (e.g. left by a crash mid-arm) are ringing. [] records nothing.
+    ///  - `earlyWindow`: `.allFuture` records commitments due within it as overridden (release
+    ///    behaviour); `.currentWakeAlarm` only reports wake alarms due within it as kept.
+    ///  - `untrackedScope`: WAKE schedule IDs whose window is recorded as ended when only
+    ///    untracked alarms (e.g. left by a crash mid-arm) are ringing. [] records nothing.
     public static func plan(scope: EmergencyScope, ledger: Ledger, read: [SystemAlarm]?, lastKnown: [SystemAlarm],
                             now: Date, earlyWindow: TimeInterval, span: TimeInterval,
                             untrackedScope: [UUID] = []) -> EmergencyPlan {
@@ -107,34 +142,39 @@ public enum EmergencyScopeRules {
             p.ledgerAfter = EmergencyDisarmRules.ledgerAfterDisarm(ledger)
             return p
 
-        case .thisMorning:
-            let targets = current(in: ledger, alerting: alerting, now: now, earlyWindow: earlyWindow)
+        case .currentWakeAlarm:
+            let targets = current(in: ledger, alerting: alerting, now: now)
             var ended = Set(targets.map(\.key))
-            // Re-keyed copies of the same commitment overlapping a target end with it (as I'M UP).
+            // Re-keyed copies of the same wake commitment overlapping a target end with it (as I'M UP).
             for t in targets where !t.isTest {
                 for other in ledger.occurrences.values
-                where !other.isTest && !ended.contains(other.key) && other.start <= t.end && other.end >= t.start
-                    && t.isSameCommitment(as: other) {
+                where isWake(other) && !other.isTest && !ended.contains(other.key)
+                    && other.start <= t.end && other.end >= t.start && t.isSameCommitment(as: other) {
                     ended.insert(other.key)
                 }
             }
             let endedOccs = ended.compactMap { ledger.occurrences[$0] }
-            var cancel = Set(endedOccs.flatMap { $0.alarms.keys })
-            // Untracked alarms: every ringing one, plus those due inside the stopped window.
+            let endedIDs = Set(endedOccs.flatMap { $0.alarms.keys })
+            var cancel = endedIDs
+            // Untracked alarms cannot be attributed to a commitment. Every ringing one is stopped
+            // (it may be the wake alarm; stopping it cannot end a tracked commitment), and those
+            // due inside the stopped wake window are cancelled.
             let known = ledger.allIDs
-            let windowStart = endedOccs.map(\.start).min()
-                ?? system.filter { $0.isAlerting && !known.contains($0.id) }.compactMap(\.fireDate).min() ?? now
+            let untrackedRinging = system.filter { $0.isAlerting && !known.contains($0.id) }
+            let windowStart = endedOccs.map(\.start).min() ?? untrackedRinging.compactMap(\.fireDate).min() ?? now
             let windowEnd = endedOccs.map(\.end).max() ?? now.addingTimeInterval(span)
-            let hasWindow = !endedOccs.isEmpty || system.contains { $0.isAlerting && !known.contains($0.id) }
+            let hasWindow = !endedOccs.isEmpty || !untrackedRinging.isEmpty
             if hasWindow {
                 for a in system where !known.contains(a.id) {
                     if a.isAlerting { cancel.insert(a.id); continue }
                     if let f = a.fireDate, f >= windowStart, f <= windowEnd.addingTimeInterval(60) { cancel.insert(a.id) }
                 }
             }
-            // Everything ringing stops: in an emergency nothing keeps ringing.
-            p.stop = alerting
-            p.cancel = cancel.union(alerting)
+            let untrackedRingingIDs = Set(untrackedRinging.map(\.id))
+            // Only the wake alarm's own pulses (and unattributable ones) stop: a Desk Lock or Work
+            // Lock alarm ringing at the same time keeps ringing.
+            p.stop = alerting.intersection(endedIDs.union(untrackedRingingIDs))
+            p.cancel = cancel.union(p.stop)
             p.endedKeys = ended
             p.overridden = endedOccs.filter { !$0.isTest }.sorted { ($0.start, $0.key) < ($1.start, $1.key) }
             p.dismissals = p.overridden.map {
@@ -151,12 +191,19 @@ public enum EmergencyScopeRules {
             }
             p.ledgerAfter = after
             p.preservedKeys = Set(after.occurrences.keys)
+            let soon = now.addingTimeInterval(earlyWindow)
+            p.otherCommitmentsKept = Set(after.occurrences.values.filter {
+                !isWake($0) && ($0.start <= soon && $0.end.addingTimeInterval(30) >= now)
+            }.map(\.key))
+            p.upcomingWakeKept = Set(after.occurrences.values.filter {
+                isWake($0) && !$0.isTest && $0.start > now && $0.start <= soon
+            }.map(\.key))
             p.pausesArming = false
             return p
         }
     }
 
-    /// Mornings that should be armed after the action (what the follow-up reconcile keeps or
+    /// Commitments that should be armed after the action (what the follow-up reconcile keeps or
     /// re-arms): every planned future occurrence not ended, or none while arming is paused.
     public static func expectedArmedAfter(_ plan: EmergencyPlan, planned: [Occurrence], now: Date) -> [Occurrence] {
         guard !plan.pausesArming else { return [] }
@@ -284,11 +331,14 @@ public struct AudibleSafeguard: Equatable, Sendable {
         case audibleFileMissing         // alert_audible.caf missing: audible alarms would be silent
         case silentPartUnconfirmed      // audible-after: the silent minutes rely on the Watch
         case audibleWakesOthers         // audible: others in the room will hear it
+        case audibleFallbackByConsent   // silent choice, armed with sound after 5 min (consented)
     }
     public enum Action: Equatable, Sendable {
         case runWristTest
         case suggest(AudibleFallbackPolicy)
         case reinstall
+        /// Show the audible-fallback consent step (never asked yet).
+        case askFallbackConsent
     }
 
     public var level: Level
@@ -342,14 +392,123 @@ public enum AudibleSafeguardRules {
     /// switches a person's silent choice to audible (or back) behind their back.
     public static func armedPolicy(stored: AudibleFallbackPolicy, status: WristDeliveryStatus) -> AudibleFallbackPolicy { stored }
 
-    /// The policy a NEW commitment's editor starts from (not wired into production UI yet).
-    ///  - Existing installs: silent, exactly as before (no surprise change).
-    ///  - New installs with a confirmed wrist test: silent (the product's identity).
-    ///  - New installs without one: audible after `suggestedFallbackMinutes` (owner to confirm;
-    ///    the alternative is to start silent and require the prompt).
+    /// The policy a NEW commitment's editor starts from: always silent (final decision #4).
+    /// The five-minute audible fallback is never stored into a schedule; the engine applies it at
+    /// arming time, and only with `AudibleFallbackConsent` (see `AudibleFallbackRules`).
     public static func defaultPolicyForNewCommitment(isExistingInstall: Bool, status: WristDeliveryStatus) -> AudibleFallbackPolicy {
-        if isExistingInstall || status.isConfirmed { return .silentOnly }
-        return .audibleAfter(minutes: AudibleFallbackPolicy.suggestedFallbackMinutes)
+        .silentOnly
+    }
+}
+
+// MARK: - Audible fallback consent (decision #4, final)
+
+/// The person's explicit answer to the audible-fallback consent step in setup. Required before
+/// the engine ever arms sound for someone who chose silent. Never inferred, never defaulted.
+public struct AudibleFallbackConsent: Codable, Equatable, Sendable {
+    public enum Decision: String, Codable, Sendable { case granted, declined }
+    public enum Source: String, Codable, Sendable { case onboarding, settings, devHook }
+
+    public var decision: Decision
+    public var decidedAt: Date
+    /// Version of the consent copy the person was shown (docs/validation/ALARM_ENGINE_VALIDATION.md).
+    public var copyVersion: Int
+    public var source: Source
+
+    /// The copy version this build shows.
+    public static let currentCopyVersion = 1
+    /// A grant given on older copy than this is treated as never asked (re-ask after a material
+    /// change to what the copy promises).
+    public static let minimumCopyVersion = 1
+
+    public init(decision: Decision, decidedAt: Date, copyVersion: Int = AudibleFallbackConsent.currentCopyVersion,
+                source: Source) {
+        self.decision = decision; self.decidedAt = decidedAt; self.copyVersion = copyVersion; self.source = source
+    }
+
+    /// Unreadable stored data is treated as never asked (so never as a grant).
+    public static func decode(_ data: Data?) -> AudibleFallbackConsent? {
+        data.flatMap { try? JSONDecoder().decode(AudibleFallbackConsent.self, from: $0) }
+    }
+
+    public static func state(of c: AudibleFallbackConsent?) -> AudibleFallbackConsentState {
+        guard let c, c.copyVersion >= minimumCopyVersion else { return .notAsked }
+        return c.decision == .granted ? .granted : .declined
+    }
+}
+
+public enum AudibleFallbackConsentState: String, Equatable, Sendable { case notAsked, declined, granted }
+
+/// What the engine arms for one commitment, and the safeguard that goes with it.
+public struct AudibleFallbackDecision: Equatable, Sendable {
+    /// The stored, person-chosen policy (never changed by the engine).
+    public var stored: AudibleFallbackPolicy
+    /// What is armed.
+    public var armed: AudibleFallbackPolicy
+    /// True when `armed` differs from `stored` because of the consented fallback.
+    public var fallbackApplied: Bool
+    public var safeguard: AudibleSafeguard
+}
+
+public enum AudibleFallbackRules {
+    /// The fallback delay (decision #4: five minutes).
+    public static let fallbackMinutes = AudibleFallbackPolicy.suggestedFallbackMinutes
+    public static var fallbackPolicy: AudibleFallbackPolicy { .audibleAfter(minutes: fallbackMinutes) }
+
+    /// The fallback applies only when ALL hold:
+    ///  - the commitment is a wake-up (Desk Lock / Work Lock sessions are never made audible);
+    ///  - its stored choice plays no sound with these settings (silent, or a delay ≥ duration);
+    ///  - wrist delivery is not currently confirmed (never, or stale: expired / iOS updated);
+    ///  - the person GRANTED consent on current-enough copy;
+    ///  - the fallback actually reaches an audible alarm within the sequence.
+    /// Otherwise the stored choice is armed unchanged: never silently make sound.
+    public static func applies(kind: CommitmentKind, stored: AudibleFallbackPolicy, status: WristDeliveryStatus,
+                               consent: AudibleFallbackConsent?, settings: SequenceSettings) -> Bool {
+        guard kind == .wake, !status.isConfirmed, AudibleFallbackConsent.state(of: consent) == .granted else { return false }
+        guard stored.firstAudibleOffset(settings: settings) == nil else { return false }
+        return fallbackPolicy.firstAudibleOffset(settings: settings) != nil
+    }
+
+    public static func armedPolicy(kind: CommitmentKind = .wake, stored: AudibleFallbackPolicy, status: WristDeliveryStatus,
+                                   consent: AudibleFallbackConsent?, settings: SequenceSettings) -> AudibleFallbackPolicy {
+        applies(kind: kind, stored: stored, status: status, consent: consent, settings: settings) ? fallbackPolicy : stored
+    }
+
+    /// The schedule as armed (the engine plans from this; the stored schedule is unchanged).
+    public static func armedSchedule(_ s: WakeSchedule, status: WristDeliveryStatus, consent: AudibleFallbackConsent?,
+                                     settings: SequenceSettings) -> WakeSchedule {
+        let stored = AudibleFallbackPolicy(s)
+        guard applies(kind: s.kind, stored: stored, status: status, consent: consent, settings: settings) else { return s }
+        return fallbackPolicy.applied(to: s)
+    }
+
+    /// Whether a silent choice is armed silent: after a confirmed wrist test, or without a grant.
+    /// (With a grant and no current confirmation, the consented fallback adds sound after 5 min.)
+    public static func silentIsHonoured(status: WristDeliveryStatus, consent: AudibleFallbackConsent?) -> Bool {
+        status.isConfirmed || AudibleFallbackConsent.state(of: consent) != .granted
+    }
+
+    /// The full decision for one commitment: what is armed plus the safeguard.
+    ///  - fallback applied: the safeguard is evaluated on the armed policy (info) and says so;
+    ///  - no consent (never asked): the stored choice + the usual warning, and the consent step
+    ///    is offered instead of suggesting a mode change;
+    ///  - declined: the stored choice + the usual warning, without asking again.
+    public static func decide(kind: CommitmentKind = .wake, stored: AudibleFallbackPolicy, status: WristDeliveryStatus,
+                              consent: AudibleFallbackConsent?, settings: SequenceSettings,
+                              audibleBundled: Bool) -> AudibleFallbackDecision {
+        let applied = applies(kind: kind, stored: stored, status: status, consent: consent, settings: settings)
+        let armed = applied ? fallbackPolicy : stored
+        var g = AudibleSafeguardRules.evaluate(policy: armed, status: status, settings: settings, audibleBundled: audibleBundled)
+        if applied {
+            g.reasons.append(.audibleFallbackByConsent)
+            g.level = max(g.level, .info)
+        } else {
+            g.actions.removeAll { if case .suggest = $0 { return true }; return false }
+            let wouldHelp = kind == .wake && !status.isConfirmed && audibleBundled
+                && stored.firstAudibleOffset(settings: settings) == nil
+                && fallbackPolicy.firstAudibleOffset(settings: settings) != nil
+            if wouldHelp && AudibleFallbackConsent.state(of: consent) == .notAsked { g.actions.append(.askFallbackConsent) }
+        }
+        return AudibleFallbackDecision(stored: stored, armed: armed, fallbackApplied: applied, safeguard: g)
     }
 }
 

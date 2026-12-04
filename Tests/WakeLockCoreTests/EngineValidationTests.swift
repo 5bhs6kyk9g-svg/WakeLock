@@ -57,7 +57,7 @@ final class EngineValidationTests: XCTestCase {
 
     // MARK: Emergency: this morning vs all future
 
-    func testThisMorningStopsTheRingingMorningAndKeepsTomorrowArmed() {
+    func testCurrentWakeAlarmStopsTheRingingMorningAndKeepsTomorrowArmed() {
         let c = cal("Europe/London")
         let s = WakeSchedule(hour: 6, minute: 30, days: Weekday.everyDay)
         let evening = local(2026, 12, 3, 22, 0, 0, c)
@@ -66,7 +66,7 @@ final class EngineValidationTests: XCTestCase {
         let now = today.start.addingTimeInterval(62)
         let (ledger, system) = arm([today, tomorrow], now: now, alertingFrom: now.addingTimeInterval(-6))
 
-        let p = plan(.thisMorning, ledger, system, now)
+        let p = plan(.currentWakeAlarm, ledger, system, now)
         XCTAssertEqual(p.endedKeys, [today.key])
         XCTAssertEqual(p.preservedKeys, [tomorrow.key])
         XCTAssertFalse(p.pausesArming)
@@ -118,7 +118,7 @@ final class EngineValidationTests: XCTestCase {
         let (ledger, system) = arm([today, tomorrow], now: now, alertingFrom: today.end)
         XCTAssertEqual(system.filter(\.isAlerting).count, 1)
 
-        let p = plan(.thisMorning, ledger, system, now)
+        let p = plan(.currentWakeAlarm, ledger, system, now)
         XCTAssertEqual(p.endedKeys, [today.key])
         XCTAssertEqual(p.stop.count, 1)
         XCTAssertEqual(p.preservedKeys, [tomorrow.key])
@@ -127,19 +127,19 @@ final class EngineValidationTests: XCTestCase {
         let later = today.end.addingTimeInterval(45)
         let (l2, s2) = arm([tomorrow], now: later)
         var l3 = l2; l3.occurrences[today.key] = ledger.occurrences[today.key]
-        let idle = plan(.thisMorning, l3, s2, later)
+        let idle = plan(.currentWakeAlarm, l3, s2, later)
         XCTAssertTrue(idle.isNoOp)
         XCTAssertTrue(idle.preservedKeys.contains(tomorrow.key))
     }
 
-    func testTomorrowNotYetArmedIsReArmedAfterThisMorningStop() {
+    func testTomorrowNotYetArmedIsReArmedAfterWakeStop() {
         let c = cal("Australia/Melbourne")
         let s = WakeSchedule(hour: 6, minute: 0, days: Weekday.everyDay)
         let planned = Planner.occurrences(for: [s], settings: SequenceSettings(armAhead: 1), now: local(2026, 12, 3, 21, 0, 0, c), calendar: c, days: 4)
         let today = planned[0], tomorrow = planned[1]
         let now = today.start.addingTimeInterval(30)
         let (ledger, system) = arm([today], now: now, alertingFrom: today.start)   // only today armed
-        let p = plan(.thisMorning, ledger, system, now)
+        let p = plan(.currentWakeAlarm, ledger, system, now)
         let after = applied(p, to: system)
         let budget = AlarmBudget.compute(desired: planned.filter { !p.ledgerAfter.isDismissed($0) },
                                          settings: SequenceSettings(armAhead: 1), now: now)
@@ -150,18 +150,31 @@ final class EngineValidationTests: XCTestCase {
         XCTAssertFalse(r.toSchedule.contains { $0.occurrence.key == today.key })
     }
 
-    func testEarlyStopWithinTheHourEndsOnlyTheNextMorning() {
+    /// Decision #3 edge: an emergency in the hour BEFORE a wake alarm does nothing to it. The
+    /// morning hasn't started, so it stays armed (turning it off is "disable future alarms").
+    func testEmergencyInTheHourBeforeAMorningLeavesItArmed() {
         let c = cal("Europe/Berlin")
         let s = WakeSchedule(hour: 6, minute: 30, days: Weekday.everyDay)
         let planned = Planner.occurrences(for: [s], settings: SequenceSettings(), now: local(2026, 12, 3, 22, 0, 0, c), calendar: c, days: 4)
+        for minutesBefore in [59, 20, 1] {
+            let now = planned[0].start.addingTimeInterval(TimeInterval(-minutesBefore * 60))
+            let (ledger, system) = arm([planned[0], planned[1]], now: now)
+            let p = plan(.currentWakeAlarm, ledger, system, now)
+            XCTAssertTrue(p.isNoOp, "\(minutesBefore) min before")
+            XCTAssertTrue(p.endedKeys.isEmpty)
+            XCTAssertTrue(p.overridden.isEmpty, "nothing recorded: the morning is still to come")
+            XCTAssertEqual(p.preservedKeys, [planned[0].key, planned[1].key])
+            XCTAssertEqual(p.upcomingWakeKept, [planned[0].key])
+            XCTAssertFalse(p.ledgerAfter.isDismissed(planned[0]), "the reconcile keeps it armed")
+            XCTAssertEqual(EmergencyScopeRules.expectedArmedAfter(p, planned: planned, now: now).first?.key, planned[0].key)
+            XCTAssertEqual(applied(p, to: system).count, system.count)
+        }
+        // The explicit "all future" scope does remove it (and pauses arming).
         let now = planned[0].start.addingTimeInterval(-20 * 60)
         let (ledger, system) = arm([planned[0], planned[1]], now: now)
-        let p = plan(.thisMorning, ledger, system, now)
-        XCTAssertEqual(p.endedKeys, [planned[0].key])
-        XCTAssertTrue(p.stop.isEmpty)
-        XCTAssertEqual(p.preservedKeys, [planned[1].key])
-        // Two hours before: nothing is current.
-        XCTAssertTrue(plan(.thisMorning, ledger, system, planned[0].start.addingTimeInterval(-2 * hour)).isNoOp)
+        let all = plan(.allFuture, ledger, system, now)
+        XCTAssertTrue(all.pausesArming)
+        XCTAssertTrue(applied(all, to: system).isEmpty)
     }
 
     func testMorningBoundarySequenceCrossingMidnightIsThisMorning() {
@@ -172,7 +185,7 @@ final class EngineValidationTests: XCTestCase {
         let now = local(2026, 12, 4, 0, 2, 0, c)          // after midnight, still running
         XCTAssertTrue(tonight.start < now && tonight.end > now)
         let (ledger, system) = arm([tonight, next], now: now, alertingFrom: now.addingTimeInterval(-4))
-        let p = plan(.thisMorning, ledger, system, now)
+        let p = plan(.currentWakeAlarm, ledger, system, now)
         XCTAssertEqual(p.endedKeys, [tonight.key])
         XCTAssertEqual(p.preservedKeys, [next.key], "the next night (calendar 'today') is preserved")
     }
@@ -188,7 +201,7 @@ final class EngineValidationTests: XCTestCase {
             XCTAssertEqual(c.component(.day, from: today.start), d)
             let now = today.start.addingTimeInterval(90)
             let (ledger, system) = arm([today, tomorrow], now: now, alertingFrom: now.addingTimeInterval(-3))
-            let p = plan(.thisMorning, ledger, system, now)
+            let p = plan(.currentWakeAlarm, ledger, system, now)
             XCTAssertEqual(p.endedKeys, [today.key], "\(m)/\(d)")
             XCTAssertEqual(p.preservedKeys, [tomorrow.key], "\(m)/\(d)")
             let after = applied(p, to: system)
@@ -199,12 +212,14 @@ final class EngineValidationTests: XCTestCase {
         let planned = Planner.occurrences(for: [gap], settings: SequenceSettings(), now: local(2027, 3, 13, 21, 0, 0, c), calendar: c, days: 3)
         let now = planned[0].start.addingTimeInterval(10)
         let (ledger, system) = arm(Array(planned.prefix(2)), now: now, alertingFrom: planned[0].start)
-        let p = plan(.thisMorning, ledger, system, now)
+        let p = plan(.currentWakeAlarm, ledger, system, now)
         XCTAssertEqual(p.endedKeys, [planned[0].key])
         XCTAssertEqual(p.preservedKeys, [planned[1].key])
     }
 
-    func testThisMorningEndsEveryCurrentCommitmentButNoLaterOne() {
+    /// Decision #3: only the wake alarm ends. A Desk Lock session ringing at the same time keeps
+    /// ringing (its own Emergency override ends it), and a separate 08:00 backup stays armed.
+    func testWakeStopLeavesARingingDeskLockAndALaterBackup() {
         let c = cal("Europe/London")
         let wake = WakeSchedule(hour: 6, minute: 30, days: Weekday.everyDay)
         let work = WakeSchedule(hour: 6, minute: 35, days: Weekday.everyDay, endMode: .desk)
@@ -213,13 +228,76 @@ final class EngineValidationTests: XCTestCase {
         let now = local(2026, 12, 4, 6, 36, 0, c)
         let todays = planned.filter { c.isDate($0.start, inSameDayAs: now) }
         let (ledger, system) = arm(todays, now: now, alertingFrom: now.addingTimeInterval(-4))
-        let p = plan(.thisMorning, ledger, system, now)
+        let p = plan(.currentWakeAlarm, ledger, system, now)
         let wakeKey = todays.first { $0.scheduleIDs == [wake.id] }!.key
         let workKey = todays.first { $0.scheduleIDs == [work.id] }!.key
         let backupKey = todays.first { $0.scheduleIDs == [backup.id] }!.key
-        XCTAssertEqual(p.endedKeys, [wakeKey, workKey], "everything ringing ends (emergency is an override)")
-        XCTAssertTrue(p.preservedKeys.contains(backupKey), "a separate 08:00 backup stays armed")
-        XCTAssertEqual(Set(p.overridden.map(\.key)), [wakeKey, workKey])
+        XCTAssertEqual(p.endedKeys, [wakeKey], "only the wake alarm ends")
+        XCTAssertEqual(p.overridden.map(\.key), [wakeKey], "adherence: override for that wake only")
+        XCTAssertTrue(p.preservedKeys.isSuperset(of: [workKey, backupKey]))
+        XCTAssertEqual(p.otherCommitmentsKept, [workKey])
+        let deskIDs = Set(ledger.occurrences[workKey]!.alarms.keys)
+        XCTAssertTrue(deskIDs.isDisjoint(with: p.stop), "Desk Lock pulses keep ringing")
+        XCTAssertTrue(deskIDs.isDisjoint(with: p.cancel), "Desk Lock alarms are not cancelled")
+        XCTAssertTrue(system.contains { $0.isAlerting && deskIDs.contains($0.id) }, "the desk was ringing")
+        XCTAssertFalse(p.ledgerAfter.isDismissed(todays.first { $0.key == workKey }!))
+        XCTAssertTrue(p.ledgerAfter.isDismissed(todays.first { $0.key == wakeKey }!))
+    }
+
+    /// Emergency while a Desk Lock session is pending (due within the hour, not started) and the
+    /// wake alarm rings: the desk session stays armed and complete.
+    func testWakeStopWhileDeskLockIsPendingKeepsTheDeskSession() {
+        let c = cal("Europe/London")
+        let wake = WakeSchedule(hour: 6, minute: 30, days: Weekday.everyDay)
+        let desk = WakeSchedule(hour: 7, minute: 15, days: Weekday.everyDay, endMode: .desk)
+        let planned = Planner.occurrences(for: [wake, desk], settings: SequenceSettings(), now: local(2026, 12, 3, 22, 0, 0, c), calendar: c, days: 2)
+        let now = local(2026, 12, 4, 6, 33, 0, c)
+        let todays = planned.filter { c.isDate($0.start, inSameDayAs: now) }
+        let (ledger, system) = arm(todays, now: now, alertingFrom: now.addingTimeInterval(-4))
+        let deskOcc = todays.first { $0.scheduleIDs == [desk.id] }!
+        let wakeOcc = todays.first { $0.scheduleIDs == [wake.id] }!
+        let p = plan(.currentWakeAlarm, ledger, system, now)
+        XCTAssertEqual(p.endedKeys, [wakeOcc.key])
+        XCTAssertEqual(p.otherCommitmentsKept, [deskOcc.key], "reported as left to its own exit")
+        let after = applied(p, to: system)
+        XCTAssertTrue(Reconciler.health(of: deskOcc, ledger: p.ledgerAfter, system: after, now: now).isComplete)
+        XCTAssertFalse(p.ledgerAfter.isDismissed(deskOcc))
+        let r = Reconciler.plan(desired: planned, ledger: p.ledgerAfter, system: after, now: now.addingTimeInterval(1), budget: 720)
+        XCTAssertTrue(r.cancel.isEmpty, "the follow-up reconcile cancels nothing")
+        XCTAssertFalse(r.toSchedule.contains { $0.occurrence.key == wakeOcc.key })
+        // With only the Desk Lock ringing, the wake-only emergency does nothing.
+        let deskNow = deskOcc.start.addingTimeInterval(20)
+        let (l2, s2) = arm([deskOcc], now: deskNow, alertingFrom: deskOcc.start)
+        let onlyDesk = plan(.currentWakeAlarm, l2, s2, deskNow)
+        XCTAssertTrue(onlyDesk.isNoOp)
+        XCTAssertEqual(onlyDesk.otherCommitmentsKept, [deskOcc.key])
+    }
+
+    /// Merged / overlapping wake schedules are one wake alarm and end together: the same-profile
+    /// merge (one sequence), a different-profile overlap (silent + escalate), and one that
+    /// overlaps but hasn't started yet. A later wake alarm that doesn't overlap is kept.
+    func testMergedMorningEndsTogether() {
+        let c = cal("Europe/London")
+        let a = WakeSchedule(hour: 6, minute: 30, days: Weekday.everyDay)
+        let b = WakeSchedule(hour: 6, minute: 35, days: Weekday.everyDay)                 // same profile: merged
+        let e = WakeSchedule(hour: 6, minute: 40, days: Weekday.everyDay, alarmMode: .escalate, escalateAfterMinutes: 5)
+        let later = WakeSchedule(hour: 7, minute: 30, days: Weekday.everyDay)
+        let planned = Planner.occurrences(for: [a, b, e, later], settings: SequenceSettings(), now: local(2026, 12, 3, 22, 0, 0, c), calendar: c, days: 2)
+        let now = local(2026, 12, 4, 6, 31, 0, c)
+        let todays = planned.filter { c.isDate($0.start, inSameDayAs: now) }
+        let merged = todays.first { Set($0.scheduleIDs) == [a.id, b.id] }!
+        let esc = todays.first { $0.scheduleIDs == [e.id] }!
+        let lateOcc = todays.first { $0.scheduleIDs == [later.id] }!
+        XCTAssertTrue(esc.start > now, "the escalate sequence hasn't started but overlaps the merged one")
+        let (ledger, system) = arm(todays, now: now, alertingFrom: now.addingTimeInterval(-4))
+        let p = plan(.currentWakeAlarm, ledger, system, now)
+        XCTAssertEqual(p.endedKeys, [merged.key, esc.key], "one wake alarm")
+        XCTAssertEqual(Set(p.overridden.flatMap(\.scheduleIDs)), [a.id, b.id, e.id])
+        XCTAssertEqual(p.preservedKeys.intersection(todays.map(\.key)), [lateOcc.key])
+        XCTAssertTrue(p.ledgerAfter.isDismissed(merged) && p.ledgerAfter.isDismissed(esc))
+        XCTAssertFalse(p.ledgerAfter.isDismissed(lateOcc))
+        XCTAssertTrue(applied(p, to: system).allSatisfy { ledger.occurrences[merged.key]!.alarms[$0.id] == nil
+                                                          && ledger.occurrences[esc.key]!.alarms[$0.id] == nil })
     }
 
     func testReKeyedCopyAndUntrackedAlarmsInTheWindowEndToo() {
@@ -234,7 +312,7 @@ final class EngineValidationTests: XCTestCase {
         let orphanInWindow = SystemAlarm(id: UUID(), fireDate: start.addingTimeInterval(600), isAlerting: false)
         let orphanTomorrow = SystemAlarm(id: UUID(), fireDate: start.addingTimeInterval(day + 10), isAlerting: false)
         system += [orphanNow, orphanInWindow, orphanTomorrow]
-        let p = plan(.thisMorning, ledger, system, now)
+        let p = plan(.currentWakeAlarm, ledger, system, now)
         XCTAssertEqual(p.endedKeys, [a.key, copy.key])
         XCTAssertTrue(p.cancel.contains(orphanNow.id))
         XCTAssertTrue(p.cancel.contains(orphanInWindow.id))
@@ -250,11 +328,11 @@ final class EngineValidationTests: XCTestCase {
         let now = Date(timeIntervalSince1970: 1_800_000_000)
         let orphan = SystemAlarm(id: UUID(), fireDate: now.addingTimeInterval(-2), isAlerting: true)
         let s = UUID()
-        let scoped = plan(.thisMorning, Ledger(), [orphan], now, untrackedScope: [s])
+        let scoped = plan(.currentWakeAlarm, Ledger(), [orphan], now, untrackedScope: [s])
         XCTAssertEqual(scoped.stop, [orphan.id])
         XCTAssertEqual(scoped.dismissals.count, 1)
         XCTAssertEqual(scoped.dismissals.first?.window.scheduleIDs, [s])
-        let none = plan(.thisMorning, Ledger(), [orphan], now)
+        let none = plan(.currentWakeAlarm, Ledger(), [orphan], now)
         XCTAssertTrue(none.dismissals.isEmpty, "no scope: no window, so no later morning can be suppressed")
         XCTAssertEqual(none.cancel, [orphan.id])
     }
@@ -263,18 +341,18 @@ final class EngineValidationTests: XCTestCase {
         let now = Date(timeIntervalSince1970: 1_800_000_000)
         let t = Occurrence(start: now.addingTimeInterval(-10), end: now.addingTimeInterval(45), intervalSeconds: 5, scheduleIDs: [])
         let (ledger, system) = arm([t], now: now, alertingFrom: now.addingTimeInterval(-5), isTest: true)
-        let p = plan(.thisMorning, ledger, system, now)
+        let p = plan(.currentWakeAlarm, ledger, system, now)
         XCTAssertEqual(p.endedKeys, [t.key])
         XCTAssertTrue(p.overridden.isEmpty)
         XCTAssertTrue(p.dismissals.isEmpty)
         XCTAssertTrue(p.ledgerAfter.occurrences.isEmpty)
     }
 
-    func testThisMorningWithAFailedReadUsesTheLastKnownListAndTheLedger() {
+    func testWakeStopWithAFailedReadUsesTheLastKnownListAndTheLedger() {
         let now = Date(timeIntervalSince1970: 1_800_000_000)
         let a = Occurrence(start: now.addingTimeInterval(-60), end: now.addingTimeInterval(840), intervalSeconds: 5, scheduleIDs: [UUID()])
         let (ledger, system) = arm([a], now: now, alertingFrom: now.addingTimeInterval(-4))
-        let p = EmergencyScopeRules.plan(scope: .thisMorning, ledger: ledger, read: nil, lastKnown: system, now: now,
+        let p = EmergencyScopeRules.plan(scope: .currentWakeAlarm, ledger: ledger, read: nil, lastKnown: system, now: now,
                                          earlyWindow: 3600, span: 900)
         XCTAssertEqual(p.cancel, Set(ledger.occurrences[a.key]!.alarms.keys), "every ledger alarm of the morning, present or not")
         XCTAssertFalse(p.stop.isEmpty)
@@ -285,9 +363,12 @@ final class EngineValidationTests: XCTestCase {
     func testEmergencyScopePreferenceKeepsExistingInstallsOnTheCurrentBehaviour() {
         XCTAssertEqual(EmergencyScopePreference.resolve(stored: nil, isExistingInstall: true).scope, .allFuture)
         XCTAssertTrue(EmergencyScopePreference.resolve(stored: nil, isExistingInstall: true).needsWrite)
-        XCTAssertEqual(EmergencyScopePreference.resolve(stored: nil, isExistingInstall: false).scope, .thisMorning)
-        XCTAssertEqual(EmergencyScopePreference.resolve(stored: "thisMorning", isExistingInstall: true).scope, .thisMorning)
-        XCTAssertFalse(EmergencyScopePreference.resolve(stored: "thisMorning", isExistingInstall: true).needsWrite)
+        XCTAssertEqual(EmergencyScopePreference.resolve(stored: nil, isExistingInstall: false).scope, .currentWakeAlarm)
+        XCTAssertEqual(EmergencyScopePreference.resolve(stored: "currentWakeAlarm", isExistingInstall: true).scope, .currentWakeAlarm)
+        XCTAssertFalse(EmergencyScopePreference.resolve(stored: "currentWakeAlarm", isExistingInstall: true).needsWrite)
+        // The earlier validation-build name is read as the new scope and rewritten once.
+        XCTAssertEqual(EmergencyScopePreference.resolve(stored: "thisMorning", isExistingInstall: true).scope, .currentWakeAlarm)
+        XCTAssertTrue(EmergencyScopePreference.resolve(stored: "thisMorning", isExistingInstall: true).needsWrite)
         XCTAssertEqual(EmergencyScopePreference.resolve(stored: "allFuture", isExistingInstall: false).scope, .allFuture)
         XCTAssertEqual(EmergencyScopePreference.resolve(stored: "garbage", isExistingInstall: true).scope, .allFuture)
         // Once written, a later launch never flips it.
@@ -462,12 +543,116 @@ final class EngineValidationTests: XCTestCase {
         }
     }
 
-    func testDefaultPolicyForNewCommitments() {
+    func testDefaultPolicyForNewCommitmentsIsAlwaysSilent() {
         let t0 = Date(timeIntervalSince1970: 1_800_000_000)
         let ok = WristDeliveryStatus.confirmed(at: t0, until: t0.addingTimeInterval(day))
-        XCTAssertEqual(AudibleSafeguardRules.defaultPolicyForNewCommitment(isExistingInstall: true, status: .never), .silentOnly)
-        XCTAssertEqual(AudibleSafeguardRules.defaultPolicyForNewCommitment(isExistingInstall: false, status: ok), .silentOnly)
-        XCTAssertEqual(AudibleSafeguardRules.defaultPolicyForNewCommitment(isExistingInstall: false, status: .never),
-                       .audibleAfter(minutes: AudibleFallbackPolicy.suggestedFallbackMinutes))
+        for existing in [true, false] {
+            for st in [WristDeliveryStatus.never, ok] {
+                XCTAssertEqual(AudibleSafeguardRules.defaultPolicyForNewCommitment(isExistingInstall: existing, status: st), .silentOnly,
+                               "the fallback is applied at arming time with consent, never stored")
+            }
+        }
+    }
+
+    // MARK: Audible fallback consent (decision #4, final)
+
+    let t0 = Date(timeIntervalSince1970: 1_800_000_000)
+    var granted: AudibleFallbackConsent { AudibleFallbackConsent(decision: .granted, decidedAt: t0, source: .onboarding) }
+    var declined: AudibleFallbackConsent { AudibleFallbackConsent(decision: .declined, decidedAt: t0, source: .onboarding) }
+    var confirmed: WristDeliveryStatus { .confirmed(at: t0, until: t0.addingTimeInterval(30 * day)) }
+
+    func decide(_ stored: AudibleFallbackPolicy, _ st: WristDeliveryStatus, _ consent: AudibleFallbackConsent?,
+                kind: CommitmentKind = .wake, settings: SequenceSettings = SequenceSettings(), bundled: Bool = true) -> AudibleFallbackDecision {
+        AudibleFallbackRules.decide(kind: kind, stored: stored, status: st, consent: consent, settings: settings, audibleBundled: bundled)
+    }
+
+    func testConsentAbsentKeepsTheStoredChoiceAndWarns() {
+        let d = decide(.silentOnly, .never, nil)
+        XCTAssertEqual(d.armed, .silentOnly, "never silently make sound")
+        XCTAssertFalse(d.fallbackApplied)
+        XCTAssertEqual(d.safeguard.level, .critical)
+        XCTAssertEqual(d.safeguard.reasons, [.silentUnconfirmed])
+        XCTAssertTrue(d.safeguard.actions.contains(.askFallbackConsent))
+        XCTAssertTrue(d.safeguard.actions.contains(.runWristTest))
+        XCTAssertFalse(d.safeguard.actions.contains { if case .suggest = $0 { return true }; return false })
+        XCTAssertEqual(AudibleFallbackConsent.state(of: nil), .notAsked)
+        // Existing installs (no consent record): the armed schedule is exactly the stored one.
+        let s = WakeSchedule(hour: 6, minute: 30, days: Weekday.everyDay)
+        let armed = AudibleFallbackRules.armedSchedule(s, status: .never, consent: nil, settings: SequenceSettings())
+        XCTAssertEqual(armed, s)
+        XCTAssertEqual(armed.profile.keySuffix, "", "no re-key, nothing re-armed")
+        let stale = decide(.silentOnly, .stale(.expired, confirmedAt: t0), nil)
+        XCTAssertEqual(stale.armed, .silentOnly)
+        XCTAssertEqual(stale.safeguard.level, .caution)
+        XCTAssertTrue(stale.safeguard.actions.contains(.askFallbackConsent))
+    }
+
+    func testConsentDeclinedKeepsTheStoredChoiceWarnsAndDoesNotAskAgain() {
+        let d = decide(.silentOnly, .never, declined)
+        XCTAssertEqual(d.armed, .silentOnly)
+        XCTAssertFalse(d.fallbackApplied)
+        XCTAssertEqual(d.safeguard.level, .critical)
+        XCTAssertTrue(d.safeguard.actions.contains(.runWristTest))
+        XCTAssertFalse(d.safeguard.actions.contains(.askFallbackConsent))
+        XCTAssertEqual(AudibleFallbackConsent.state(of: declined), .declined)
+        XCTAssertTrue(AudibleFallbackRules.silentIsHonoured(status: .never, consent: declined))
+    }
+
+    func testConsentGrantedAppliesAudibleAfterFiveForUnconfirmedWakeUps() {
+        let d = decide(.silentOnly, .never, granted)
+        XCTAssertEqual(d.stored, .silentOnly, "the stored choice is unchanged")
+        XCTAssertEqual(d.armed, .audibleAfter(minutes: 5))
+        XCTAssertTrue(d.fallbackApplied)
+        XCTAssertEqual(d.safeguard.level, .info)
+        XCTAssertTrue(d.safeguard.reasons.contains(.audibleFallbackByConsent))
+        XCTAssertEqual(d.armed.firstAudibleOffset(settings: SequenceSettings()), 300)
+        // Stale confirmation counts as unconfirmed: the fallback applies again.
+        XCTAssertTrue(decide(.silentOnly, .stale(.systemUpdated, confirmedAt: t0), granted).fallbackApplied)
+        // The armed schedule is re-keyed (-esc5); the stored one is not touched.
+        let s = WakeSchedule(hour: 6, minute: 30, days: Weekday.everyDay)
+        let armed = AudibleFallbackRules.armedSchedule(s, status: .never, consent: granted, settings: SequenceSettings())
+        XCTAssertEqual(armed.profile.keySuffix, "-esc5")
+        XCTAssertEqual(s.alarmMode, .silent)
+        let occ = Planner.occurrences(for: [armed], settings: SequenceSettings(), now: t0, calendar: cal("Europe/London"), days: 2)[0]
+        XCTAssertEqual(occ.firstAudibleIndex, 61)
+        // A person's own sound choice is never replaced.
+        XCTAssertEqual(decide(.audibleAfter(minutes: 2), .never, granted).armed, .audibleAfter(minutes: 2))
+        XCTAssertEqual(decide(.audibleAlways, .never, granted).armed, .audibleAlways)
+        // An escalation that never sounds (delay ≥ duration) gets the fallback.
+        let short = SequenceSettings(durationMinutes: 10)
+        XCTAssertEqual(decide(.audibleAfter(minutes: 15), .never, granted, settings: short).armed, .audibleAfter(minutes: 5))
+        // Desk Lock / Work Lock sessions are never made audible.
+        XCTAssertEqual(decide(.silentOnly, .never, granted, kind: .work).armed, .silentOnly)
+        let deskS = WakeSchedule(hour: 9, minute: 0, days: Weekday.everyDay, endMode: .desk)
+        XCTAssertEqual(AudibleFallbackRules.armedSchedule(deskS, status: .never, consent: granted, settings: SequenceSettings()), deskS)
+        // A 5-min sequence can't reach a 5-min fallback: stored choice + warning instead.
+        let five = decide(.silentOnly, .never, granted, settings: SequenceSettings(durationMinutes: 5))
+        XCTAssertFalse(five.fallbackApplied)
+        XCTAssertEqual(five.safeguard.level, .critical)
+        // A grant on copy older than the minimum counts as never asked.
+        var old = granted; old.copyVersion = AudibleFallbackConsent.minimumCopyVersion - 1
+        XCTAssertEqual(AudibleFallbackConsent.state(of: old), .notAsked)
+        XCTAssertFalse(decide(.silentOnly, .never, old).fallbackApplied)
+    }
+
+    func testConsentThenWatchConfirmationLetsThePersonBeSilent() {
+        XCTAssertFalse(AudibleFallbackRules.silentIsHonoured(status: .never, consent: granted))
+        let d = decide(.silentOnly, confirmed, granted)
+        XCTAssertEqual(d.armed, .silentOnly, "confirmed wrist delivery: the silent choice is armed silent")
+        XCTAssertFalse(d.fallbackApplied)
+        XCTAssertEqual(d.safeguard.level, .none)
+        XCTAssertTrue(AudibleFallbackRules.silentIsHonoured(status: confirmed, consent: granted))
+        let s = WakeSchedule(hour: 6, minute: 30, days: Weekday.everyDay)
+        XCTAssertEqual(AudibleFallbackRules.armedSchedule(s, status: confirmed, consent: granted, settings: SequenceSettings()).profile.keySuffix, "")
+        // Withdrawing consent (declined) also returns to silent, with the warning.
+        XCTAssertEqual(decide(.silentOnly, .never, declined).armed, .silentOnly)
+    }
+
+    func testConsentRecordRoundTripsAndToleratesGarbage() throws {
+        let data = try JSONEncoder().encode(granted)
+        XCTAssertEqual(AudibleFallbackConsent.decode(data), granted)
+        XCTAssertEqual(AudibleFallbackConsent.decode(data)?.copyVersion, AudibleFallbackConsent.currentCopyVersion)
+        XCTAssertNil(AudibleFallbackConsent.decode(Data("{}".utf8)), "unreadable: never a grant")
+        XCTAssertNil(AudibleFallbackConsent.decode(nil))
     }
 }
