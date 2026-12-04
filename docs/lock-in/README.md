@@ -17,3 +17,4 @@ No production code changes on this branch. Designs: Figma file UbA3K4rpzwdduaT1A
 | CONCEPTS_BRIEF.md / DIRECTIONS_BRIEF.md | Design briefs used for the Figma exploration |
 | REVIEW.md | Independent customer review of the prototypes |
 | GLOSSARY.md | Binding terms, strictness rule and sample data after review |
+| DECISIONS.md | Owner decisions (preliminary) |
