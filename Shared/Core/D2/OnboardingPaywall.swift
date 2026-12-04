@@ -72,16 +72,22 @@ public struct OnboardingPaywallModel: Equatable, Sendable {
         public var text: String
     }
 
+    /// LI/Plan Card (11:742): big billed price, then the trial / weekly lines (Figma PW-A).
     public struct PlanOption: Equatable, Sendable, Identifiable {
         public var id: SubscriptionPlan { plan }
         public var plan: SubscriptionPlan
         public var title: String
-        /// Billed price line (most prominent): "3 days free, then A$49.99/year" or "A$9.99/month".
-        public var priceLine: String
-        /// "A$0.96/week, billed A$49.99 every year".
-        public var subordinateLine: String
-        /// "Save 58% vs monthly" (annual only, factual).
+        /// "3-DAY TRIAL" tag (annual, eligible only).
+        public var tag: String?
+        /// The billed price, most prominent: "A$49.99 / year". "Loading price…" until StoreKit answers.
+        public var price: String
+        /// "3-day free trial, then A$49.99 a year" (eligible) / "No free trial · about A$2.31 a week".
+        public var lines: [String]
+        /// "Save 58% vs monthly" (annual only, factual; REVIEW "Paywall details").
         public var badge: String?
+        public var accessibilityLabel: String {
+            ([title, price] + lines + [badge].compactMap { $0 }).joined(separator: ". ")
+        }
     }
 
     public var eyebrow: String
@@ -90,6 +96,8 @@ public struct OnboardingPaywallModel: Equatable, Sendable {
     public var values: [ValueRow]
     public var plans: [PlanOption]
     public var timeline: [TimelineStep]
+    /// One line under the plans (Figma PW-A): "Nothing charged today · A$49.99 on Thu 10 Dec".
+    public var chargeSummary: String?
     /// Copy for the selected plan (nil until its product loads: the buy button stays disabled).
     public var copy: PaywallCopy?
     /// What closing leaves (there is no free tier).
@@ -109,29 +117,33 @@ public enum OnboardingPaywall {
         let subhead = i.path == .fast
             ? "WakeLock arms your alarm and keeps it armed, every morning you chose."
             : "WakeLock arms your mornings, plans your nights and keeps your record."
+        // WakeLock's own system first (Guideline 4.10); blocking only as available (REVIEW #2).
         let d = OnboardingCopy.paywallDistractionRow(i.distractions)
         let values: [OnboardingPaywallModel.ValueRow] = [
-            .init(id: "alarm", title: "A morning that ends when you're up",
-                  detail: "Silent pulses for up to \(i.alarmDurationMinutes) min. Only I'M UP on your iPhone ends them.",
-                  availableNow: true),
-            .init(id: "nights", title: "Nights planned once",
+            .init(id: "alarm", title: "Wake on time",
+                  detail: "Silent pulses for up to \(i.alarmDurationMinutes) min, until you hold I'M UP.", availableNow: true),
+            .init(id: "sleep", title: "Protect your sleep schedule",
                   detail: "Bedtime and wind down follow your wake time.", availableNow: true),
-            .init(id: "desk", title: "Desk Lock",
-                  detail: "A morning that ends at your Mac, not in bed.", availableNow: true),
-            .init(id: "record", title: "An honest record",
-                  detail: "Kept and missed mornings, only from what WakeLock can see.", availableNow: true),
             .init(id: "distractions", title: d.title, detail: d.detail, availableNow: i.distractions.availableNow),
         ]
 
         let plans = [SubscriptionPlan.annual, .monthly].map { plan -> OnboardingPaywallModel.PlanOption in
             let title = plan == .annual ? "Annual" : "Monthly"
+            let trial = i.trialEligible && plan.trialDays > 0
             guard let price = i.displayPrice[plan] else {
-                return .init(plan: plan, title: title, priceLine: "Loading price…", subordinateLine: "", badge: nil)
+                return .init(plan: plan, title: title, tag: nil, price: "Loading price…", lines: [], badge: nil)
             }
-            let c = PaywallCopy.make(plan: plan, price: price, weekly: i.weeklyPrice[plan] ?? "",
-                                     trialEligible: i.trialEligible)
-            return .init(plan: plan, title: title, priceLine: c.priceLine,
-                         subordinateLine: i.weeklyPrice[plan] == nil ? "" : c.subordinateLine,
+            let unit = plan.period.rawValue
+            let weekly = i.weeklyPrice[plan]
+            var lines: [String] = []
+            if plan == .annual {
+                if trial { lines.append("\(plan.trialDays)-day free trial, then \(price) a \(unit)") }
+                if let weekly { lines.append("About \(weekly) a week, billed yearly") }
+            } else if let weekly {
+                lines.append(i.trialEligible ? "No free trial · about \(weekly) a week" : "About \(weekly) a week, billed monthly")
+            }
+            return .init(plan: plan, title: title, tag: trial ? "\(plan.trialDays)-DAY TRIAL" : nil,
+                         price: "\(price) / \(unit)", lines: lines,
                          badge: plan == .annual ? savingsBadge(i) : nil)
         }
 
@@ -147,8 +159,9 @@ public enum OnboardingPaywall {
             values: values,
             plans: plans,
             timeline: timeline(i),
+            chargeSummary: chargeSummary(i),
             copy: copy,
-            withoutSubscription: "Without a subscription: test alarms only, no scheduled alarm.",
+            withoutSubscription: "Without a subscription: test alarms only. If you close this, your \(i.wakeText) isn't armed.",
             closeTitle: "Close without subscribing?",
             closeMessage: closeConsequence(wakeText: i.wakeText),
             closeConfirm: "Close, alarm not armed",
@@ -158,6 +171,17 @@ public enum OnboardingPaywall {
     /// The consequence of closing, said before the exit (paywall close, exit-offer "No thanks").
     public static func closeConsequence(wakeText: String) -> String {
         "Your \(wakeText) alarm is saved but not armed, so it won't ring. Test alarms still work."
+    }
+
+    /// "Nothing charged today · A$49.99 on Thu 10 Dec" (trial) / "A$9.99 charged today, then monthly".
+    public static func chargeSummary(_ i: OnboardingPaywallInputs) -> String? {
+        guard let price = i.displayPrice[i.selected] else { return nil }
+        let trial = i.trialEligible && i.selected.trialDays > 0
+        guard trial else {
+            return "\(price) charged today\(D2Format.separator)then \(i.selected.period == .year ? "yearly" : "monthly")"
+        }
+        let end = i.calendar.date(byAdding: .day, value: i.selected.trialDays, to: i.now) ?? i.now
+        return "Nothing charged today\(D2Format.separator)\(price) on \(dayLabel(end, i))"
     }
 
     /// "Save 58% vs monthly": annual vs 12 × monthly, rounded down. Nil without both prices.

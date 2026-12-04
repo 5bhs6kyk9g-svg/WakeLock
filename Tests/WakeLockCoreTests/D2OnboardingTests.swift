@@ -227,7 +227,7 @@ final class D2OnboardingTests: XCTestCase {
 
     func testPaywallSellsWakeLockNotScreenTime() {
         let m = OnboardingPaywall.model(inputs())
-        XCTAssertEqual(m.values.first?.id, "alarm")
+        XCTAssertEqual(m.values.map(\.title), ["Wake on time", "Protect your sleep schedule", "Reduce distractions"])
         let text = (m.values.map { $0.title + " " + $0.detail } + [m.headline, m.subhead]).joined(separator: " ").lowercased()
         XCTAssertFalse(text.contains("unlock"))
         XCTAssertFalse(text.contains("eliminate"))
@@ -246,21 +246,31 @@ final class D2OnboardingTests: XCTestCase {
         XCTAssertEqual(m.timeline.first?.text, "Full access. Nothing charged.")
         XCTAssertTrue(m.timeline.last!.text.hasPrefix("A$49.99 charged, then every year"))
         XCTAssertEqual(m.copy?.callToAction, "Start 3-day free trial")
-        XCTAssertEqual(m.plans.first?.priceLine, "3 days free, then A$49.99/year")
+        XCTAssertEqual(m.plans.first?.price, "A$49.99 / year")
+        XCTAssertEqual(m.plans.first?.tag, "3-DAY TRIAL")
+        XCTAssertEqual(m.plans.first?.lines, ["3-day free trial, then A$49.99 a year", "About A$0.96 a week, billed yearly"])
+        XCTAssertEqual(m.plans.last?.lines, ["No free trial · about A$2.31 a week"])
         XCTAssertEqual(m.plans.first?.badge, "Save 58% vs monthly")
+        XCTAssertEqual(m.chargeSummary, "Nothing charged today · A$49.99 on Thu 10 Dec")     // Figma PW-A
     }
 
     func testIneligibleAndMonthlyHaveNoTrialWords() {
-        for i in [inputs(eligible: false), inputs(plan: .monthly), inputs(plan: .monthly, eligible: false)] {
+        for i in [inputs(eligible: false), inputs(plan: .monthly, eligible: false)] {
             let m = OnboardingPaywall.model(i)
-            let words = (m.timeline.map(\.text) + [m.copy!.priceLine, m.copy!.callToAction, m.copy!.legal]
-                         + m.plans.filter { $0.plan == i.selected }.map(\.priceLine))
-                .joined(separator: " ").lowercased()
+            var parts: [String] = m.timeline.map(\.text)
+            parts += [m.copy!.priceLine, m.copy!.callToAction, m.copy!.legal, m.chargeSummary ?? ""]
+            for p in m.plans { parts += [p.price, p.tag ?? ""] + p.lines }
+            let words = parts.joined(separator: " ").lowercased()
             XCTAssertFalse(words.contains("free"), words)
             XCTAssertFalse(words.contains("trial"), words)
             XCTAssertEqual(m.timeline.count, 1)
             XCTAssertEqual(m.timeline.first?.when, "Today")
         }
+        // Monthly has no trial even when the person is eligible for the annual one.
+        let monthly = OnboardingPaywall.model(inputs(plan: .monthly))
+        XCTAssertEqual(monthly.timeline.count, 1)
+        XCTAssertFalse(monthly.copy!.callToAction.lowercased().contains("trial"))
+        XCTAssertEqual(monthly.chargeSummary, "A$9.99 charged today · then monthly")
         XCTAssertEqual(OnboardingPaywall.model(inputs(plan: .monthly)).timeline.first?.text,
                        "A$9.99 charged, then every month until you cancel.")
     }
@@ -269,7 +279,8 @@ final class D2OnboardingTests: XCTestCase {
         let m = OnboardingPaywall.model(inputs(prices: false))
         XCTAssertNil(m.copy)
         XCTAssertTrue(m.timeline.isEmpty)
-        XCTAssertEqual(m.plans.first?.priceLine, "Loading price…")
+        XCTAssertEqual(m.plans.first?.price, "Loading price…")
+        XCTAssertNil(m.chargeSummary)
     }
 
     func testCloseStatesTheConsequence() {
@@ -277,7 +288,7 @@ final class D2OnboardingTests: XCTestCase {
         XCTAssertTrue(m.closeMessage.contains("not armed"))
         XCTAssertTrue(m.closeMessage.contains("4:00 AM"))
         XCTAssertTrue(m.closeConfirm.contains("not armed"))
-        XCTAssertTrue(m.withoutSubscription.contains("no scheduled alarm"))
+        XCTAssertEqual(m.withoutSubscription, "Without a subscription: test alarms only. If you close this, your 4:00 AM isn't armed.")
     }
 
     func testPaywallShownOnlyWhenActiveAndNotSubscribed() {
