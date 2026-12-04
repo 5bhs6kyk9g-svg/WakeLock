@@ -289,6 +289,7 @@ final class D2CoreTests: XCTestCase {
         XCTAssertEqual(confirmed.hero.primary, "4:00 AM")
         XCTAssertEqual(confirmed.hero.detail, "Sleep opportunity 8h 30m")
         XCTAssertNil(confirmed.action)
+        XCTAssertTrue(confirmed.showsEmergency, "A1: Emergency stays visible at lights out")
         let unconfirmed = TodayResolver.resolve(inputs(at(21, 20), wrist: false))
         XCTAssertEqual(unconfirmed.mode, .lightsOut(wristConfirmed: false))
         XCTAssertEqual(unconfirmed.guidance, TodayResolver.lightsOutUnconfirmedLine)

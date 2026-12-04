@@ -12,6 +12,8 @@ struct SettingsView: View {
     @State private var showVibration = false
     @State private var showReadiness = false
     @State private var showDisarm = false
+    @AppStorage(UIFlags.direction2Key) private var direction2 = UIFlags.direction2Default
+    @AppStorage(PhilosophyLibrary.enabledKey) private var dailyPhilosophy = PhilosophyLibrary.defaultEnabled
 
     var body: some View {
         ScrollView {
@@ -22,6 +24,7 @@ struct SettingsView: View {
                 // v1.2: Sleep, Distraction blocking, Desk Lock (L10).
                 CommitmentSettingsGroups()
                 safety
+                if direction2 { interface }
                 help
                 advanced
                 Text("If WakeLock won't open, turn off Alarms for WakeLock in iOS Settings or delete the app.")
@@ -163,6 +166,17 @@ struct SettingsView: View {
                 SettingsRow(title: "Device tests")
             }
             .buttonStyle(.plain)
+            // Direction 2 (feature/d2-ui): switch between the new Today / Plan / Progress shell and
+            // the v1.2 Home for fallback and comparison (UIFlags.direction2).
+            SettingsToggleRow(title: "Direction 2 interface", isOn: $direction2)
+        }
+    }
+
+    /// Owner decision #6: daily philosophy is ON by default, one tap hides it on Today, and this
+    /// turns it back on. Only the Direction 2 Today shows it.
+    private var interface: some View {
+        SettingsGroup(title: "Today") {
+            SettingsToggleRow(title: "Daily philosophy", isOn: $dailyPhilosophy)
         }
     }
 
@@ -188,6 +202,22 @@ struct SettingsView: View {
     private var armAheadBinding: Binding<Int> {
         Binding(get: { engine.settings.armAhead },
                 set: { var s = engine.settings; s.armAhead = $0; engine.updateSettings(s) })
+    }
+}
+
+/// A settings row with a switch (same look as `SettingsRow`).
+struct SettingsToggleRow: View {
+    let title: String
+    @Binding var isOn: Bool
+
+    var body: some View {
+        Toggle(isOn: $isOn) {
+            Text(title).font(.body).foregroundStyle(Color.textPrimary)
+        }
+        .tint(Color.statusArmed)
+        .padding(.horizontal, 16)
+        .frame(minHeight: 52)
+        .background(Color.bgRaised)
     }
 }
 

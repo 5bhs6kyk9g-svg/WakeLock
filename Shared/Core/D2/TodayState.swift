@@ -324,8 +324,8 @@ public enum TodayResolver {
                     : "Sleep opportunity \(D2Format.duration(minutes: planned))"
                 let hero = TodayHero(eyebrow: "LIGHTS OUT", primary: time(n.wake), detail: detail, isTimer: false)
                 return i.wristConfirmed
-                    ? state(.lightsOut(wristConfirmed: true), hero, lightsOutLine, emergency: false)
-                    : state(.lightsOut(wristConfirmed: false), hero, lightsOutUnconfirmedLine, .runTestAlarm)
+                    ? state(.lightsOut(wristConfirmed: true), hero, lightsOutLine, emergency: true)
+                    : state(.lightsOut(wristConfirmed: false), hero, lightsOutUnconfirmedLine, .runTestAlarm, emergency: true)
             }
             if i.now >= n.windDownStart && i.now < n.bedtime {
                 let hero = TodayHero(eyebrow: "LIGHTS OUT IN",

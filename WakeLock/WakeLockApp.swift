@@ -41,10 +41,13 @@ struct WakeLockApp: App {
     }
 }
 
-/// Onboarding once (people who already have alarms skip it), then Home. Dark only, on true black.
+/// Onboarding once (people who already have alarms skip it), then Home (or the Direction 2
+/// shell when `UIFlags.direction2` is on). Dark only, on true black.
 struct RootView: View {
     @EnvironmentObject private var engine: AlarmEngine
     @AppStorage("onboarded") private var onboarded = false
+    /// Direction 2 root (default ON on feature/d2-ui); OFF = the v1.2 Home exactly as before.
+    @AppStorage(UIFlags.direction2Key) private var direction2 = UIFlags.direction2Default
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -52,16 +55,24 @@ struct RootView: View {
         let realRinging = engine.isRinging && engine.activeOccurrence(now: Date())?.isTest != true
         ZStack {
             if onboarded || realRinging {
-                HomeView()
-                    // Onboarding has its own banner; Home's sits on top of everything at the root.
-                    .overlay(alignment: .top) { BannerView() }
-                    .transition(.opacity)
+                if direction2 {
+                    // Direction 2 shell (UIFlags.direction2). It shows this same Home full screen
+                    // while a sequence rings, and keeps it reachable as "Classic Home".
+                    D2RootView()
+                        .transition(.opacity)
+                } else {
+                    HomeView()
+                        // Onboarding has its own banner; Home's sits on top of everything at the root.
+                        .overlay(alignment: .top) { BannerView() }
+                        .transition(.opacity)
+                }
             } else {
                 OnboardingView()
                     .transition(.opacity)
             }
         }
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.35), value: onboarded)
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.35), value: direction2)
         .background(Color.bgBase.ignoresSafeArea())
         .preferredColorScheme(.dark)
         .onAppear {
