@@ -140,11 +140,13 @@ final class D2AlarmTests: XCTestCase {
     // MARK: Emergency hub
 
     private func hub(flag: Bool, stoppable: Bool, ringing: Bool = true, desk: Bool = false, bedtime: Bool = false,
-                     armed: Bool = true, paused: Bool = false, test: Bool = false) -> EmergencyHubState {
+                     armed: Bool = true, paused: Bool = false, test: Bool = false, present: Bool = false,
+                     unverified: Bool = false) -> EmergencyHubState {
         EmergencyHubResolver.resolve(EmergencyHubInputs(now: at(4, 3), calendar: cal, clockStyle: .twelveHour, wakeOnlyEnabled: flag,
                                                         wakeAlarmStoppable: stoppable, ringingIsTest: test, anythingRinging: ringing,
                                                         deskSessionActive: desk, bedtimeBlockingActive: bedtime,
-                                                        next: AlarmNext(start: at(4, 0, day: 9), armed: armed), alreadyPaused: paused))
+                                                        next: AlarmNext(start: at(4, 0, day: 9), armed: armed), alreadyPaused: paused,
+                                                        alarmsPresent: present, alarmsUnverified: unverified))
     }
 
     func testFlagOffIsExactlyTheExistingAllFutureWithHonestCopy() {
@@ -193,6 +195,42 @@ final class D2AlarmTests: XCTestCase {
         let h = hub(flag: true, stoppable: false, ringing: false, paused: true)
         XCTAssertTrue(h.actions.isEmpty)
         XCTAssertNotNil(h.note)
+    }
+
+    func testAlreadyPausedNothingHeldSaysSoTruthfully() {
+        for flag in [false, true] {
+            let h = hub(flag: flag, stoppable: false, ringing: false, paused: true, present: false)
+            XCTAssertTrue(h.actions.isEmpty)
+            XCTAssertEqual(h.note, "Arming is already paused. iOS holds no WakeLock alarm, and none is scheduled until you resume.")
+        }
+    }
+
+    func testAlreadyPausedButAlarmsStillHeldOffersTheAllAlarmsRetry() {
+        // Emergency disarm left survivors ("N alarms remain. Try again."): the retry must exist.
+        for flag in [false, true] {
+            let h = hub(flag: flag, stoppable: false, ringing: false, paused: true, present: true)
+            XCTAssertEqual(h.actions.map(\.kind), [.emergencyDisarm])
+            XCTAssertEqual(h.defaultAction?.kind.scope, .allFuture)
+            XCTAssertEqual(h.defaultAction?.title, "Emergency disarm again")
+            XCTAssertEqual(h.note, "Arming is paused, but iOS still holds WakeLock alarms. Emergency disarm again to remove them.")
+            XCTAssertFalse(h.note!.contains("No WakeLock alarm is scheduled"))
+            XCTAssertFalse(h.defaultAction!.consequence.contains("Stops the alarm ringing"))
+        }
+    }
+
+    func testAlreadyPausedButStillRingingOffersTheRetryAsDefault() {
+        let h = hub(flag: true, stoppable: true, ringing: true, paused: true, present: true)
+        XCTAssertEqual(h.actions.map(\.kind), [.emergencyDisarm])
+        XCTAssertTrue(h.defaultAction!.isDefault)
+        XCTAssertEqual(h.note, "Arming is paused, but a WakeLock alarm is still ringing. Emergency disarm again to stop it.")
+        XCTAssertTrue(h.defaultAction!.consequence.hasPrefix("Stops the alarm ringing now"))
+        XCTAssertTrue(h.defaultAction!.consequence.contains("Arming stays paused until you tap Resume"))
+    }
+
+    func testAlreadyPausedWithUnverifiedReadNeverClaimsNothingHeld() {
+        let h = hub(flag: false, stoppable: false, ringing: false, paused: true, present: false, unverified: true)
+        XCTAssertEqual(h.actions.map(\.kind), [.emergencyDisarm])
+        XCTAssertFalse(h.note!.contains("holds no WakeLock alarm"))
     }
 
     func testTestAlarmIsNeverRecorded() {

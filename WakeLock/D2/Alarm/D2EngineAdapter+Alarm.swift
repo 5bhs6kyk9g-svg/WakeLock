@@ -54,7 +54,9 @@ enum D2AlarmAdapter {
                                   deskSessionActive: engine.activeDesk != nil,
                                   bedtimeBlockingActive: BlockingManager.shared.isShieldingNow,
                                   next: next(engine, now: now, after: afterCurrent),
-                                  alreadyPaused: engine.paused)
+                                  alreadyPaused: engine.paused,
+                                  alarmsPresent: !engine.systemAlarms.isEmpty || engine.untrackedRinging,
+                                  alarmsUnverified: engine.systemReadFailed)
     }
 
     /// The pure arming phase for one commitment (or the next morning overall when `scheduleID` is nil).

@@ -80,15 +80,20 @@ public struct EmergencyHubInputs: Equatable, Sendable {
     public var next: AlarmNext?
     /// Arming is already paused (an earlier Emergency disarm).
     public var alreadyPaused: Bool
+    /// iOS still holds WakeLock alarms (`!systemAlarms.isEmpty || untrackedRinging`). After an
+    /// Emergency disarm that left survivors the engine is paused but asks "Try again".
+    public var alarmsPresent: Bool
+    /// The last AlarmKit read failed, so "nothing held" can't be claimed (`systemReadFailed`).
+    public var alarmsUnverified: Bool
 
     public init(now: Date, calendar: Calendar, clockStyle: D2Format.ClockStyle, wakeOnlyEnabled: Bool,
                 wakeAlarmStoppable: Bool, ringingIsTest: Bool = false, anythingRinging: Bool,
                 deskSessionActive: Bool = false, bedtimeBlockingActive: Bool = false, next: AlarmNext?,
-                alreadyPaused: Bool = false) {
+                alreadyPaused: Bool = false, alarmsPresent: Bool = false, alarmsUnverified: Bool = false) {
         self.now = now; self.calendar = calendar; self.clockStyle = clockStyle; self.wakeOnlyEnabled = wakeOnlyEnabled
         self.wakeAlarmStoppable = wakeAlarmStoppable; self.ringingIsTest = ringingIsTest; self.anythingRinging = anythingRinging
         self.deskSessionActive = deskSessionActive; self.bedtimeBlockingActive = bedtimeBlockingActive; self.next = next
-        self.alreadyPaused = alreadyPaused
+        self.alreadyPaused = alreadyPaused; self.alarmsPresent = alarmsPresent; self.alarmsUnverified = alarmsUnverified
     }
 }
 
@@ -112,7 +117,20 @@ public enum EmergencyHubResolver {
         let nextSentence = i.next.map { AlarmCopy.dayTimeInSentence($0.start, now: i.now, calendar: i.calendar, style: i.clockStyle) }
 
         if i.alreadyPaused {
-            note = "Arming is already paused. No WakeLock alarm is scheduled until you resume."
+            // Paused, but an earlier disarm may have left alarms behind (the engine's banner asks
+            // "Try again"): the same all-alarms disarm stays available as the retry. "Nothing is
+            // scheduled" is only said when iOS verifiably holds no WakeLock alarm.
+            if i.anythingRinging || i.alarmsPresent {
+                note = i.anythingRinging
+                    ? "Arming is paused, but a WakeLock alarm is still ringing. Emergency disarm again to stop it."
+                    : "Arming is paused, but iOS still holds WakeLock alarms. Emergency disarm again to remove them."
+                actions.append(retryDisarm(i))
+            } else if i.alarmsUnverified {
+                note = "Arming is paused. WakeLock couldn't check iOS alarms just now. Emergency disarm again to make sure none are left."
+                actions.append(retryDisarm(i))
+            } else {
+                note = "Arming is already paused. iOS holds no WakeLock alarm, and none is scheduled until you resume."
+            }
         } else if i.wakeOnlyEnabled {
             if i.wakeAlarmStoppable {
                 actions.append(stopWake(i, nextSentence: nextSentence))
@@ -168,6 +186,19 @@ public enum EmergencyHubResolver {
         let consequence = pauseConsequence(i, nextSentence: nextSentence)
         return EmergencyAction(kind: .emergencyDisarm, title: "Emergency disarm",
                                summary: "Stops every WakeLock alarm and pauses arming until you resume.",
+                               consequence: consequence,
+                               recordLine: "Recorded as an emergency, and so is each alarm that passes while arming is paused.",
+                               holdLabel: "Hold 3 s to stop all alarms",
+                               accessibleConfirmation: consequence, isDefault: true)
+    }
+
+    /// Paused already: the same `emergencyDisarm()` call (`.allFuture`), again, to remove what's left.
+    private static func retryDisarm(_ i: EmergencyHubInputs) -> EmergencyAction {
+        let consequence = i.anythingRinging
+            ? "Stops the alarm ringing now and removes every WakeLock alarm iOS still holds. Arming stays paused until you tap Resume."
+            : "Removes every WakeLock alarm iOS still holds. Arming stays paused until you tap Resume."
+        return EmergencyAction(kind: .emergencyDisarm, title: "Emergency disarm again",
+                               summary: "Arming is already paused. This removes the WakeLock alarms that are left.",
                                consequence: consequence,
                                recordLine: "Recorded as an emergency, and so is each alarm that passes while arming is paused.",
                                holdLabel: "Hold 3 s to stop all alarms",
