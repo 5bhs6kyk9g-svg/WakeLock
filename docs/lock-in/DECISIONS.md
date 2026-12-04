@@ -29,3 +29,13 @@ Status: preliminary. **No redesigned production UI until explicit owner approval
 | Brand at launch | `docs/lock-in/BRAND_LAUNCH.md` | Recommendation: not "LOCK IN" as the name; "WakeLock" alone likely taken on the App Store. |
 
 Pending owner decisions: emergency "this morning" scope (wake-up only vs all ringing commitments); audible default before Watch confirmation; include `.activityreport` in the Family Controls request.
+
+## Owner decisions — round 2 (4 Dec 2026)
+| # | Topic | Decision |
+|---|---|---|
+| 11 | Emergency disarm scope | Stops the current **wake alarm only**. Future alarms and unrelated commitments (Desk Lock, Focus, bedtime blocking) are preserved. Every other active restriction keeps its own accessible emergency exit. |
+| 12 | Audible fallback default | Approved: audible after 5 min for users who have not confirmed wrist delivery — only if clearly explained and explicitly authorised during setup. |
+| 13 | Screen Time report extension | Include `.activityreport` in the Family Controls request if it supports planned functionality and suits the application. |
+| 14 | Brand | Explore broader names around LOCK IN, environmental design, discipline and intentional living; do not position the product as only a silent alarm. Nothing renamed yet. |
+| 15 | Creator Browser | Preliminary technical feasibility before legal spend. No bypassing platform security or restrictions. |
+Philosophy unchanged: **Make discipline the default.**
