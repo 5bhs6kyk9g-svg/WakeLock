@@ -104,6 +104,12 @@ final class AlarmEngine: ObservableObject {
     var deskProbe: Task<DeskLinkState, Never>?      // single in-flight Mac check, shared by callers
     var codeFailures: [Date] = []
     @Published var pendingPairing: DeskPairing?
+    /// Validation branch (DECISIONS #3): the stored Emergency scope preference. Existing installs
+    /// are pinned to `.allFuture` (unchanged behaviour); production UI still calls
+    /// `emergencyDisarm()`, which is `.allFuture`, until the redesign is approved.
+    @Published private(set) var emergencyScopePreference: EmergencyScope = .allFuture
+    /// Validation branch (DECISIONS #4): the person's own "It reached my Watch" confirmation.
+    @Published private(set) var wristConfirmation: WristDeliveryConfirmation?
 
     private enum Key {
         static let schedules = "schedules.v1"
@@ -114,6 +120,8 @@ final class AlarmEngine: ObservableObject {
         static let capacity = "capacity.v1"
         static let capacityDate = "capacityDate.v1"
         static let pausedSince = "pausedSince.v1"
+        static let emergencyScope = "emergency.scope.v1"
+        static let wristConfirmation = "wrist.confirmation.v1"
     }
 
     init() {
@@ -153,6 +161,13 @@ final class AlarmEngine: ObservableObject {
             settings = SequenceSettings.legacyDefaults
         }
         migrateToMVPDefaults(d)
+        // Validation branch: pin the Emergency scope once (existing installs keep `.allFuture`).
+        // Only while saved state is readable, so a pre-unlock launch can't look like a new install.
+        let existingInstall = d.data(forKey: Key.schedules) != nil || ledgerData != nil || d.bool(forKey: "onboarded")
+        let scope = EmergencyScopePreference.resolve(stored: d.string(forKey: Key.emergencyScope), isExistingInstall: existingInstall)
+        emergencyScopePreference = scope.scope
+        if scope.needsWrite && stateLoaded { d.set(scope.scope.rawValue, forKey: Key.emergencyScope) }
+        wristConfirmation = WristDeliveryConfirmation.decode(d.data(forKey: Key.wristConfirmation))
     }
 
     /// One-time move from the prototype defaults (5 s × 30 min, 3 mornings ahead) to the MVP
@@ -831,7 +846,11 @@ final class AlarmEngine: ObservableObject {
     }
 
     /// Cancels every WakeLock alarm (two sweeps) and pauses automatic arming until resumed.
-    func emergencyDisarm() async {
+    /// `scope: .thisMorning` (validation branch, dev hook only) instead stops only the current
+    /// morning and keeps future commitments armed (`emergencyStopThisMorning`). The default stays
+    /// `.allFuture`, so every existing call site behaves exactly as before.
+    func emergencyDisarm(scope: EmergencyScope = .allFuture) async {
+        if scope == .thisMorning { await emergencyStopThisMorning(); return }
         log.log("EMERGENCY DISARM")
         // Every commitment running, ringing or starting within the hour is recorded as overridden;
         // commitments that pass while arming is paused are recorded too (recordPausedCommitments).
@@ -863,6 +882,106 @@ final class AlarmEngine: ObservableObject {
         log.log("Emergency disarm finished: cleared \(cleared.count), remaining \(left)")
         banner = left == 0 ? "All WakeLock alarms removed. Arming is paused."
             : "\(left) alarms remain. Try again. If that fails, turn off Alarms for WakeLock in iOS Settings or delete the app."
+    }
+
+    // MARK: - Validation branch: Emergency "this morning only" (DECISIONS #3)
+
+    /// Stops every sequence ringing or running now (else the one starting within the hour),
+    /// records it as overridden and ended, verifies removal (retrying once), and leaves every
+    /// later commitment armed. Arming is NOT paused; a reconcile then tops up the horizon.
+    /// Rules: Shared/Core/EngineValidation.swift (EmergencyScopeRules), unit-tested.
+    func emergencyStopThisMorning() async {
+        log.log("EMERGENCY STOP (this morning only)")
+        let now = Date()
+        _ = ensureStateLoaded()
+        let read = readSystem()
+        let system = read ?? systemAlarms
+        let span = TimeInterval(settings.durationMinutes * 60)
+        let guessStart = min(system.filter(\.isAlerting).compactMap(\.fireDate).min() ?? now, now)
+        let untrackedScope = Array(Set(planned.filter { $0.start <= now.addingTimeInterval(span) && $0.end >= guessStart }
+            .flatMap(\.scheduleIDs)))
+        let plan = EmergencyScopeRules.plan(scope: .thisMorning, ledger: ledger, read: read, lastKnown: systemAlarms, now: now,
+                                            earlyWindow: Self.earlyDismissWindow, span: span, untrackedScope: untrackedScope)
+        if plan.isNoOp {
+            log.log("Emergency stop: nothing ringing, running or due within the hour; future alarms untouched")
+            logScheduleListing(reason: "emergency stop (no-op)")
+            banner = "Nothing is ringing. Your upcoming alarms stay armed."
+            return
+        }
+        for occ in plan.overridden { recordAttendance(occ, outcome: .override, method: nil, at: now) }
+        for id in plan.stop { try? manager.stop(id: id) }
+        for id in plan.cancel { cancelQuietly(id) }
+        ledger = plan.ledgerAfter
+        saveLedger()
+        // Verify, retry once. A failed read is not proof of success.
+        let touched = plan.cancel.union(plan.stop)
+        var left = (readSystem() ?? system).filter { touched.contains($0.id) }
+        if !left.isEmpty {
+            log.log("Emergency stop: \(left.count) alarms still present, retrying")
+            for a in left { try? manager.stop(id: a.id); cancelQuietly(a.id) }
+            left = (readSystem() ?? left).filter { touched.contains($0.id) }
+        }
+        refreshSystem(reason: "emergency stop")
+        log.log("Emergency stop finished: ended \(plan.endedKeys.count) sequence(s), cancelled \(plan.cancel.count), "
+                + "stopped \(plan.stop.count), still present \(left.count), kept \(plan.preservedKeys.count) future sequence(s)")
+        banner = left.isEmpty ? "This morning's alarms are off. Upcoming alarms stay armed."
+            : "\(left.count) alarms remain. Use Emergency disarm to remove everything."
+        await reconcile(reason: "after emergency stop")
+        logScheduleListing(reason: "after emergency stop")
+    }
+
+    /// Diagnostics: one log line per sequence AlarmKit holds (present/tracked, alerting, audible),
+    /// plus untracked and totals. Device-test evidence for "tomorrow is still armed".
+    func logScheduleListing(reason: String) {
+        let system = readSystem() ?? systemAlarms
+        let sum = ScheduleListing.summarize(ledger: ledger, system: system, intervalSeconds: settings.effectiveIntervalSeconds)
+        log.log("Schedule listing (\(reason)): \(sum.totalInSystem) alarms in iOS, \(sum.totalAudible) audible, "
+                + "\(sum.untracked) untracked, paused \(paused), scope pref \(emergencyScopePreference.rawValue)")
+        for r in sum.rows {
+            log.log("  \(r.isTest ? "test " : "")\(Self.dayTime(r.start, calendar: calendar)) → \(Self.clock(r.end)) "
+                    + "[\(r.profile.keySuffix.isEmpty ? "silent wake" : r.profile.keySuffix)] \(r.present)/\(r.tracked) in iOS, "
+                    + "\(r.alerting) ringing, \(r.audible) audible")
+        }
+    }
+
+    // MARK: - Validation branch: wrist delivery confirmation (DECISIONS #4)
+
+    var wristStatus: WristDeliveryStatus {
+        WristDeliveryConfirmation.status(of: wristConfirmation, now: Date(), iosVersion: UIDevice.current.systemVersion)
+    }
+
+    /// Records the person's own statement that a test alarm reached their Watch. Never called
+    /// automatically: AlarmKit gives no delivery signal for the Watch.
+    func confirmWristDelivery(source: WristDeliveryConfirmation.Source) {
+        let c = WristDeliveryConfirmation(confirmedAt: Date(), iosVersion: UIDevice.current.systemVersion,
+                                          appBuild: Bundle.main.buildNumber, source: source)
+        wristConfirmation = c
+        if let data = try? JSONEncoder().encode(c) { defaults.set(data, forKey: Key.wristConfirmation) }
+        log.log("Wrist delivery CONFIRMED by user (\(source.rawValue)), iOS \(c.iosVersion); valid \(WristDeliveryConfirmation.validDays) days")
+    }
+
+    func clearWristConfirmation() {
+        wristConfirmation = nil
+        defaults.removeObject(forKey: Key.wristConfirmation)
+        log.log("Wrist delivery confirmation cleared")
+    }
+
+    /// Advisory safeguard per enabled wake-up commitment (never changes a stored choice).
+    func audibleSafeguards() -> [(schedule: WakeSchedule, safeguard: AudibleSafeguard)] {
+        let status = wristStatus
+        return enabledSchedules.map { s in
+            (s, AudibleSafeguardRules.evaluate(policy: AudibleFallbackPolicy(s), status: status, settings: settings,
+                                                audibleBundled: AudibleSound.isBundled))
+        }
+    }
+
+    /// Diagnostics: logs the wrist status and each commitment's safeguard.
+    func logAudibleSafeguards() {
+        log.log("Wrist delivery: \(wristStatus)")
+        for (s, g) in audibleSafeguards() {
+            log.log("  \(describe(s)): \(AudibleFallbackPolicy(s)) → \(g.level) \(g.reasons.map(\.rawValue)) "
+                    + "first audible at \(AudibleFallbackPolicy(s).firstAudibleOffset(settings: settings).map { "\(Int($0)) s" } ?? "never")")
+        }
     }
 
     func resumeArming() async {
