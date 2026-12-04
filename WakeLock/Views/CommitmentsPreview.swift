@@ -143,7 +143,7 @@ struct CommitmentTestsScreen: View {
     #if DEBUG
     @State private var probing = false
     @State private var confirmProbe = false
-    @State private var confirmThisMorning = false
+    @State private var confirmWakeStop = false
     #endif
 
     var body: some View {
@@ -184,17 +184,29 @@ struct CommitmentTestsScreen: View {
             // not production UI. Results go to the Troubleshooting log.
             Section {
                 Button("Log AlarmKit schedule") { engine.logScheduleListing(reason: "manual") }
-                Button("Emergency: this morning only") { confirmThisMorning = true }
+                Button("Emergency: current wake alarm only") { confirmWakeStop = true }
                 Button("Log wrist status + audible safeguards") { engine.logAudibleSafeguards() }
                 Button("It reached my Watch (record confirmation)") {
                     engine.confirmWristDelivery(source: .devHook)
                     engine.logAudibleSafeguards()
                 }
                 Button("Clear Watch confirmation") { engine.clearWristConfirmation(); engine.logAudibleSafeguards() }
+                Button("Audible fallback consent: grant") {
+                    engine.recordAudibleFallbackConsent(granted: true, source: .devHook)
+                    engine.logAudibleSafeguards()
+                }
+                Button("Audible fallback consent: decline") {
+                    engine.recordAudibleFallbackConsent(granted: false, source: .devHook)
+                    engine.logAudibleSafeguards()
+                }
+                Button("Audible fallback consent: clear (never asked)") {
+                    engine.clearAudibleFallbackConsent()
+                    engine.logAudibleSafeguards()
+                }
             } header: {
                 Text("Engine validation (debug builds)")
             } footer: {
-                Text("Emergency preference: \(engine.emergencyScopePreference.rawValue) (Settings › Emergency disarm still removes everything). Watch: \(String(describing: engine.wristStatus)).")
+                Text("Emergency preference: \(engine.emergencyScopePreference.rawValue) (Settings › Emergency disarm still removes everything). Watch: \(String(describing: engine.wristStatus)). Audible fallback consent: \(AudibleFallbackConsent.state(of: engine.audibleFallbackConsent).rawValue).")
             }
             Section {
                 Button(probing ? "Probing…" : "Probe AlarmKit limit") { confirmProbe = true }
@@ -213,9 +225,9 @@ struct CommitmentTestsScreen: View {
             Button("Start escalation test") { Task { await engine.runQuickTest(audibleAfter: 60) } }
         }
         #if DEBUG
-        .confirmationDialog("Stop this morning's alarms and keep upcoming ones armed?", isPresented: $confirmThisMorning,
-                            titleVisibility: .visible) {
-            Button("Stop this morning", role: .destructive) { Task { await engine.emergencyDisarm(scope: .thisMorning) } }
+        .confirmationDialog("Stop the wake alarm that's ringing now? Upcoming alarms, Desk Lock and blocking are not changed.",
+                            isPresented: $confirmWakeStop, titleVisibility: .visible) {
+            Button("Stop this wake alarm", role: .destructive) { Task { await engine.emergencyDisarm(scope: .currentWakeAlarm) } }
         }
         .confirmationDialog("Probe the AlarmKit limit now?", isPresented: $confirmProbe, titleVisibility: .visible) {
             Button("Start probe") {
