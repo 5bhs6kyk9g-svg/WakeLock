@@ -609,7 +609,7 @@ final class ReconcilerTests: XCTestCase {
         let first = desired[0], second = desired[1]
         XCTAssertEqual(Set(first.scheduleIDs), [a.id, b.id], "overlapping schedules form one morning")
 
-        var (ledger, system) = apply(Reconciler.plan(desired: desired, ledger: Ledger(), system: [], now: evening, budget: 360),
+        var (ledger, system) = apply(Reconciler.plan(desired: desired, ledger: Ledger(), system: [], now: evening, budget: AlarmLimits.maxPendingAlarms),
                                      ledger: Ledger(), system: [])
         XCTAssertTrue(Reconciler.health(of: second, ledger: ledger, system: system, now: evening).isComplete)
 
@@ -620,7 +620,7 @@ final class ReconcilerTests: XCTestCase {
         ledger.dismiss(key: first.key, start: first.start, end: first.end)
         ledger.occurrences[first.key] = nil
 
-        let p = Reconciler.plan(desired: desired, ledger: ledger, system: system, now: ringing, budget: 360)
+        let p = Reconciler.plan(desired: desired, ledger: ledger, system: system, now: ringing, budget: AlarmLimits.maxPendingAlarms)
         XCTAssertFalse(p.toSchedule.contains { $0.occurrence.key == first.key }, "ended morning is not re-armed")
         XCTAssertTrue(p.cancel.isEmpty, "future mornings are not cancelled")
         XCTAssertTrue(Reconciler.health(of: second, ledger: ledger, system: system, now: ringing).isComplete)
