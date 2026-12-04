@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "rulesVersion": "2026.12.04-1",
+  "rulesVersion": "2026.12.04-2",
   "platforms": [
     {
       "platform": "instagram",
@@ -58,7 +58,10 @@
           "category": "feed",
           "action": "redirect",
           "verified": false,
-          "note": "Home feed."
+          "note": "Home feed.",
+          "evidence": [
+            "[OBS] 2026-12-04, logged out, iPhone Safari UA: / -> 200, server route PolarisHomeRoute; App Links meta al:ios:url=instagram://mainfeed."
+          ]
         },
         {
           "id": "ig.auth.login",
@@ -66,7 +69,10 @@
           "category": "auth",
           "action": "allow",
           "verified": false,
-          "note": "Includes /accounts/login/two_factor (historical)."
+          "note": "Includes /accounts/login/two_factor (historical).",
+          "evidence": [
+            "[OBS] 2026-12-04, logged out, iPhone and desktop UAs: login-gated pages 302 to /accounts/login/?next=<path>. The login page itself returned 429 to a non-browser client (not retried)."
+          ]
         },
         {
           "id": "ig.auth.onetap",
@@ -129,7 +135,10 @@
           "category": "notifications",
           "action": "allow",
           "verified": false,
-          "note": "Mobile-web notifications (heart). Items can link to Reels: leak test L-4."
+          "note": "Mobile-web notifications (heart). Items can link to Reels: leak test L-4.",
+          "evidence": [
+            "[OBS] 2026-12-04, logged out, iPhone and desktop UAs: /accounts/activity/ -> 302 /accounts/login/?next=... (a real, login-gated route)."
+          ]
         },
         {
           "id": "ig.settings",
@@ -145,7 +154,11 @@
           "category": "inbox",
           "action": "allow",
           "verified": false,
-          "note": "/direct/inbox, /direct/t/<thread>, /direct/new."
+          "note": "/direct/inbox, /direct/t/<thread>, /direct/new.",
+          "evidence": [
+            "[OBS] 2026-12-04, logged out, iPhone and desktop UAs: /direct/inbox/ -> 302 /accounts/login/?next=... (a real, login-gated route).",
+            "[REPORTED] Web DMs since 2020 (TechCrunch 14 Jan 2020); 2026 guides use instagram.com/direct/inbox/."
+          ]
         },
         {
           "id": "ig.create",
@@ -153,7 +166,10 @@
           "category": "create",
           "action": "allow",
           "verified": false,
-          "note": "Historical mobile-web composer: /create/select, /create/style, /create/details, /create/story."
+          "note": "Historical mobile-web composer: /create/select, /create/style, /create/details, /create/story.",
+          "evidence": [
+            "[CONTRA] 2026-12-04, logged out, iPhone UA: /create/select/ is served as the PROFILE of a user named \"create\" (route PolarisProfilePostsLoggedOutMobileTabRoute, al:ios:url=instagram://user?username=create). Desktop UA: 302 to login with is_from_rle, as for profiles. No evidence the /create/ composer path exists in 2026; desktop Create is reported to open a dialog. Settle with P-7."
+          ]
         },
         {
           "id": "ig.explore",
@@ -161,7 +177,10 @@
           "category": "explore",
           "action": "redirect",
           "verified": false,
-          "note": "Includes /explore/search, /explore/tags, /explore/locations, /explore/people."
+          "note": "Includes /explore/search, /explore/tags, /explore/locations, /explore/people.",
+          "evidence": [
+            "[OBS] 2026-12-04, logged out, iPhone Safari UA: /explore/ -> 200, route PolarisLoggedOutPopularSearchHomeRoute (a content surface)."
+          ]
         },
         {
           "id": "ig.reels.tab",
@@ -169,7 +188,10 @@
           "category": "reels",
           "action": "redirect",
           "verified": false,
-          "note": "Reels tab and the swipeable /reels/<id> viewer."
+          "note": "Reels tab and the swipeable /reels/<id> viewer.",
+          "evidence": [
+            "[OBS] 2026-12-04, logged out, iPhone Safari UA: /reels/ -> 200, route PolarisLoggedOutMobileWWWReelsRoute: a Reels feed exists on mobile web, even logged out."
+          ]
         },
         {
           "id": "ig.reel.single",
@@ -177,7 +199,10 @@
           "category": "singleItem",
           "action": "allow",
           "verified": false,
-          "note": "One reel (shared in DMs, or your own). Leak test L-2: can you swipe to the next one?"
+          "note": "One reel (shared in DMs, or your own). Leak test L-2: can you swipe to the next one?",
+          "evidence": [
+            "[OBS] 2026-12-04, logged out, iPhone Safari UA: /reel/<nonexistent>/ -> 200 PolarisErrorRoute. Inconclusive."
+          ]
         },
         {
           "id": "ig.post.single",
@@ -185,7 +210,10 @@
           "category": "singleItem",
           "action": "allow",
           "verified": false,
-          "note": "One post. Leak test L-1: 'More posts from' grid below."
+          "note": "One post. Leak test L-1: 'More posts from' grid below.",
+          "evidence": [
+            "[OBS] 2026-12-04, logged out, iPhone Safari UA: /p/<nonexistent>/ -> 200 PolarisErrorRoute. Inconclusive; no public post was loaded."
+          ]
         },
         {
           "id": "ig.tv.single",
@@ -201,7 +229,10 @@
           "category": "stories",
           "action": "redirect",
           "verified": false,
-          "note": "Other people's stories viewer. Your own story's viewers list may live here too: test S-3."
+          "note": "Other people's stories viewer. Your own story's viewers list may live here too: test S-3.",
+          "evidence": [
+            "[OBS] 2026-12-04, logged out, iPhone Safari UA: /stories/<user>/ -> 200, route PolarisStoriesMediaRoute; al:ios:url=instagram://user?username=<user>."
+          ]
         },
         {
           "id": "ig.live",
@@ -259,7 +290,10 @@
           "action": "allow",
           "verified": false,
           "exceptReserved": true,
-          "note": "Any /<username>. Other people's profiles are browsable; their grids lead to single posts only."
+          "note": "Any /<username>. Other people's profiles are browsable; their grids lead to single posts only.",
+          "evidence": [
+            "[OBS] 2026-12-04, logged out, iPhone and desktop UAs: /<user>/ -> 302 /accounts/login/?next=...&is_from_rle (logged-out profile wall at test time)."
+          ]
         }
       ],
       "defaultAction": "redirect",
@@ -333,7 +367,8 @@
           "verified": false,
           "note": "Story ring links on profiles and in the inbox. Guess: rings may be buttons, not links."
         }
-      ]
+      ],
+      "defaultUserAgentMode": "safariMobile"
     },
     {
       "platform": "tiktok",
@@ -399,14 +434,20 @@
           "category": "forYou",
           "action": "redirect",
           "verified": false,
-          "note": "Logged-in home is the For You feed."
+          "note": "Logged-in home is the For You feed.",
+          "evidence": [
+            "[OBS] 2026-12-04, logged out, iPhone and desktop UAs: / -> 200; mobile / and /foryou share one page id (For You)."
+          ]
         },
         {
           "id": "tt.foryou",
           "pattern": "/foryou/**",
           "category": "forYou",
           "action": "redirect",
-          "verified": false
+          "verified": false,
+          "evidence": [
+            "[OBS] 2026-12-04, logged out, iPhone and desktop UAs: /foryou -> 200. robots.txt explicitly allows /foryou for crawlers (public feed)."
+          ]
         },
         {
           "id": "tt.following",
@@ -427,7 +468,11 @@
           "pattern": "/explore/**",
           "category": "explore",
           "action": "redirect",
-          "verified": false
+          "verified": false,
+          "evidence": [
+            "[OBS] 2026-12-04, logged out, desktop Safari UA (Mac): /explore -> 200 (its own page).",
+            "[OBS] 2026-12-04, logged out, iPhone Safari UA: /explore -> 302 /foryou (mobile web has no Explore page)."
+          ]
         },
         {
           "id": "tt.discover",
@@ -476,7 +521,10 @@
           "pattern": "/login/**",
           "category": "auth",
           "action": "allow",
-          "verified": false
+          "verified": false,
+          "evidence": [
+            "[OBS] 2026-12-04, logged out, iPhone and desktop UAs: /login -> 200; gated pages redirect to /login?lang=en&redirect_url=<url>."
+          ]
         },
         {
           "id": "tt.auth.signup",
@@ -499,7 +547,12 @@
           "category": "create",
           "action": "allow",
           "verified": false,
-          "note": "TikTok Studio upload (reported working in Safari despite an 'unsupported browser' banner)."
+          "note": "TikTok Studio upload. Desktop mode only (mobile UA hands off to the app).",
+          "evidence": [
+            "[OBS] 2026-12-04, logged out, desktop Safari UA (Mac): /tiktokstudio/upload -> 200, title \"TikTok Studio\".",
+            "[CONTRA] 2026-12-04, logged out, iPhone Safari UA (curl) and Chromium with Playwright iPhone 15 and Pixel 7 emulation: /tiktokstudio/upload -> 302 to tiktokstudio.onelink.me (an app-install/deep link). Mobile-mode web upload is NOT available; desktop mode is required.",
+            "[REPORTED] Desktop web upload via TikTok Studio; Safari shows an \"unsupported browser\" banner although upload works (WebKit bug 290372)."
+          ]
         },
         {
           "id": "tt.studio",
@@ -507,7 +560,10 @@
           "category": "manage",
           "action": "allow",
           "verified": false,
-          "note": "Posts, comments, analytics. Exact sub-paths unverified."
+          "note": "Posts, comments, analytics. Exact sub-paths unverified.",
+          "evidence": [
+            "[OBS] 2026-12-04, logged out, desktop Safari UA (Mac): /tiktokstudio/upload serves the Studio app shell; other sub-paths not loaded."
+          ]
         },
         {
           "id": "tt.upload.legacy",
@@ -515,7 +571,10 @@
           "category": "create",
           "action": "allow",
           "verified": false,
-          "note": "Legacy upload URL; reportedly redirects to TikTok Studio."
+          "note": "Legacy upload URL; reportedly redirects to TikTok Studio.",
+          "evidence": [
+            "[OBS] 2026-12-04, logged out, iPhone and desktop UAs: /upload -> 302 /login?redirect_url=.../upload (exists, login-gated). The login page carries upload strings: \"Unsupported file. Use MP4 or WebM instead.\", \"File is over the {size}GB limit\"."
+          ]
         },
         {
           "id": "tt.creator.center",
@@ -531,7 +590,11 @@
           "category": "inbox",
           "action": "allow",
           "verified": false,
-          "note": "Guess: desktop-web inbox path."
+          "note": "Desktop-web inbox. Desktop mode only (mobile UA redirects to /foryou).",
+          "evidence": [
+            "[OBS] 2026-12-04, logged out, desktop Safari UA (Mac): /messages -> 302 /login?redirect_url=.../messages (a real, login-gated route).",
+            "[CONTRA] [OBS] 2026-12-04, logged out, iPhone Safari UA: /messages -> 302 /foryou. No messages page on mobile web; desktop mode required."
+          ]
         },
         {
           "id": "tt.notifications",
@@ -568,7 +631,10 @@
           "pattern": "/@*",
           "category": "profile",
           "action": "allow",
-          "verified": false
+          "verified": false,
+          "evidence": [
+            "[OBS] 2026-12-04, logged out, iPhone and desktop UAs: /@tiktok -> 200. The mobile page embeds an app-handoff strategy (snssdk1233:// schemes, snssdk1233.onelink.me fallback): blocked by scheme.app / host.other."
+          ]
         }
       ],
       "defaultAction": "redirect",
@@ -604,7 +670,8 @@
           "verified": false,
           "note": "Guess: TikTok tags many elements with data-e2e attributes; recommendation lists may use a 'recommend' prefix."
         }
-      ]
+      ],
+      "defaultUserAgentMode": "desktopContentMode"
     }
   ]
 }

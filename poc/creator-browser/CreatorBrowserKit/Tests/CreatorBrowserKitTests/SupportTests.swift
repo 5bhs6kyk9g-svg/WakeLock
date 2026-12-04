@@ -71,6 +71,24 @@ final class RuleSetTests: XCTestCase {
         }
     }
 
+    func testTikTokStartsInDesktopMode() throws {
+        // Observed 4 Dec 2026: on a mobile UA, /tiktokstudio/upload hands off to the app
+        // and /messages redirects to /foryou. See FEASIBILITY.md.
+        let set = try RuleSet.bundled()
+        XCTAssertEqual(set.rules(for: .tiktok)?.defaultUserAgentMode, .desktopContentMode)
+    }
+
+    func testEvidenceNeverImpliesVerifiedAndIsLabelled() throws {
+        let set = try RuleSet.bundled()
+        let withEvidence = set.platforms.flatMap(\.routes).filter { !($0.evidence ?? []).isEmpty }
+        XCTAssertFalse(withEvidence.isEmpty)
+        XCTAssertTrue(withEvidence.allSatisfy { !$0.verified })
+
+        var rules = try XCTUnwrap(set.rules(for: .instagram))
+        rules.routes[0].evidence = ["no label"]
+        XCTAssertTrue(rules.validate().contains { $0.contains("without a source label") })
+    }
+
     func testUnsupportedSchemaRejected() {
         let json = #"{"schemaVersion": 99, "rulesVersion": "x", "platforms": []}"#
         XCTAssertThrowsError(try RuleSet.decode(Data(json.utf8))) { error in

@@ -96,7 +96,7 @@ All volatile data lives in `CreatorBrowserKit/Sources/CreatorBrowserKit/Resource
 - route patterns, hosts and shortcuts
 - hide selectors
 
-Each route and hide rule has a `verified` flag, and **all start `false`**: they are informed guesses until a device test confirms them. Notes on each rule mark the ones that are pure guesses (e.g. `ig.auth.platform`, `tt.messages`, `tt.recommend`).
+Each route and hide rule has a `verified` flag, and **all start `false`**: they are informed guesses until a device test confirms them. Notes on each rule mark the ones that are pure guesses (e.g. `ig.auth.platform`, `tt.messages`, `tt.recommend`). Some rules also have an optional `evidence` list, with each entry labelled `[DOC]`, `[DOC*]`, `[OBS]`, `[REPORTED]` or `[CONTRA]` (see FEASIBILITY.md). Evidence never sets `verified`. A platform's optional `defaultUserAgentMode` sets the starting browser mode; TikTok's is `desktopContentMode`.
 
 Workflow when a site changes:
 1. Reproduce on a device with the debug screen open. Look for an unexpected `unknown → redirect`, or a feed that wasn't caught.

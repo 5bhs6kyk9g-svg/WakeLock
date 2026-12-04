@@ -21,6 +21,9 @@ final class AppModel: ObservableObject {
             let set = try RuleSet.bundled()
             ruleSet = set
             ruleSetProblems = set.validate()
+            for p in set.platforms {
+                if let mode = p.defaultUserAgentMode { userAgentModes[p.platform] = mode }
+            }
         } catch {
             ruleSet = nil
             ruleSetProblems = ["Could not load bundled rules: \(error)"]

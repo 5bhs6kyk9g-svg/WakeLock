@@ -13,6 +13,8 @@
 - The optional Playwright check of logged-out pages **was skipped**: both sites refused the CONNECT tunnel (HTTP 403).
 - No route or selector in `DefaultRules.json` has been checked against the live sites.
 
+**Update (later on 4 Dec 2026):** a limited logged-out check was done afterwards. See `FEASIBILITY.md` §1–2. Key results: TikTok's mobile-UA upload and messages pages hand off to the app or to For You, and Instagram serves `/create/select/` as a profile. Rule evidence is in `DefaultRules.json` (`evidence`). Nothing is `verified` yet.
+
 ---
 
 ## 1. Precedents on the App Store

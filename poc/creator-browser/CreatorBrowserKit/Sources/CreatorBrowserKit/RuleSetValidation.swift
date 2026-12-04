@@ -57,6 +57,11 @@ extension PlatformRules {
         if Set(allHosts).count != allHosts.count {
             problems.append("a host is listed twice (primary/extra/sso must not overlap)")
         }
+        let labels = ["[DOC]", "[DOC*]", "[OBS]", "[REPORTED]", "[CONTRA]"]
+        let evidence = routes.map { ($0.id, $0.evidence ?? []) } + hideRules.map { ($0.id, $0.evidence ?? []) }
+        for (id, entries) in evidence where entries.contains(where: { e in !labels.contains(where: { e.hasPrefix($0) }) }) {
+            problems.append("rule \(id) has an evidence entry without a source label")
+        }
         if primaryHosts.isEmpty { problems.append("no primary hosts") }
         if defaultAction == .allow {
             problems.append("defaultAction allow fails open: unknown new surfaces would show")

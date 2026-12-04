@@ -55,7 +55,7 @@ The PoC is a **GO** (recommend proceeding to legal review and a beta design) onl
 | P-4 | Story (photo, then video) | Yes | Record whether any web path exists. Photo-only is acceptable |
 | P-5 | Edit caption and delete own post | Yes | Works from the `/p/<id>` page |
 | P-6 | Camera capture via the file input | Mobile | "Take Photo or Video" opens the camera after the permission prompt |
-| P-7 | `/create/select/` shortcut | Yes | Opens the composer. If it 404s, record the real create path and update the rules |
+| P-7 | `/create/select/` shortcut | Yes | Opens the composer. Logged out, Instagram serves this path as the profile of a user named "create" (FEASIBILITY §2), so expect a failure: record the real create path and update the rules |
 
 ## U. Upload mechanics and TikTok
 

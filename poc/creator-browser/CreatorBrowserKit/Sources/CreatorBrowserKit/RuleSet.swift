@@ -47,6 +47,10 @@ public struct PlatformRules: Codable, Equatable, Sendable {
     public var reservedFirstSegments: [String]
     /// Second layer: CSS selectors hidden with a WKContentRuleList.
     public var hideRules: [HideRule]
+    /// The browser mode to start in. Optional; the app falls back to Safari-like
+    /// mobile. TikTok needs desktop mode: on a mobile UA, `/tiktokstudio/upload`
+    /// redirects to an app-install link (FEASIBILITY.md §2, observed 4 Dec 2026).
+    public var defaultUserAgentMode: UserAgentMode?
 
     public var startPath: String { landingPath }
 }
@@ -78,6 +82,12 @@ public struct RouteRule: Codable, Equatable, Sendable {
     /// live site. Everything starts `false`: these are informed guesses.
     public var verified: Bool
     public var note: String?
+    /// Sources that support (or contradict) this rule, short of a device test.
+    /// Each entry starts with a label: `[DOC]` primary source read, `[DOC*]` primary
+    /// source seen only as a search extract, `[OBS]` logged-out page observation,
+    /// `[REPORTED]` secondary source, `[CONTRA]` evidence against the rule.
+    /// Evidence never sets `verified`; only a logged-in device test does.
+    public var evidence: [String]?
 }
 
 public struct HideRule: Codable, Equatable, Sendable {
@@ -87,6 +97,8 @@ public struct HideRule: Codable, Equatable, Sendable {
     public var selector: String
     public var verified: Bool
     public var note: String?
+    /// As `RouteRule.evidence`.
+    public var evidence: [String]?
 }
 
 // MARK: - Loading
