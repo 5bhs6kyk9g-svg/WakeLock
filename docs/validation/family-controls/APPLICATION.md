@@ -1,213 +1,341 @@
 # Family Controls (Distribution): application package
 
-Status: prepared 4 Dec 2026 on branch `validation/family-controls`. **Nothing has been submitted.** The owner submits, signed in as the team's **Account Holder**. Companion files: [BUNDLE_IDS.md](BUNDLE_IDS.md), [DEVICE_TESTS.md](DEVICE_TESTS.md), PoC in `poc/family-controls/`.
+**Status:** revised 4 Dec 2026 on branch `validation/family-controls`. **Nothing has been submitted.** The owner submits, signed in as the team's **Account Holder**.
 
-Evidence tags: **[DOC]** Apple documentation · **[DTS]** Apple engineer on the forums · **[REPORTED]** developer reports, not confirmed by Apple · **[UNVERIFIED]** we could not confirm it.
+**Companion files**
+- [BUNDLE_IDS.md](BUNDLE_IDS.md) and [DEVICE_TESTS.md](DEVICE_TESTS.md)
+- the PoC in `poc/family-controls/`
+- the privacy package in [`docs/privacy/`](../../privacy/): DATA_AUDIT, PRIVACY_POLICY, APP_STORE_PRIVACY, and the new `site/wakelock/privacy/index.html`
+
+**Evidence tags:** **[DOC]** Apple documentation · **[DTS]** Apple engineer on the forums · **[REPORTED]** developer reports, not confirmed by Apple · **[UNVERIFIED]** we could not confirm it · **[REPO]** this repository.
+
+**What changed in this revision**
+1. The form text now separates **built** (v1.2, development entitlement) from **planned**. The earlier draft described Flexible/Committed/Locked In and shield buttons as if they existed.
+2. The privacy policy is rewritten from a code audit (DATA_AUDIT D1–D15). The old §3 paste-in text is retired.
+3. **`.activityreport` is not requested** (§2.4).
+4. **The Creator Browser is not mentioned** (§2.2).
+5. A 4.10 monetisation check was added (§2.3).
+6. The checklist is now click-by-click per bundle ID (§5–§6), with a "form differs" playbook (§7).
 
 ---
 
 ## 0. What this is, in one paragraph
-- **Why it's needed.** WakeLock already contains Screen Time code: `BlockingManager`, the `WakeLockActivityMonitor` extension and `BlockingShared`. It signs only with **Family Controls (Development)**, which works on our own devices with no approval [DOC].
-- **The blocker.** TestFlight, Ad Hoc and the App Store need **Family Controls (Distribution)**. Apple grants it on request, and there is no published timeline [DOC][REPORTED].
-- **Timing.** Request it now, before the commitments/shields work is finished, so the wait overlaps development.
+- **Why it's needed.** WakeLock v1.2 already contains Screen Time code: `WakeLock/Sleep/BlockingManager.swift`, the `WakeLockActivityMonitor` extension and `Shared/Blocking/BlockingShared.swift`. It signs only with **Family Controls (Development)**, which works on our own devices with no approval, and only in the capability build (`Config/Signing.xcconfig:16-17`) [DOC][REPO].
+- **The blocker.** TestFlight, Ad Hoc and the App Store need **Family Controls (Distribution)**. Apple grants it on request, with no published timeline [DOC][REPORTED].
+- **Timing.** Request it now, so the wait overlaps development (ROADMAP: "request it this week").
 
 ## 1. Facts that shape the submission (research, Dec 2026)
 
 | Topic | Finding | Source |
 |---|---|---|
-| Who submits | "your Apple Developer **Account Holder** must request permission." The Capability Requests page says "Required role: Account Holder." For organisations, the Account Holder submits for the team | [DOC] https://developer.apple.com/documentation/familycontrols/requesting-the-family-controls-entitlement ; https://developer.apple.com/help/account/capabilities/capability-requests/ |
-| Where | Form: **https://developer.apple.com/contact/request/family-controls-distribution** (needs sign-in; it redirected us to the Apple ID login, so we could not see its fields). **Or** Certificates, Identifiers & Profiles → Identifiers → *the App ID* → **Capability Requests** tab → Family Controls (Distribution) → **Request** | [DOC] same pages |
-| Extensions | "If your app includes a Screen Time API app extension such as Device Activity Monitor, Device Activity Report, Shield Action, or Shield Configuration, **submit the same request for the extension**." DTS: "once for the app and again for all the app extensions that use the Family Controls capability"; use the **same App Apple ID** each time and change only the **Bundle ID** | [DOC] above; [DTS] https://developer.apple.com/forums/thread/817620 (Mar 2026) |
-| Team-scoped? | Some 2026 replies say an approval is now "scoped to your team" and per-bundle requests are no longer needed. Other developers report extensions left without the capability, and one says the form became "a single account-level form" with no bundle-ID field. **Conflicting; plan per bundle ID** | [REPORTED/UNVERIFIED] search extracts of forum threads 828085, 825453 (HTTP 429 when fetched); https://developer.apple.com/forums/thread/824845 ; /824192 |
-| Form fields | Confirmed only: **App Apple ID** and **Bundle ID** (DTS). Every other field label below is a best guess for a "describe your app and use" form. **[UNVERIFIED]** | [DTS] 817620 |
-| Needs an App Store Connect record | Yes, in practice. The App Apple ID is the numeric ID App Store Connect assigns when you create the app record | [DTS] 817620 |
-| Turnaround | **No SLA.** Reports run from under a week to more than 6 weeks, some over 2 months. Apr–May 2026: "there's currently a backlog", and a moderator said the team is "working on resolving the backlog". Extension requests are often slower than the app's. No confirmation e-mail is commonly reported. One team was "assigned … by email" | [REPORTED] https://developer.apple.com/forums/thread/809190 , /812332 , /826340 , /826427 , /826592 , /838802 |
-| How approval shows | The Capability Requests tab shows **Assigned** for Family Controls (Distribution). The (i) button shows "Provisioning Support" (check that Development, Ad Hoc and App Store are listed). The capability is then enabled on the App ID, and new profiles include `com.apple.developer.family-controls`. With automatic signing and the development capability already on, "Xcode automatically updates your app to use this capability for distribution" | [DOC] requesting-the-family-controls-entitlement ; https://developer.apple.com/help/account/reference/provisioning-with-managed-capabilities |
-| Development | Works now: automatic signing on a paid team enables Family Controls (Development) on the App ID. No approval. Free personal teams are refused | [DOC] https://developer.apple.com/documentation/xcode/configuring-family-controls ; [REPORTED] forum 852204 (BLOCKING.md) |
-| Follow-up | If there's no response after weeks, forum moderators suggest a **code-level support request** with the Team ID and bundle IDs. Phone support says it can't attach entitlements | [REPORTED] 809190, 824845 |
-| Review risk after approval | Jul–Nov 2026: several teams with Distribution "Assigned" on every App ID got an **automated pre-review rejection (2.5.1)**: "the app uses one or more Screen Time APIs but the app has not been submitted with the Family Controls entitlement." None reported a fix. One suspected the separate `app-and-website-usage` entitlement | [REPORTED] https://developer.apple.com/forums/thread/838802 |
+| Who submits | "your Apple Developer **Account Holder** must request permission to use the entitlement" | [DOC] https://developer.apple.com/documentation/familycontrols/requesting-the-family-controls-entitlement (re-fetched 4 Dec 2026) |
+| Where | "Request the Family Controls entitlement at" the form **https://developer.apple.com/contact/request/family-controls-distribution** (needs sign-in). "You can also use the **Capability Requests** tab in Certificates, Identifiers & Profiles" | [DOC] same page; https://developer.apple.com/help/account/capabilities/capability-requests/ |
+| Extensions | "If your app includes a Screen Time API app extension such as Device Activity Monitor, Device Activity Report, Shield Action, or Shield Configuration, **submit the same request for the extension**." DTS: once for the app and again for each extension, **same App Apple ID, change only the Bundle ID** | [DOC] same page (re-fetched); [DTS] https://developer.apple.com/forums/thread/817620 |
+| Team-scoped? | Some 2026 replies say approval is now team-scoped. Others report extensions left without the capability, or a single account-level form with no bundle-ID field. **Conflicting; plan per bundle ID** | [REPORTED/UNVERIFIED] forum 828085, 825453 (search extracts), 824845, 824192 |
+| Form fields | Confirmed only: **App Apple ID** and **Bundle ID** (DTS). All other labels are unverified | [DTS] 817620 |
+| App Store Connect record | Needed in practice: the App Apple ID comes from it | [DTS] 817620 |
+| How approval shows | Certificates, Identifiers & Profiles shows **Assigned**; the (i) button's Provisioning Support must list the distribution methods you need. With automatic signing and the development capability on, "Xcode automatically updates your app to use this capability for distribution" | [DOC] requesting page (re-fetched) |
+| Turnaround | No SLA. Reports range from under a week to more than 2 months; backlog acknowledged Apr–May 2026; extension requests often slower; confirmation e-mails often absent | [REPORTED] forum 809190, 812332, 826340, 826427, 826592, 838802 |
+| Review risk after approval | Jul–Nov 2026: teams with every ID "Assigned" still got an automated **2.5.1** pre-review rejection ("not submitted with the Family Controls entitlement"). No confirmed fix | [REPORTED] forum 838802 |
+| DeviceActivityReport sandbox | "your extension runs in a sandbox. This sandbox prevents your extension from making network requests or moving sensitive content outside the extension's address space." Extension point `com.apple.deviceactivityui.report-extension` | [DOC] https://developer.apple.com/documentation/deviceactivity/deviceactivityreport (fetched 4 Dec 2026) |
 
-### App Review guidelines that apply (quoted from https://developer.apple.com/app-store/review/guidelines/, fetched 4 Dec 2026) [DOC]
-- **5.1.1(i):** a privacy-policy link is required in App Store Connect and in the app. It must say what data is collected and how consent is revoked. Our policy must mention Screen Time and Health; it currently doesn't (§3).
-- **5.1.2(i):** don't "use, transmit, or share someone's personal data without first obtaining their permission"; the app "may not require users to enable system functionalities … in order to access functionality". Blocking is optional: alarms, sleep and Desk Lock work without Screen Time access.
-- **5.1.2(vi):** HealthKit data may not be used for marketing or data mining. This is relevant because the same app reads sleep data.
-- **4.10:** "You may not monetize built-in capabilities provided by … Apple services and technologies, such as … **Screen Time APIs**."
-  - The planned subscription has to pay for WakeLock's own product (alarm chain, Desk Lock, commitments, adherence), not for "access to Screen Time blocking" as such.
-  - How strictly reviewers apply this to self-control apps that charge a subscription is **[UNVERIFIED]**. Several such apps are on sale. Keep marketing and paywall copy away from "unlock app blocking".
-- **2.5.x:** none of the visible 2.5.x text mentions Screen Time. The 2.5.1 ("only public APIs") number is what the automated "no Family Controls entitlement" message cites [REPORTED 838802].
-- **5.4 / 5.5** (VPN, MDM) do not apply: we use neither.
-- **Kids:** WakeLock is not in the Kids category and does not use `.child` authorization.
+### App Review guidelines that apply (https://developer.apple.com/app-store/review/guidelines/, fetched 4 Dec 2026) [DOC]
+- **5.1.1(i):** a privacy-policy link is required in App Store Connect and in the app. It must say what data is collected and how consent is revoked. The **old policy fails this for v1.2** (DATA_AUDIT D1); the new one is on this branch.
+- **5.1.2(i):** apps "may not require users to enable system functionalities … in order to access functionality". Blocking and Health are optional; alarms work without them [REPO].
+- **5.1.2(vi):** HealthKit data may not be used for marketing or data mining. WakeLock only reads sleep periods on device (DATA_AUDIT §1.2).
+- **4.10:** "You may not monetize built-in capabilities provided by … Apple services and technologies, such as … **Screen Time APIs**." See §2.3.
+- **Kids:** not in the Kids category; no `.child` authorization.
 
-### Privacy properties of the Screen Time APIs (what we can truthfully say) [DOC unless noted]
-- Selections are **opaque tokens**. Under `.individual` authorization the app cannot read the names or bundle IDs of the apps or sites the user picked. Our UI shows them only through the system's `Label(token)`.
-- Shield extensions get display names to draw the shield, inside Apple's sandbox. The DeviceActivityReport extension (if ever built) can't send data out of the extension.
-- Tokens are device-scoped and are voided when authorization is revoked. Tokens and Screen Time data must not be synced or sent off the device (FEASIBILITY §5; DPLA 3.3.3(P) per forum 857037/848997 [REPORTED]).
-- WakeLock has **no server, no account, no analytics, no ads** (`site/wakelock/privacy/`). Selections live only in the App Group on the device.
+### Privacy properties we can truthfully state [DOC unless noted]
+- Selections are **opaque tokens**. Under `.individual` authorization the app can't read names or bundle IDs. Only Apple's `Label(token)` and the sandboxed shield extensions see display names.
+- Tokens stay on the device (App Group `UserDefaults`, `BlockingShared.swift:44-51`) [REPO]. They are never synced or sent.
+- WakeLock requests no Screen Time usage data and does **not** use the `family-controls.app-and-website-usage` entitlement or `.approvedWithDataAccess` [REPO; FEASIBILITY §2.1].
+- No server, account, analytics, ads or third-party SDKs [REPO; DATA_AUDIT §1.4].
 
 ---
 
-## 2. Pre-flight checklist (owner, before the request)
+## 2. What to claim: built vs planned (owner decisions applied)
 
-Do these in order. Nothing here costs money.
+### 2.1 Feature truth table
 
-- [ ] **P1. Decide the optional DeviceActivityReport ID** (BUNDLE_IDS.md #5). The recommendation is to include it, described honestly as "planned".
-- [ ] **P2. Sign in as the Account Holder** of team `U3SZLD2NU2` (IKARUS PTY LTD) at https://developer.apple.com/account. If you're unsure who holds that role: Account → Membership details. An Admin can register IDs, but only the Account Holder can request.
-- [ ] **P3. Register the App Group** if it doesn't exist: Certificates, Identifiers & Profiles → Identifiers → **+** → App Groups → Description "WakeLock shared", Identifier `group.com.wakelock.app74fca0` → Continue → Register.
-- [ ] **P4. Register or verify the explicit App IDs.** For each: Identifiers → **+** → App IDs → App → Continue → Description, **Explicit** Bundle ID → in Capabilities tick **Family Controls** and **App Groups** (plus HealthKit for the app) → Continue → Register. Then open the ID → App Groups → Configure → tick `group.com.wakelock.app74fca0` → Save.
+| Feature (name used in the request) | Uses Screen Time? | Status today | Evidence |
+|---|---|---|---|
+| **Sleep Lock**: the user's chosen apps, app categories and websites are shielded from their bedtime until their wake-up alarm | Yes: FamilyControls `.individual`, ManagedSettings store `wakelock.bedtime`, DeviceActivity weekly schedules, DeviceActivityMonitor extension | **Built in v1.2** (development entitlement; never compiled; capability build only). Emergency unlock: hold 3 s in the app, lifts the shield until wake and records an override | `BlockingManager.swift:39-130`; `ActivityMonitor.swift:8-22`; `SleepSettingsViews.swift:57,77` |
+| **Focus Lock**: scheduled focus commitments (e.g. a 9–11 am work block) shield the apps the user picked. Strictness the user chooses in advance: **Flexible** (end with a tap and a confirmation), **Committed** (a reason and a 3-second hold), **Locked In** (only Emergency during the window). An emergency exit is always available | Yes: one named ManagedSettings store per commitment, DeviceActivity, monitor + shield extensions | **Planned** (ROADMAP phase 2b; strictness in DECISIONS #1; emergency rule in DECISIONS #11) | `strategy/lock-in:docs/lock-in/DECISIONS.md` #1, #11; ARCHITECTURE §4.1 |
+| **Branded shield + Emergency button** | Yes: ShieldConfiguration and ShieldAction extensions | **PoC only** (`poc/family-controls/ShieldConfig`, `/ShieldAction`, title "You chose something more important.", secondary button "Emergency access") | `poc/family-controls/ShieldConfig/PoCShieldConfiguration.swift:9,43-47` |
+| **Desk Lock**: at a work start time an alarm repeats until the user checks in at their own paired Mac (scan a rotating code, or the Mac confirms over the local network) | **No** (today) | **Built in v1.2**. Planned: check-in also **starts the user's Focus Lock** | `DESK_LOCK.md`; ROADMAP §1.4 "chain arrived → Deep Work starts" |
+| **Creator Windows**: inside a longer Focus Lock, short time-boxed windows (e.g. 15 min) unshield only the social apps the user chose for posting; the shield returns when the window ends | Yes: same APIs; a child store is cleared for the window | **Planned** (ROADMAP §1.6, phase 2b; DECISIONS #7 makes it the fallback to the browser) | ROADMAP §1.6 |
+| **Creator Browser**: instagram.com / tiktok.com publishing pages in a `WKWebView`, feeds hidden | **No**: plain WebKit. Its only Screen Time interaction is an open question: whether our own web-domain shield also blocks our own web view (PoC test S-1/S-2) | **Unapproved PoC**; legal review pending; "High, uninsurable" risk in ROADMAP | `poc/creator-browser` README, LEGAL_RISK |
+| On-device usage summaries (DeviceActivityReport) | Would be | **Not planned.** ROADMAP: progress comes from WakeLock's own events; Screen Time usage figures in our metrics = "Never" | ROADMAP:130; FEASIBILITY:464-466 |
 
-  | Description | Bundle ID (explicit) | Capabilities |
-  |---|---|---|
-  | WakeLock | `com.wakelock.app74fca0` | Family Controls, App Groups, HealthKit (+ In-App Purchase is on by default) |
-  | WakeLock Activity Monitor | `com.wakelock.app74fca0.activitymonitor` | Family Controls, App Groups |
-  | WakeLock Shield | `com.wakelock.app74fca0.shieldconfig` | Family Controls, App Groups |
-  | WakeLock Shield Action | `com.wakelock.app74fca0.shieldaction` | Family Controls, App Groups |
-  | WakeLock Activity Report *(if P1 = yes)* | `com.wakelock.app74fca0.activityreport` | Family Controls, App Groups |
-  | *(no Family Controls)* WakeLock Widget | `com.wakelock.app74fca0.widget` | App Groups |
+**Rule for the form:** describe the **intended use of the API** (Apple reviews intent), and label anything not built as "planned". Never claim the app is released, has users, is "unbreakable", prevents deletion, or can tell which apps were picked.
 
-  The first two may already exist if BLOCKING.md's "Turning it on" was done; just verify them. Before approval, "Family Controls" here is the development capability.
-- [ ] **P5. Create the App Store Connect record** to get the **App Apple ID**: https://appstoreconnect.apple.com → Apps → **+** → New App.
-  - Fill in: Platform iOS · Name "WakeLock" (if taken, use a variant such as "WakeLock Alarm"; the name can be changed later) · Primary language English (Australia or U.S.) · Bundle ID `com.wakelock.app74fca0` · SKU `wakelock-ios` · User access Full.
-  - Then App Information → General Information → **Apple ID** (a number such as 6740000000). Copy it.
-  - This creates no listing and costs nothing (APP_REVIEW_SUBMISSION.md already lists it as a pre-release step).
-- [ ] **P6. Privacy policy.** Update `site/wakelock/privacy/index.html` with §3 and deploy it to https://ikarus.online/wakelock/privacy/ (owner approval needed to deploy, per `site/README.md`). The current text says WakeLock "does not access … health data" and doesn't mention Screen Time. That is wrong for the build being described, so fix it before a reviewer reads it.
-- [ ] **P7. Re-read §4 answers** and replace every `‹…›` placeholder.
+### 2.2 Creator Browser: leave it out of the request
+- **Recommendation: don't mention it.**
+- **Reasons:**
+  - It doesn't use any Screen Time API to provide access, so it isn't part of what the entitlement covers.
+  - It is an unapproved PoC that may never ship (legal review, ToS risk).
+  - Naming Instagram/TikTok feed-stripping in an entitlement request invites questions under 5.2.2 that the entitlement reviewer doesn't need to decide.
+- **Honesty is preserved.** The request already says the user can shield the websites they choose. If the browser ships, its Screen Time interaction is still "shield what the user picked".
+- **Only if the form explicitly asks for all planned features or other access methods**, add this one sentence and nothing more:
+  > "We are also evaluating an in-app web view for the user's own social accounts. It would use standard WebKit only, would not use the Screen Time APIs to grant access, and would not change how the user's shields work."
+
+### 2.3 Guideline 4.10: subscription vs Screen Time
+- **Code copy: clean.**
+  - `feature/subscriptions:Shared/Core/Subscription.swift:317-362`: disclosure, CTA, trial reminder.
+  - The cancelled `design/signature-store:WakeLock/Store/PaywallView.swift:64-76`: "Silent on your wrist", "Keeps going until you're up", "Unlock for life" (alarm only).
+  - Neither mentions Screen Time or blocking.
+- **Flag (design, not code).** In Figma onboarding paywalls PW-A (54:2958) and PW-B (54:4845), the paywall row reads **"Eliminate distractions · Social and video locked during Deep Work"**. Welcome (51:1227) says **"Locks remove distractions before they start"** (`strategy/lock-in:docs/lock-in/REVIEW.md:27,37`).
+  - With DECISIONS #2 (no free tier, subscription required), a paywall that sells "apps locked" reads as charging for Screen Time blocking.
+  - The 4.10 risk is real but **untested**: competitors such as Opal and SocialLite charge subscriptions with Screen Time blocking inside [REPORTED, COMPETITORS.md]. How strictly 4.10 is applied to self-control apps is **[UNVERIFIED]**.
+- **Do:**
+  - Sell WakeLock's own system: "Plan your nights and work blocks once. WakeLock holds you to them: alarms that don't stop until you're up, Desk Lock, strictness levels, and your record."
+  - If blocking is listed, frame it as part of the commitment, e.g. "Commitments can include the apps you choose to pause (uses Apple's Screen Time)".
+  - Show "when Apple approves" if not yet enabled (REVIEW #2).
+- **Don't:**
+  - "Unlock app blocking", "Premium blocking", "Block apps with Pro", "Pay to block", "Screen Time Pro".
+  - Make any per-feature price for blocking.
+- **In the request:** don't raise pricing unless asked. If asked, use the §4 "Business model" answer.
+
+### 2.4 `.activityreport` (DECISIONS #13): **not requested now**
+- **Decision rule (#13):** "Include `.activityreport` … if it supports planned functionality and suits the application."
+- **Planned functionality:** none uses it.
+  - The planned **Progress** screen (NAVIGATION C, ROADMAP 2a/3) is built from WakeLock's own records: kept, missed, overridden, desk attendance.
+  - ROADMAP:130 lists "Screen Time usage figures inside our metrics" as **Never**.
+  - FEASIBILITY:464-466: "Our metrics must come from **our own events** … Never from exported Screen Time usage."
+- **Suitability:** requesting a usage-*reading* extension we haven't designed:
+  - contradicts the "no usage data" statement in the same request;
+  - adds an ID that reviewers may expect to see working;
+  - is one more ID that can trip the reported 2.5.1 automation (838802), where one team suspected usage-related entitlements.
+- **Cost of waiting:** a later extension request may be awkward if the form has become account-level (forum 824845) [REPORTED]. That is acceptable: if a sandboxed "During your commitments" usage card is ever approved for the roadmap, file a separate request then, using the same App Apple ID.
+- **If the owner overrides this**, add `com.wakelock.app74fca0.activityreport` with this text:
+  > "Planned: a DeviceActivityReport extension that shows the user, inside WakeLock's Progress screen, how much time they spent in the apps they chose to limit during their own commitments. Rendered on-device in Apple's sandbox; no data leaves the extension."
+
+  Then add a roadmap item first, so the claim is true.
 
 ---
 
-## 3. Privacy policy additions (paste into the policy before P6)
-
-> **Screen Time (optional).** If you turn on distraction blocking, WakeLock asks for Screen Time access for your own device (Apple's "individual" authorization). You choose which apps, categories and websites to block, and when. Apple gives WakeLock only anonymous tokens for your choices: WakeLock cannot see the names of the apps or websites you picked, and it does not receive your Screen Time usage. Your choices are stored only on your iPhone and are never sent to us or anyone else. You can turn blocking off in WakeLock at any time, and you can withdraw Screen Time access in Settings › Screen Time or Settings › Apps › WakeLock.
->
-> **Apple Health (optional).** If you allow it, WakeLock reads your sleep data on your iPhone to check whether you went to bed on time. It does not write to Health, and the data never leaves your device or is used for advertising.
+## 3. Privacy policy: replaces the old §3
+- **The new policy is on this branch:**
+  - `site/wakelock/privacy/index.html` (same HTML structure and style as before);
+  - `docs/privacy/PRIVACY_POLICY.md` (Markdown copy, plus update instructions for Focus, Creator and the browser).
+- **It covers:** Health (read-only sleep, 4-day window, derived bedtime record), Screen Time (opaque tokens, revocation), Desk Lock (camera QR, LAN; signed but not encrypted), Live Activities and notifications, diagnostics contents, Purchases (Apple handles payment), no selling or tracking, user controls, adults 17+, changes, and contact.
+- **Placeholders to fill in before deploy:** `[support email]`, `[Effective date]`.
+- **App Store privacy label:** stays **Data Not Collected** (`docs/privacy/APP_STORE_PRIVACY.md` §1).
 
 ---
 
-## 4. Copy-paste answers for the form
+## 4. Copy-paste answers
 
-**Field labels are not verified** (the form is behind sign-in), apart from App Apple ID and Bundle ID. Map each answer to the closest field. Submit one request per bundle ID, starting with the app; the text can be identical apart from the Bundle ID and the "Extension role" sentence.
+- **Field labels are unverified** apart from App Apple ID and Bundle ID. Paste each answer into the closest field.
+- Character counts are given so you can use the **short** version if a field has a limit.
+- Text is identical for every bundle ID **except** the "Extension role" sentence.
+- No personal details appear anywhere; the form takes contact details from the signed-in account.
 
-**Developer / Team:** IKARUS PTY LTD (Team ID U3SZLD2NU2)
+**Team:** IKARUS PTY LTD (Team ID `U3SZLD2NU2`). **App name:** WakeLock. **App Apple ID:** ‹number from P5›.
 
-**App name:** WakeLock
-
-**App Apple ID:** ‹number from P5›
-
-**Bundle ID:** one per request:
+**Bundle IDs (one request each, in this order):**
 1. `com.wakelock.app74fca0`
 2. `com.wakelock.app74fca0.activitymonitor`
 3. `com.wakelock.app74fca0.shieldconfig`
 4. `com.wakelock.app74fca0.shieldaction`
-5. *(optional)* `com.wakelock.app74fca0.activityreport`
 
-**App Store URL:** Not yet released.
+**App Store URL:** Not yet released.  **Privacy policy URL:** https://ikarus.online/wakelock/privacy/ (deploy the new page first, P6).
 
-**Privacy policy URL:** https://ikarus.online/wakelock/privacy/
+**Parental-control app? / Authorization type**
+> No. WakeLock uses individual authorization only (AuthorizationCenter.requestAuthorization(for: .individual)). The person using the iPhone restricts their own apps. There is no parent, child, guardian or organisation role.
 
-**Is this a parental-control app?** No. WakeLock uses individual authorization only (`AuthorizationCenter.requestAuthorization(for: .individual)`). The person using the iPhone restricts their own apps. There is no child, parent, guardian or organisation role.
+**App description** (≈490 characters)
+> WakeLock is a personal commitment app for adults. Users plan their nights and work blocks in advance and WakeLock holds them to it: wake-up alarms that keep going until they are up, a bedtime they choose, and work starts confirmed at their own Mac (Desk Lock). All data stays on the user's devices: there are no accounts, servers, analytics, advertising or tracking. The app is in development and not yet on the App Store; it may be renamed before launch, but its bundle IDs will not change.
 
-**Description of the app** (≈600 characters):
-> WakeLock is a personal commitment app for adults. It wakes the user with alarms they set and helps them keep the time blocks they choose for themselves: sleep, waking up, getting to their desk, focused work, and short "creator" windows for posting content. All data stays on the iPhone. There are no accounts, no servers, no analytics and no advertising. The app may be renamed before launch; its bundle IDs will not change.
+**How will your app use the Family Controls / Screen Time APIs?**
 
-**How will your app use the Family Controls / Screen Time API?** (≈1,200 characters):
-> With the user's own Screen Time authorization (individual, not parental), WakeLock lets the user shield apps, app categories and websites that they pick with FamilyActivityPicker, only during time windows that they schedule themselves. Examples: from bedtime until their wake-up alarm, or during a work block they set. A short window inside a work block (for example 15 minutes) can unshield only the apps the user chose for it, while the rest stay shielded.
+*Long version* (≈1,500 characters)
+> With the user's own Screen Time authorization (individual, not parental), WakeLock lets the user pause apps, app categories and websites that they pick with FamilyActivityPicker, only during time windows they schedule for themselves.
 >
-> We use ManagedSettings to apply the shields (one named store per commitment) and DeviceActivity to start and end them on schedule when the app is not running. A ShieldConfiguration extension shows a calm, branded shield explaining the commitment and when it ends. A ShieldAction extension handles the shield's buttons: close the app, or an emergency option that lifts the shields.
+> Built (development entitlement): Sleep Lock. From the user's bedtime until their wake-up alarm, their chosen apps and sites are shielded. A DeviceActivityMonitor extension applies and removes the shield at each window boundary while the app isn't running. An emergency unlock in the app (hold 3 seconds) lifts it until morning.
 >
-> WakeLock does not block Phone or emergency calls, never uses .child authorization, and does not read, store or transmit Screen Time usage data.
+> Planned:
+> - Focus Lock. Scheduled focus commitments, such as a morning work block, shield the apps the user picked for that commitment. Before it starts, the user chooses how hard it is to end early: Flexible (tap and confirm), Committed (give a reason and hold 3 seconds) or Locked In (only the emergency exit). An emergency exit is always available.
+> - Desk Lock check-in. Arriving at their own paired Mac can start the user's Focus Lock.
+> - Creator Windows. Inside a longer Focus Lock, the user can schedule short windows (for example 15 minutes) during which only the social apps they chose for posting are unshielded. The shield returns when the window ends.
+> - A ShieldConfiguration extension shows a calm shield naming the commitment and when it ends, and a ShieldAction extension provides its buttons: close, or emergency access.
+>
+> Each commitment uses its own named ManagedSettingsStore. WakeLock never shields Phone or emergency calls.
 
-**Why does your app need the Screen Time API?** (≈500 characters):
-> Users ask WakeLock to hold them to commitments they set in advance, such as no social apps after bedtime or during a morning work block. Without the Screen Time API, the only way to do this is a reminder the user can ignore. ManagedSettings and DeviceActivity are the only supported way on iOS for a user to restrict their own apps and websites on a schedule, with system-provided privacy (opaque tokens) and system-level revocation.
+*Short version* (≈640 characters)
+> Individual authorization only. The user picks apps, categories and websites with FamilyActivityPicker and WakeLock shields them only during windows the user schedules: bedtime until the wake-up alarm (built), and planned focus blocks with a strictness the user chooses in advance (Flexible, Committed, Locked In). Planned Creator Windows briefly unshield only the social apps the user chose for posting. DeviceActivityMonitor applies and removes shields on schedule; ShieldConfiguration and ShieldAction show the shield and its close and emergency buttons. An emergency exit is always available. Phone and emergency calls are never shielded.
 
-**How does the user give consent?**
-> Blocking is optional and off by default; alarms and sleep features work without it. When the user turns it on, WakeLock explains what will happen, then calls AuthorizationCenter.requestAuthorization(for: .individual), and iOS shows its own consent sheet confirmed with Face ID, Touch ID or the passcode. The user then picks what to shield with Apple's FamilyActivityPicker and sets the schedule. If they decline, nothing is shielded and the rest of the app works normally.
+**Why does your app need these APIs?** (≈400 characters)
+> Users ask WakeLock to hold them to commitments made in advance, such as no social apps after bedtime or during a morning work block. A reminder can be ignored at the moment willpower is lowest. ManagedSettings and DeviceActivity are the only supported way on iOS for a person to restrict their own apps and websites on a schedule, with system privacy (opaque tokens) and system-level revocation.
 
-**How can the user stop or reverse blocking?**
-> At any time, the user can:
-> (1) end or edit a commitment in WakeLock (depending on the strictness they chose: Flexible is one tap with a confirmation; Committed asks for a reason and a 3-second hold; Locked In offers only the Emergency option during the window);
-> (2) use Emergency, which is always available in the app, and, from iOS 26.4 or later, from the shield, which immediately lifts all WakeLock shields;
-> (3) withdraw Screen Time access in Settings › Screen Time › Apps With Screen Time Access or Settings › Apps › WakeLock;
-> (4) delete the app.
-> Shields end automatically when the scheduled window ends. WakeLock never prevents app deletion or account sign-out for individual authorization.
+**How does the user give consent?** (≈460 characters)
+> Blocking is optional and off by default; alarms, sleep scheduling and Desk Lock work without it. When the user turns it on, WakeLock explains what will happen, then calls requestAuthorization(for: .individual). iOS shows its own consent sheet, confirmed with Face ID, Touch ID or the passcode. The user then picks what to shield in Apple's FamilyActivityPicker and sets the schedule. If they decline, nothing is shielded and the rest of the app works normally.
 
-**Data handling** (≈500 characters):
-> WakeLock collects no data. App and website selections are opaque tokens that are stored only in the app's App Group container on the device and are never transmitted, synced or shared. The app does not request Screen Time usage data and does not use the app-and-website-usage entitlement. There are no third-party SDKs, analytics, advertising or tracking. Our App Store privacy label is "Data Not Collected".
+**How can the user stop or reverse blocking?** (≈540 characters)
+> At any time the user can:
+> (1) end the window in WakeLock, with the friction they chose in advance (Flexible, Committed or Locked In);
+> (2) use the emergency exit, which is always available and lifts that commitment's shield;
+> (3) turn blocking off in WakeLock outside a window;
+> (4) withdraw Screen Time access in Settings › Screen Time › Apps With Screen Time Access, or Settings › Apps › WakeLock;
+> (5) delete the app.
+> Shields also end automatically when the scheduled window ends. WakeLock never tries to prevent app deletion or sign-out.
 
-**Target audience / age:**
-> Adults and older teenagers managing their own phone use (intended for 17+; not directed at children, not in the Kids category). The App Store age rating will be whatever the age-rating questionnaire produces for its content.
+**Data handling** (≈490 characters)
+> WakeLock does not collect any data; our App Store privacy label is Data Not Collected. App and website selections are opaque tokens stored only in the app's App Group container on the device. They are never transmitted, synced or shared. WakeLock does not request Screen Time usage data and does not use the app-and-website-usage entitlement or a DeviceActivityReport extension. There are no third-party SDKs, analytics, advertising or tracking. Sharing any Screen Time data with third parties: none.
 
-The questionnaire likely produces a low rating, because the app has no objectionable content. "Intended for adults" is our positioning, not an Apple rating. Apple also changed its rating tiers in 2025 (13+/16+/18+). **[UNVERIFIED]** for how that interacts with this field.
+**Target audience / age** (≈250 characters)
+> Adults managing their own phone use (positioned 17+). Not directed at children and not in the Kids category. WakeLock does not use .child authorization. The App Store age rating will be whatever the age-rating questionnaire produces for its content.
 
-**Extension role** (one sentence; only in that extension's request):
-- `.activitymonitor`: "This DeviceActivityMonitor extension applies and removes the user's shields at the start and end of the windows they scheduled, while WakeLock isn't running."
-- `.shieldconfig`: "This ShieldConfiguration extension draws WakeLock's shield (title, subtitle, two buttons) for the apps and websites the user chose to shield."
-- `.shieldaction`: "This ShieldAction extension handles the shield's buttons: close the app, or an emergency option that removes WakeLock's shields."
-- `.activityreport`: "Planned, not yet built: a DeviceActivityReport extension to show the user, on-device only, how much time their shielded apps were blocked. No data leaves the extension."
+**Business model** (paste only if asked) (≈320 characters)
+> WakeLock will be sold as an auto-renewable subscription through the App Store. The subscription pays for WakeLock's own product: the alarm system, scheduling, Desk Lock and progress records. Screen Time blocking is not sold as a separate unlock, and nothing is charged for access to Apple's Screen Time functionality.
 
-**Additional information:**
-> WakeLock's Screen Time features run with the Family Controls (Development) capability today. We are asking for distribution for the app and each extension that uses the capability. Contact: the Account Holder's developer account e-mail.
+**Extension role** (one sentence, only in that extension's request)
+- `.activitymonitor` (exists in v1.2):
+  > "This DeviceActivityMonitor extension applies and removes the user's shields at the start and end of the windows they scheduled, while WakeLock isn't running."
+- `.shieldconfig` (planned; proof of concept exists):
+  > "This ShieldConfiguration extension draws WakeLock's shield (title, the commitment and its end time, and two buttons) for the apps and websites the user chose to shield."
+- `.shieldaction` (planned; proof of concept exists):
+  > "This ShieldAction extension handles the shield's buttons: close the app, or emergency access, which lifts WakeLock's shield for that commitment."
+- App (`com.wakelock.app74fca0`): leave the extension field empty, or write "Main app: requests authorization, shows FamilyActivityPicker, schedules DeviceActivity and applies shields."
 
-The form presumably pre-fills the contact from the signed-in account, so don't paste personal details into free text.
-
-**Things not to claim.** None of these are true today, so leave them out:
-- That WakeLock is shipped or has users.
-- That it is "unbreakable" or prevents deletion.
-- That it can tell which apps were picked.
-- Any partnership with Instagram or TikTok.
-- The Creator Browser (an unapproved PoC with ToS risk; FEASIBILITY §3).
-
----
-
-## 5. Submission steps (exact order)
-
-1. **Pre-flight P1–P7** (above).
-2. Signed in as Account Holder, go to Certificates, Identifiers & Profiles → **Identifiers** → `com.wakelock.app74fca0` → **Capability Requests** tab → find **Family Controls (Distribution)** → **Request**.
-   - Fill in §4 and submit.
-   - Alternatively open https://developer.apple.com/contact/request/family-controls-distribution and enter App Apple ID + Bundle ID.
-   - **Use one route per bundle ID, not both.** Whether duplicates slow review is **[UNVERIFIED]**, but there's no reason to risk it.
-3. Repeat step 2 for `.activitymonitor`, `.shieldconfig`, `.shieldaction` (and `.activityreport` if P1 = yes), on the same day, with the same App Apple ID.
-4. **Record** for each request: date, screenshot of the confirmation, and any request ID shown (forum posts show IDs like `WA2MPH4572`). Store them where the team can find them. Many developers report no confirmation e-mail [REPORTED].
-5. **Check status** weekly: Identifiers → the ID → Capability Requests → **Status**. Approval shows **Assigned**.
-6. **No change after ~3 weeks:**
-   - Open Contact Developer Support (https://developer.apple.com/contact/), choose *Development and Technical* → entitlement/capability, and give the Team ID, bundle IDs and submission dates.
-   - If it is still stuck at ~5 weeks, file a code-level support request; check that it uses an included request and doesn't charge.
-   - **Don't** post the team's personal details on the forums.
-7. **When Assigned** (per ID):
-   - (a) Click (i) and check that Provisioning Support lists Development, Ad Hoc and App Store.
-   - (b) Identifiers → the ID → Capabilities should show Family Controls (Distribution) enabled.
-   - (c) In the repo, uncomment `WAKELOCK_APP_ENTITLEMENTS` and `WAKELOCK_MONITOR_ENTITLEMENTS` in `Config/Signing.xcconfig`, plus the new shield targets once they exist.
-   - (d) Xcode → Product → Archive.
-   - (e) Check each signed binary in the archive: `codesign -d --entitlements - WakeLock.app` and the same for each `PlugIns/*.appex`. Each must show `com.apple.developer.family-controls = true`.
-   - (f) Check `security cms -D -i <embedded.mobileprovision>` for each.
-   - (g) Upload to TestFlight.
-8. **If App Review sends the automated 2.5.1 "not submitted with the Family Controls entitlement" message** [REPORTED 838802]:
-   - reply in App Store Connect with the list of bundle IDs and their "Assigned" status, and the `codesign` output from 7e;
-   - make sure no target links `DeviceActivityReport` APIs or asks for the `app-and-website-usage` entitlement unless it really uses them.
-   - No forum poster has reported a reliable fix yet.
+**Additional information** (≈250 characters)
+> Sleep Lock and the DeviceActivityMonitor run today with Family Controls (Development); the shield extensions exist as a proof of concept. We are requesting distribution for the app and each extension that uses the capability, all under the same App Apple ID.
 
 ---
 
-## 6. Name change (LOCK IN) and the entitlement
-- The request and the assigned capability attach to the **team and App IDs (bundle IDs)**, not to the marketing name [DOC: capability requests are made per App ID; managed capabilities are assigned "for your App ID or team"].
-- Renaming the App Store listing or `CFBundleDisplayName` from WakeLock to LOCK IN does **not** affect the entitlement. **Keep the bundle IDs** (DECISIONS #10: "do not rename or change bundle IDs").
-- A **new** bundle ID, e.g. `com.lockin.app`, would need new App IDs and, unless team scoping is real, new requests and a new wait.
-- If the rename is decided before Apple replies, nothing needs resubmitting. The description already says "The app may be renamed before launch; its bundle IDs will not change." If App Review later sees "LOCK IN" while the request said "WakeLock", the bundle IDs and App Apple ID still match.
-- Changing the App Store Connect record name later is a normal metadata edit.
+## 5. Pre-flight (owner, before submitting; nothing here costs money)
+
+- [ ] **P1. Confirm the bundle-ID set:** 4 IDs. `.activityreport` excluded (§2.4). To override, add it in P4 and §6.
+- [ ] **P2. Sign in as Account Holder** of team `U3SZLD2NU2` at https://developer.apple.com/account.
+  - Check the role at Account → **Membership details**.
+  - An Admin can register IDs; only the Account Holder can request.
+- [ ] **P3. Register the App Group** if missing:
+  1. Certificates, Identifiers & Profiles → **Identifiers** → **+** → **App Groups** → Continue.
+  2. Description `WakeLock shared`; Identifier `group.com.wakelock.app74fca0` → Continue → **Register**.
+- [ ] **P4. Register or verify each explicit App ID:**
+  1. Identifiers → **+** → **App IDs** → Continue → type **App** → Continue.
+  2. Description and **Explicit** Bundle ID, from the table below.
+  3. Capabilities: tick the boxes listed in the table.
+  4. Continue → **Register**.
+  5. Then open the ID → **App Groups → Configure** → tick `group.com.wakelock.app74fca0` → Continue → **Save**.
+
+  | Description | Bundle ID (explicit) | Capabilities to tick |
+  |---|---|---|
+  | WakeLock | `com.wakelock.app74fca0` | Family Controls, App Groups, HealthKit (In-App Purchase is on by default) |
+  | WakeLock Activity Monitor | `com.wakelock.app74fca0.activitymonitor` | Family Controls, App Groups |
+  | WakeLock Shield | `com.wakelock.app74fca0.shieldconfig` | Family Controls, App Groups |
+  | WakeLock Shield Action | `com.wakelock.app74fca0.shieldaction` | Family Controls, App Groups |
+  | *(no Family Controls)* WakeLock Widget | `com.wakelock.app74fca0.widget` | App Groups (optional today) |
+
+  Before approval, "Family Controls" here means the development capability.
+- [ ] **P5. Create the App Store Connect record** (to get the App Apple ID):
+  1. https://appstoreconnect.apple.com → **Apps** → **+** → **New App**.
+  2. Fill in:
+     - Platform **iOS**
+     - Name **WakeLock** (if taken, a variant; it can change later; BRAND_LAUNCH says "WakeLock" alone is likely taken)
+     - Primary language English (Australia)
+     - Bundle ID `com.wakelock.app74fca0`
+     - SKU `wakelock-ios`
+     - User Access **Full**
+  3. **Create**.
+  4. Then **App Information → General Information → Apple ID**: copy the number.
+- [ ] **P6. Privacy policy:**
+  1. Read `docs/privacy/PRIVACY_POLICY.md`.
+  2. Fill in `[support email]` and `[Effective date]` in `site/wakelock/privacy/index.html`.
+  3. Make sure that mailbox exists.
+  4. Deploy **only** `wakelock/privacy/` per `site/README.md`.
+  5. Open https://ikarus.online/wakelock/privacy/ and check that it shows the new text.
+  - **Do this before P8:** the reviewer may open it.
+- [ ] **P7. Read §4 once more.** Replace `‹number from P5›`. Make sure nothing claims more than §2.1 allows.
 
 ---
 
-## 7. Sources
-- Apple, Requesting the Family Controls entitlement: https://developer.apple.com/documentation/familycontrols/requesting-the-family-controls-entitlement
-- Apple, Configuring Family Controls: https://developer.apple.com/documentation/xcode/configuring-family-controls
-- Apple, Capability requests: https://developer.apple.com/help/account/capabilities/capability-requests/
-- Apple, Provisioning with managed capabilities: https://developer.apple.com/help/account/reference/provisioning-with-managed-capabilities
-- Apple, App Review Guidelines: https://developer.apple.com/app-store/review/guidelines/
-- Apple, `WKWebView.isBlockedByScreenTime` (iOS 26.0+): https://developer.apple.com/documentation/webkit/wkwebview/isblockedbyscreentime
+## 6. Submission: click by click
+
+**Route A (preferred): Capability Requests tab**, one bundle ID at a time.
+
+1. https://developer.apple.com/account → **Certificates, IDs & Profiles** → **Identifiers**.
+2. Click **`com.wakelock.app74fca0`** (description "WakeLock").
+3. Open the **Capability Requests** tab → find **Family Controls (Distribution)** → **Request**.
+4. Fill in the form with §4:
+   - App Apple ID (from P5)
+   - Bundle ID `com.wakelock.app74fca0`
+   - the description, use, why, consent, reversal, data handling and audience answers
+   - extension role: main-app sentence
+   - additional information
+5. Submit. **Screenshot** the confirmation, and record the date and any request ID (forum examples look like `WA2MPH4572`).
+6. Back to **Identifiers** → `com.wakelock.app74fca0.activitymonitor` → steps 3–5, using the **same App Apple ID** and the `.activitymonitor` extension sentence.
+7. Repeat for `com.wakelock.app74fca0.shieldconfig`, then `com.wakelock.app74fca0.shieldaction`, on the same day.
+8. Store the four screenshots and dates with the team's records (not in this public repo).
+
+**Route B (if a Capability Requests tab or button is missing):** open https://developer.apple.com/contact/request/family-controls-distribution and submit once per bundle ID with the same answers.
+- **Use one route per bundle ID, never both.** Whether duplicates slow review is [UNVERIFIED], but there's no reason to risk it.
+
+**After submitting**
+- **Weekly:** Identifiers → each ID → **Capability Requests** → Status. Approval shows **Assigned**.
+- **No change at ~3 weeks:**
+  - https://developer.apple.com/contact/ → Development and Technical → entitlements;
+  - give the Team ID, the four bundle IDs and the submission dates;
+  - at ~5 weeks, consider a code-level support request (check that it uses an included incident).
+  - Never post team or personal details on the forums.
+- **When Assigned** (per ID):
+  1. (i) → Provisioning Support lists Development, Ad Hoc and App Store.
+  2. In the repo, uncomment `WAKELOCK_APP_ENTITLEMENTS` and `WAKELOCK_MONITOR_ENTITLEMENTS` in `Config/Signing.xcconfig` (plus the shield targets once added).
+  3. Archive.
+  4. Run `codesign -d --entitlements - WakeLock.app` and the same for each `PlugIns/*.appex`. Each must show `com.apple.developer.family-controls = true`.
+  5. Run `security cms -D -i embedded.mobileprovision` on each.
+  6. Upload to TestFlight.
+- **Automated 2.5.1 "not submitted with the Family Controls entitlement"** [REPORTED 838802]:
+  - reply in App Store Connect with the four IDs, their "Assigned" status and the `codesign` output;
+  - confirm that no target links DeviceActivityReport or asks for `app-and-website-usage`.
+
+---
+
+## 7. If the form differs from this plan
+
+| What you see | Do this |
+|---|---|
+| **A single account-level form with no Bundle ID field** (forum 824845) | Submit once. Paste the four bundle IDs as a list into the description or "additional information" field, each with its extension-role sentence. After approval, check that every ID shows Assigned; if an extension doesn't, contact Developer Support (§6) |
+| **Character limits** | Use the *short* version of "How will your app use…" (≈640). Cut the other answers at sentence boundaries; keep the consent and reversal answers whole |
+| **A question about sharing Screen Time / usage data with third parties** (DPLA 3.3.3) | "No. WakeLock does not receive usage data and shares nothing." (ROADMAP: answer "no") |
+| **"Is this a parental-control app?" / "Who is the user?"** | "No. Individual self-restriction by an adult on their own device." |
+| **Asks for screenshots or a video** | Record the PoC or v1.2 capability build on your own iPhone: Screen Time consent sheet, picker, a shielded app at bedtime, the emergency unlock. Don't show personal notifications or contacts. If it isn't recorded yet, answer "Available on request; the app is in development" |
+| **Asks for a TestFlight or App Store link** | "Not yet released; Family Controls (Distribution) is needed before TestFlight." |
+| **Asks for the business model or pricing** | Use §4 "Business model" |
+| **Asks whether the app is a VPN, MDM or content filter** | "No." (no Network Extension, no MDM) |
+| **Asks to list all features or planned access methods** | Add the single Creator Browser sentence from §2.2; nothing more |
+| **Only one request allowed per App ID, and extensions are not selectable** | Submit for the app ID and mention the three extension IDs in the text (as in row 1) |
+| **Anything else unexpected** | Stop. Screenshot the form, don't guess at legal declarations, and ask for an updated answer before submitting |
+
+---
+
+## 8. Name change (LOCK IN or another name) and the entitlement
+- The request and the assigned capability attach to the **team and App IDs**, not the marketing name [DOC: managed capabilities are approved "for your App ID or team"].
+- **Keep the bundle IDs** (DECISIONS #10). The description already says the app may be renamed.
+- A **new** bundle ID would need new App IDs and, unless team scoping is real, new requests and a new wait.
+
+---
+
+## 9. Sources
+- Apple:
+  - Requesting the Family Controls entitlement (re-fetched 4 Dec 2026): https://developer.apple.com/documentation/familycontrols/requesting-the-family-controls-entitlement
+  - DeviceActivityReport (fetched 4 Dec 2026): https://developer.apple.com/documentation/deviceactivity/deviceactivityreport
+  - Configuring Family Controls: https://developer.apple.com/documentation/xcode/configuring-family-controls
+  - Capability requests: https://developer.apple.com/help/account/capabilities/capability-requests/
+  - Provisioning with managed capabilities: https://developer.apple.com/help/account/reference/provisioning-with-managed-capabilities
+  - App Review Guidelines: https://developer.apple.com/app-store/review/guidelines/
+  - App privacy details: https://developer.apple.com/app-store/app-privacy-details/
 - Forums:
-  - per-extension requests, App Apple ID + Bundle ID fields (DTS, Mar 2026): https://developer.apple.com/forums/thread/817620
-  - account-level form, adding a later extension (Apr 2026): https://developer.apple.com/forums/thread/824845
-  - approved extensions not showing (Apr 2026): https://developer.apple.com/forums/thread/824192
-  - no confirmation, pending 10 days (May 2026): https://developer.apple.com/forums/thread/826592
-  - automated 2.5.1 rejections despite Assigned (Jul–Nov 2026): https://developer.apple.com/forums/thread/838802
-  - timelines: https://developer.apple.com/forums/thread/809190 , /812332 , /826340 , /826427
-  - team-scoped claim (search extract only, 429 on fetch): https://developer.apple.com/forums/thread/828085 , /825453
-- Earlier repo research: `BLOCKING.md` (F1–F6) and `docs/lock-in/FEASIBILITY.md` §2 on `origin/strategy/lock-in`.
+  - 817620 (DTS: per-extension requests; App Apple ID + Bundle ID)
+  - 824845 (account-level form)
+  - 824192 (extensions not showing)
+  - 826592 (no confirmation)
+  - 838802 (automated 2.5.1 rejections)
+  - 809190, 812332, 826340, 826427 (timelines)
+  - 828085, 825453 (team-scoped claim; search extracts only)
+- Repo:
+  - `docs/privacy/DATA_AUDIT.md`
+  - `strategy/lock-in:docs/lock-in/{DECISIONS,ROADMAP,FEASIBILITY,ARCHITECTURE,REVIEW}.md`
+  - `BLOCKING.md`, `DESK_LOCK.md`
+  - `poc/creator-browser/README.md`

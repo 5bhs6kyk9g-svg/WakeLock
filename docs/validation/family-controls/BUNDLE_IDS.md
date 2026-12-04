@@ -1,6 +1,8 @@
 # Family Controls: bundle IDs, current vs needed
 
-Status: 4 Dec 2026. Branch `validation/family-controls`. Nothing has been registered or requested. The owner does both (see APPLICATION.md).
+Status: revised 4 Dec 2026. Branch `validation/family-controls`. Nothing has been registered or requested. The owner does both (see APPLICATION.md §5–§6).
+
+**Request set: 4 bundle IDs** (#1–#4). #5 `.activityreport` is **not requested** (APPLICATION.md §2.4, DECISIONS #13: no planned feature uses it).
 
 ## The naming scheme
 - Root: `WAKELOCK_BUNDLE_ID = com.wakelock.app74fca0` (`Config/Signing.xcconfig`; the subscriptions branch uses the same value). Team `U3SZLD2NU2`.
@@ -16,7 +18,7 @@ Status: 4 Dec 2026. Branch `validation/family-controls`. Nothing has been regist
 | 2 | WakeLockActivityMonitor (DeviceActivityMonitor) | `com.wakelock.app74fca0.activitymonitor` | Yes | Yes: applies and clears shields at boundaries | **Yes** | Development only, off by default (`WAKELOCK_MONITOR_ENTITLEMENTS`) |
 | 3 | ShieldConfiguration extension | `com.wakelock.app74fca0.shieldconfig` (proposed) | **No**: proved in the PoC first (`poc/family-controls/ShieldConfig`) | Yes: branded shield ("You chose something more important.") | **Yes** | Not registered |
 | 4 | ShieldAction extension | `com.wakelock.app74fca0.shieldaction` (proposed) | **No**: PoC first (`poc/family-controls/ShieldAction`) | Yes: shield buttons, Emergency path | **Yes** | Not registered |
-| 5 | DeviceActivityReport extension | `com.wakelock.app74fca0.activityreport` (proposed, optional) | No, and not designed yet | Only if an on-device "time in shielded apps" summary is built (FEASIBILITY: Screen Time usage stats = PARTIAL) | Only if built. Requesting it now avoids a late extra request (see "Why request 5 now?") | Not registered |
+| 5 | DeviceActivityReport extension | `com.wakelock.app74fca0.activityreport` (reserved name only) | No | No planned feature uses it. The Progress screen is built from WakeLock's own records; ROADMAP:130 lists Screen Time usage figures as "Never" | **No, not now.** Request separately if a roadmap item ever needs it | Don't register |
 | 6 | WakeLockWidget | `com.wakelock.app74fca0.widget` | Yes | **No** (WidgetKit/ActivityKit only) | **No** | Needs only the App Group if it ever reads blocking state |
 | — | DeskMac (macOS) | separate project | — | No: Screen Time APIs are iOS/visionOS only for this use | No | — |
 
@@ -28,13 +30,15 @@ Status: 4 Dec 2026. Branch `validation/family-controls`. Nothing has been regist
 | `.activitymonitor` | ✓ | ✓ | — | — |
 | `.shieldconfig` | ✓ | ✓ (reads commitment names and times for the subtitle) | — | — |
 | `.shieldaction` | ✓ | ✓ (writes "emergency requested" and override records) | — | — |
-| `.activityreport` (optional) | ✓ | ✓ | — | — |
 | `.widget` | — | ✓ (already in the plan for Live Activity and widget state) | — | — |
 
-## Why request #5 now?
-Forum reports describe teams that were approved for the app and the shield extensions, then added a DeviceActivityMonitor later and found no clear way to request it: "the previous per-asset request form was replaced by a single account-level form" with no bundle-ID field, and phone support couldn't attach it (https://developer.apple.com/forums/thread/824845, Apr 2026, no reply) [REPORTED].
-
-Asking now, with an honest "planned, not yet built" description, costs nothing. If the owner prefers to claim only what exists, leave #5 out. A later request is still possible.
+## Why #5 is not requested (changed 4 Dec 2026)
+- The earlier draft suggested requesting it pre-emptively, because a later extension request may be awkward if the form has become account-level (https://developer.apple.com/forums/thread/824845) [REPORTED].
+- DECISIONS #13 sets the test: include it "if it supports planned functionality". No roadmap item uses a DeviceActivityReport:
+  - Progress uses WakeLock's own events (`strategy/lock-in:docs/lock-in/FEASIBILITY.md:464-466`);
+  - Screen Time usage figures in metrics are "Never" (`ROADMAP.md:130`).
+- Asking for a usage-reading extension would also contradict the "we don't request usage data" answer in the same request.
+- If a sandboxed usage card is added to the roadmap later, register `.activityreport` then and file one more request with the same App Apple ID. APPLICATION.md §2.4 has the wording.
 
 ## Will approval be per bundle ID or per team?
 The evidence conflicts. Treat it as per bundle ID and check each identifier after approval.
@@ -60,4 +64,4 @@ Xcode automatic signing creates these explicit App IDs with Family Controls (Dev
 - Add them with an idempotent xcodeproj-gem script, following `scripts/add_home_v12_to_project.rb`: new `app_extension` targets, the embed phase, and `PRODUCT_BUNDLE_IDENTIFIER = $(WAKELOCK_BUNDLE_ID).shieldconfig` / `.shieldaction`.
 - Each needs an entitlements file like `Config/ActivityMonitor.entitlements` (family-controls + the App Group) and its own `PrivacyInfo.xcprivacy`.
 - Not done on this branch: the brief says no production changes before the PoC passes on a device.
-- A name change (LOCK IN) does **not** require new bundle IDs. Keep them (DECISIONS #10). See APPLICATION.md §6.
+- A name change (LOCK IN) does **not** require new bundle IDs. Keep them (DECISIONS #10). See APPLICATION.md §8.

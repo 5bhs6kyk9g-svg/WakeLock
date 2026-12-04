@@ -5,7 +5,7 @@
 <link rel="canonical" href="https://ikarus.online/wakelock/privacy/">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>WakeLock Privacy Policy</title>
-<meta name="description" content="WakeLock does not collect any personal data.">
+<meta name="description" content="WakeLock has no servers, accounts, analytics or ads. What it stores stays on your devices.">
 <style>
   :root { --bg:#000; --fg:#F5F5F7; --muted:#9A9AA1; --line:#1E1E21; --accent:#FF6B1A; }
   * { box-sizing: border-box; }
@@ -19,38 +19,109 @@
   a { color: var(--accent); }
   hr { border: 0; border-top: 1px solid var(--line); margin: 40px 0; }
   .meta { font-size: 14px; color: var(--muted); }
+  code { font: 14px/1.4 ui-monospace, "SF Mono", Menlo, monospace; color: var(--fg); }
 </style>
 </head>
 <body>
+<!-- DRAFT for owner review (validation/family-controls). Not deployed. Markdown copy and update notes:
+     docs/privacy/PRIVACY_POLICY.md. Evidence: docs/privacy/DATA_AUDIT.md.
+     Before deploying: replace [support email] and [Effective date]. -->
 <main>
   <div class="brand">WAKELOCK</div>
   <h1>Privacy Policy</h1>
-  <p class="meta">Last updated: 2 December 2026 · IKARUS PTY LTD</p>
+  <p class="meta">Effective date: [Effective date] · IKARUS PTY LTD</p>
 
-  <p><strong>WakeLock does not collect, share or sell any personal data.</strong> We have no servers, no accounts, no analytics and no advertising.</p>
+  <p><strong>WakeLock has no servers, no accounts, no analytics, no advertising and no tracking.</strong> Everything WakeLock stores stays on your devices. We, the developer, never receive your data, and we never sell or share it.</p>
+  <p>This policy covers the WakeLock iPhone app and the optional WakeLock Desk app for Mac. It describes the current release. Features that haven't been released yet are listed at the end.</p>
 
-  <h2>What stays on your iPhone</h2>
-  <p>Your alarm times, repeat schedules, settings and an optional troubleshooting log are stored only on your device. Nothing is sent to us or to anyone else. Data on your iPhone may be included in your iCloud or computer backups. Delete WakeLock to remove it from your iPhone. You can revoke WakeLock's permissions at any time in Settings › Apps › WakeLock.</p>
-
-  <h2>Permissions</h2>
+  <h2>What WakeLock stores on your iPhone</h2>
+  <p>Only on your iPhone, inside the app's private storage:</p>
   <ul>
-    <li><strong>Alarms</strong>: so WakeLock can schedule your wake-up alarms with iOS.</li>
-    <li><strong>Notifications</strong> (optional): a silent reminder if an upcoming alarm is not fully set.</li>
+    <li><strong>Alarms and schedules</strong>: times, repeat days, the labels you type, bedtime, sleep target and settings.</li>
+    <li><strong>A record of past commitments</strong>: for each wake-up, bedtime and Desk Lock session, whether it was kept, missed, not verified or overridden. If you connect Apple Health, the record also includes the time Health says you went to bed. WakeLock keeps the most recent 400 entries and deletes older ones automatically.</li>
+    <li><strong>Desk Lock pairings</strong>: the name of each Mac you pair and a secret key, stored in your iPhone's Keychain (this device only).</li>
+    <li><strong>Screen Time choices</strong>: the apps, categories and websites you chose to block, as anonymous tokens.</li>
+    <li><strong>A troubleshooting log</strong> (see Diagnostics).</li>
   </ul>
-  <p>WakeLock does not access your location, contacts, photos, health data, microphone or camera.</p>
+  <p>This data is included in your iPhone's iCloud or computer backup, like other app data. It is never sent to us.</p>
+
+  <h2>Apple Health (optional)</h2>
+  <p>If you turn on <strong>Verify bedtime with Health</strong>, WakeLock asks for permission to <strong>read</strong> your <strong>sleep data</strong> (in-bed and asleep periods) from Apple Health. It never writes to Health.</p>
+  <ul>
+    <li><strong>Use:</strong> WakeLock reads the last four days of sleep periods to check whether you went to bed by your planned bedtime. The raw Health data is held only in memory while the app runs.</li>
+    <li><strong>What is kept:</strong> the result for each bedtime (kept or missed) and the time you went to bed, in the record of past commitments.</li>
+    <li><strong>Never:</strong> WakeLock doesn't send Health data off your device, use it for advertising or marketing, or share it with anyone.</li>
+    <li><strong>To stop:</strong> turn the option off in WakeLock, or go to Settings › Health › Data Access &amp; Devices › WakeLock. Without Health, bedtimes show as "not verified", never "missed".</li>
+  </ul>
+
+  <h2>Screen Time (optional)</h2>
+  <p>If you turn on distraction blocking, WakeLock asks for Screen Time access <strong>for your own iPhone</strong> (Apple's "individual" authorization, confirmed with Face ID, Touch ID or your passcode).</p>
+  <ul>
+    <li><strong>What you choose:</strong> which apps, app categories and websites to block, using Apple's own picker, and the bedtime window when they are blocked.</li>
+    <li><strong>What WakeLock sees:</strong> Apple gives WakeLock only anonymous tokens for your choices. <strong>WakeLock can't see the names of the apps or websites you picked</strong>, and it doesn't receive your Screen Time usage or browsing history.</li>
+    <li><strong>Where it's stored:</strong> your choices stay on your iPhone and are never sent to us or anyone else.</li>
+    <li><strong>Never blocked:</strong> WakeLock never blocks Phone or emergency calls.</li>
+    <li><strong>To stop:</strong> turn off blocking in WakeLock; use the emergency unlock (hold 3 seconds), which lifts blocking until your wake-up time; or remove WakeLock's access in Settings › Screen Time › Apps With Screen Time Access, or Settings › Apps › WakeLock. iOS then removes WakeLock's blocks and invalidates the tokens.</li>
+  </ul>
+
+  <h2>Desk Lock and WakeLock Desk for Mac (optional)</h2>
+  <p>Desk Lock ends a work-start alarm when you prove you are at your Mac.</p>
+  <ul>
+    <li><strong>Pairing.</strong> The Mac app creates a random identifier and a secret key and shows them as a QR code, which you scan with your iPhone's camera. The camera is used only to read the code; no photo or video is saved.</li>
+    <li><strong>On the local network.</strong> When your iPhone and Mac are on the same network, your iPhone asks the Mac whether you are there. The iPhone sends your upcoming Desk Lock sessions (times and labels) so the Mac knows when to show its code. The Mac answers whether its screen is locked and how long since the keyboard or mouse was last used. Messages go directly between your own devices, never through the internet or us. They are signed with your pairing key so they can't be forged, <strong>but they are not encrypted</strong>: someone monitoring the same network could read the session times and labels. Avoid sensitive labels on shared networks.</li>
+    <li><strong>On the Mac.</strong> WakeLock Desk stores its identifier, secret key, your upcoming sessions and a log in <code>~/Library/Application Support/WakeLockDesk</code>.</li>
+  </ul>
+
+  <h2>Live Activities, alarms and notifications</h2>
+  <p>WakeLock schedules your alarms with iOS (AlarmKit), which may show them on your Apple Watch. An optional bedtime countdown shows your bedtime and wake time on the Lock Screen. All notifications (reminders, wind-down, trial ending) are created on your iPhone; none come from a server. Lock Screen content is visible to anyone holding your phone, according to your iOS settings.</p>
 
   <h2>Diagnostics</h2>
-  <p>If you choose to share WakeLock's diagnostics log, it is sent only to the destination you pick in the iOS share sheet.</p>
+  <p>WakeLock keeps a troubleshooting log on your iPhone (Settings › About › Troubleshooting log).</p>
+  <ul>
+    <li><strong>Contents:</strong> app and iOS version, alarm times and labels, permission changes, Desk Lock events including your Mac's name, and sleep-schedule events. It contains no Health data and no names of blocked apps.</li>
+    <li><strong>Size:</strong> limited to about 2 MB; older entries are removed automatically.</li>
+    <li><strong>Sharing:</strong> it leaves your iPhone only if you tap <strong>Share</strong> and choose where to send it. If you send it to us for support, we use it only to help you and delete it when your request is resolved.</li>
+    <li><strong>Clearing:</strong> you can clear it at any time.</li>
+  </ul>
+
+  <h2>Purchases</h2>
+  <p>If you subscribe, payment is handled entirely by Apple through your Apple Account. WakeLock never sees your payment details. The app checks your subscription status with Apple's StoreKit on your device. We receive only the standard sales reports Apple gives developers, which do not identify you. Manage or cancel in Settings › Apple Account › Subscriptions.</p>
+
+  <h2>Sharing, selling and tracking</h2>
+  <ul>
+    <li>We don't sell or rent your data, and we don't share it with anyone, because we never receive it.</li>
+    <li>WakeLock contains no third-party analytics, advertising or tracking code, and does not track you across other companies' apps or websites.</li>
+    <li><strong>Apple</strong> provides the system services WakeLock uses (Health, Screen Time, AlarmKit, notifications, App Store payments) and handles that data under Apple's Privacy Policy.</li>
+  </ul>
+
+  <h2>Your choices and deleting your data</h2>
+  <ul>
+    <li><strong>Revoke Health:</strong> Settings › Health › Data Access &amp; Devices › WakeLock.</li>
+    <li><strong>Revoke Screen Time:</strong> Settings › Screen Time › Apps With Screen Time Access (or Settings › Apps › WakeLock).</li>
+    <li><strong>Other permissions</strong> (alarms, notifications, camera, local network): Settings › Apps › WakeLock.</li>
+    <li><strong>Delete data:</strong> delete individual alarms in WakeLock, clear the troubleshooting log, and unpair Macs in Desk Lock.</li>
+    <li><strong>Delete everything:</strong> first unpair your Macs in WakeLock, then delete the app. This removes WakeLock's data, alarms, notifications and blocks from your iPhone. The pairing key lives in the iOS Keychain, which iOS may not clear when an app is deleted, so unpair first.</li>
+    <li><strong>On a Mac:</strong> quit WakeLock Desk, move it to the Trash, and delete <code>~/Library/Application Support/WakeLockDesk</code>.</li>
+    <li>Data in older backups is removed when those backups are deleted or replaced.</li>
+  </ul>
+  <p>Because we hold no data about you, there is nothing for us to access, correct or delete on our side. You can still contact us with any privacy question or request.</p>
 
   <h2>Children</h2>
-  <p>WakeLock is not directed at children under 13 and collects no data from anyone.</p>
+  <p>WakeLock is intended for adults (17+). It is not directed at children, does not use Screen Time's parental (child) controls, and we do not knowingly receive data from anyone, including children.</p>
+
+  <h2>Features not yet released</h2>
+  <p>These are planned and not in the current release. This policy will be updated before any of them ships:</p>
+  <ul>
+    <li><strong>Focus Lock</strong> and <strong>Creator Windows</strong>: more Screen Time schedules, using the same on-device, anonymous-token approach described above.</li>
+    <li><strong>A creator browser</strong> for using social websites inside WakeLock.</li>
+  </ul>
 
   <h2>Changes</h2>
-  <p>If this policy changes, we will update the date above. Because WakeLock collects no data, changes are unlikely.</p>
+  <p>We will update this page and its effective date whenever WakeLock's data practices change, and update it before any new feature that handles personal data is released. Significant changes will also be noted in the app's release notes.</p>
 
   <hr>
   <h2>Contact</h2>
-  <p>IKARUS PTY LTD · Melbourne, Australia<br><a href="mailto:wakelock@ikarus.online">wakelock@ikarus.online</a></p>
+  <p>IKARUS PTY LTD · Melbourne, Australia<br>[support email]</p>
   <p class="meta"><a href="/wakelock/support/">WakeLock Support</a></p>
 </main>
 </body>
