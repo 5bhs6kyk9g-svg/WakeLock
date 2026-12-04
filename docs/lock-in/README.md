@@ -18,3 +18,4 @@ No production code changes on this branch. Designs: Figma file UbA3K4rpzwdduaT1A
 | REVIEW.md | Independent customer review of the prototypes |
 | GLOSSARY.md | Binding terms, strictness rule and sample data after review |
 | DECISIONS.md | Owner decisions (preliminary) |
+| BRAND_LAUNCH.md | Brand-at-launch investigation (LOCK IN vs WakeLock) |
