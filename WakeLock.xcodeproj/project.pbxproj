@@ -10,6 +10,7 @@
 		01E2BBEAA56CE7AE23AE0F30 /* StopWakeAlarmIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3E0073F7B96BC377FBB64E33 /* StopWakeAlarmIntent.swift */; };
 		07B60F64F410DB2B6AA47707 /* WakeLockWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = 384188DA97D81ED623EE7B37 /* WakeLockWidget.swift */; };
 		0C4435A4D409E934F0232CDB /* EngineRules.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1BFB402D1EFCB9437AEECAE3 /* EngineRules.swift */; };
+		9CF8C6F7F1D26ED7B71222D8 /* EngineValidation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 45D32275F1E53574605C5285 /* EngineValidation.swift */; };
 		0DEAF6CF4B8052D16BF494FA /* BlockingShared.swift in Sources */ = {isa = PBXBuildFile; fileRef = 29DBBDB3397CE026F2035DB3 /* BlockingShared.swift */; };
 		10D60BA549DB23BFA6CA24C2 /* SleepWheel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 650F7BD8CE1A30A2F2015F9F /* SleepWheel.swift */; };
 		13BDD53A0A1A03F9231ED127 /* EngineUI.swift in Sources */ = {isa = PBXBuildFile; fileRef = 396626494B7818B31B734727 /* EngineUI.swift */; };
@@ -121,6 +122,7 @@
 		15A012E61A45249BEC62FA71 /* HealthSleep.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = HealthSleep.swift; sourceTree = "<group>"; };
 		17653EE09FDA9E10C0B5F3DE /* AppRouter.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AppRouter.swift; sourceTree = "<group>"; };
 		1BFB402D1EFCB9437AEECAE3 /* EngineRules.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = EngineRules.swift; sourceTree = "<group>"; };
+		45D32275F1E53574605C5285 /* EngineValidation.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = EngineValidation.swift; sourceTree = "<group>"; };
 		234747B74EFF65B5F4D17305 /* DeskLock.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = DeskLock.swift; sourceTree = "<group>"; };
 		29DBBDB3397CE026F2035DB3 /* BlockingShared.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = BlockingShared.swift; sourceTree = "<group>"; };
 		2FC1EF0D97A15F175642EA84 /* Info.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
@@ -315,6 +317,7 @@
 				B3CB060BFC99B0B1DBD0F4E0 /* Adherence.swift */,
 				9A285EEFAE1B15F18733933A /* SleepTarget.swift */,
 				1BFB402D1EFCB9437AEECAE3 /* EngineRules.swift */,
+				45D32275F1E53574605C5285 /* EngineValidation.swift */,
 				AD62F0D05B56CED8DCA9CE24 /* HoldToEnd.swift */,
 				00C3436158DC87FFC85B4F3E /* BedtimeCountdown.swift */,
 			);
@@ -588,6 +591,7 @@
 				15F7C4580C3631BE973B4F7F /* AlarmEngine+LimitProbe.swift in Sources */,
 				610677E2A605B1D864F1D19C /* SleepTarget.swift in Sources */,
 				0C4435A4D409E934F0232CDB /* EngineRules.swift in Sources */,
+				9CF8C6F7F1D26ED7B71222D8 /* EngineValidation.swift in Sources */,
 				DA57BF3B63FDFA23FF2B5023 /* HoldToEnd.swift in Sources */,
 				7329AAE4FA36495503031012 /* BedtimeCountdown.swift in Sources */,
 				63B125194766A6EC1F1CC25B /* BedtimeActivityAttributes.swift in Sources */,
