@@ -431,6 +431,19 @@ final class D2CoreTests: XCTestCase {
         for p in HoldPurpose.allCases { XCTAssertFalse(p.accessibilityActionName.isEmpty) }
     }
 
+    func testCompletedHoldStaysNeutralUntilTheCallerReports() {
+        for p in HoldPurpose.allCases {
+            XCTAssertEqual(p.completionLabel(outcome: nil), "Ending…")
+            XCTAssertEqual(p.completionLabel(outcome: .cancelled), "Ending…")
+            XCTAssertEqual(p.completionLabel(outcome: .succeeded), p.completedLabel)
+            XCTAssertEqual(p.completionLabel(outcome: .failed), p.failedLabel)
+            XCTAssertNotEqual(p.failedLabel, p.completedLabel)
+        }
+        XCTAssertEqual(HoldPurpose.endMorning.completionLabel(outcome: .failed), "Didn't end · hold again")
+        XCTAssertEqual(HoldPurpose.emergency.completionLabel(outcome: .succeeded, success: "Arming paused"), "Arming paused")
+        XCTAssertEqual(HoldPurpose.emergency.completionLabel(outcome: nil, success: "Arming paused"), "Ending…")
+    }
+
     // MARK: Daily philosophy
 
     func testLibraryIsTheGeneratedPhilosophyFile() {

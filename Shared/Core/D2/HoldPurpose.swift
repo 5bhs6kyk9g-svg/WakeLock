@@ -32,8 +32,8 @@ public enum HoldPurpose: String, CaseIterable, Sendable {
         }
     }
 
-    /// Shown once the hold completes (Figma: "Session ended", "Session ended early",
-    /// "Override logged").
+    /// Shown once the hold completes and the caller has reported success (Figma: "Session
+    /// ended", "Session ended early", "Override logged"). Until then: `pendingLabel`.
     public var completedLabel: String {
         switch self {
         case .endMorning: return "You're up"
@@ -60,6 +60,29 @@ public enum HoldPurpose: String, CaseIterable, Sendable {
         }
     }
 
+    /// Neutral label from the end of the hold until the caller reports what its action did: the
+    /// engine call can still fail, so nothing claims success early (review m1).
+    public static let pendingLabel = "Ending…"
+
+    /// Shown when the caller reports that its action failed (the screen shows the details).
+    public var failedLabel: String {
+        switch self {
+        case .endMorning: return "Didn't end · hold again"
+        case .endEarly: return "Didn't end"
+        case .emergency: return "Didn't finish"
+        }
+    }
+
+    /// The completed pill's label for `outcome` (nil = not reported yet). `success` overrides
+    /// `completedLabel` when the caller knows better ("Arming paused").
+    public func completionLabel(outcome: HoldOutcome?, success: String? = nil) -> String {
+        switch outcome {
+        case .succeeded: return success ?? completedLabel
+        case .failed: return failedLabel
+        case .cancelled, nil: return Self.pendingLabel
+        }
+    }
+
     public var isCritical: Bool { self == .emergency }
 
     /// "Keep holding · 3" while the press is down.
@@ -67,4 +90,12 @@ public enum HoldPurpose: String, CaseIterable, Sendable {
 
     /// A fresh state machine for this purpose.
     public func makeMachine(isEnabled: Bool = true) -> HoldToEnd { HoldToEnd(required: seconds, isEnabled: isEnabled) }
+}
+
+/// What the caller's action did after a completed hold (LIHoldToConfirm's optional outcome).
+public enum HoldOutcome: Equatable, Sendable {
+    case succeeded
+    case failed
+    /// The caller didn't act (e.g. the person cancelled a follow-up confirmation): back to idle.
+    case cancelled
 }

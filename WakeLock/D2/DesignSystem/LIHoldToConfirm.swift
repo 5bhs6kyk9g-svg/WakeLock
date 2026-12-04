@@ -9,6 +9,11 @@
 // only its confirm button calls `onComplete` (the EXISTING HoldToEndPill pattern). Never a pure
 // gesture lock-out.
 //
+// Completion never claims success on its own: the pill reads "Ending…" (HoldPurpose.pendingLabel)
+// until the caller reports what happened through the optional `outcome` binding (set to nil here
+// when the hold completes; the caller sets .succeeded / .failed / .cancelled). Callers that pass no
+// binding keep the old API and simply see "Ending…" until the pill resets.
+//
 // Not yet wired to the ringing alarm: the production I'M UP hold is still `HoldToEndPill` on the
 // existing Home (ringing takeover). Phase "Alarm" swaps it for this component.
 import SwiftUI
@@ -19,13 +24,20 @@ struct LIHoldToConfirm: View {
     var label: String?
     /// Message of the accessible confirmation alert (the consequence, in one sentence).
     var confirmationMessage: String?
+    /// What the caller's action did. nil while pending. Optional: omit to keep the old behaviour.
+    var outcome: Binding<HoldOutcome?>?
+    /// Overrides `purpose.completedLabel` once `.succeeded` is reported.
+    var successLabel: String?
     let onComplete: () -> Void
 
     init(purpose: HoldPurpose, label: String? = nil, confirmationMessage: String? = nil,
+         outcome: Binding<HoldOutcome?>? = nil, successLabel: String? = nil,
          onComplete: @escaping () -> Void) {
         self.purpose = purpose
         self.label = label
         self.confirmationMessage = confirmationMessage
+        self.outcome = outcome
+        self.successLabel = successLabel
         self.onComplete = onComplete
         _machine = State(initialValue: purpose.makeMachine())
     }
@@ -35,6 +47,7 @@ struct LIHoldToConfirm: View {
     @State private var startedCount = 0
     @State private var completedCount = 0
     @State private var confirmAccessible = false
+    @State private var resetGeneration = 0
     @Environment(\.isEnabled) private var isEnabled
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ScaledMetric(relativeTo: .body) private var scaledHeight: CGFloat = 56
@@ -97,6 +110,11 @@ struct LIHoldToConfirm: View {
             }
         }
         .onChange(of: isEnabled) { _, on in machine.isEnabled = on }
+        .onChange(of: outcome?.wrappedValue) { _, new in
+            guard machine.isCompleted, let new else { return }
+            // Cancelled: straight back to idle. Succeeded / failed: show it briefly, then reset.
+            scheduleReset(after: new == .cancelled ? 0 : 1.5)
+        }
         .sensoryFeedback(.impact(weight: .light), trigger: startedCount)
         .sensoryFeedback(.success, trigger: completedCount)
         .accessibilityElement(children: .ignore)
@@ -107,7 +125,10 @@ struct LIHoldToConfirm: View {
         .accessibilityAction(named: Text(purpose.accessibilityActionName)) { if isEnabled { confirmAccessible = true } }
         .alert(purpose.confirmationTitle, isPresented: $confirmAccessible) {
             Button("Cancel", role: .cancel) {}
-            Button(purpose.accessibilityActionName, role: purpose.isCritical ? .destructive : nil) { onComplete() }
+            Button(purpose.accessibilityActionName, role: purpose.isCritical ? .destructive : nil) {
+                outcome?.wrappedValue = nil
+                onComplete()
+            }
         } message: {
             if let confirmationMessage { Text(confirmationMessage) }
         }
@@ -116,15 +137,25 @@ struct LIHoldToConfirm: View {
     private func handle(_ event: HoldToEnd.Event) {
         guard event == .completed else { return }
         completedCount += 1
+        outcome?.wrappedValue = nil
         onComplete()
+        // Without an outcome binding: reset after 1.5 s as before. With one: reset once the caller
+        // reports (onChange above); the long fallback only guards against a caller that never does.
+        scheduleReset(after: outcome == nil ? 1.5 : 30)
+    }
+
+    private func scheduleReset(after seconds: Double) {
+        resetGeneration += 1
+        let generation = resetGeneration
         Task { @MainActor in
-            try? await Task.sleep(for: .seconds(1.5))
+            if seconds > 0 { try? await Task.sleep(for: .seconds(seconds)) }
+            guard generation == resetGeneration, machine.isCompleted else { return }
             withAnimation(LI.Motion.animation(LI.Motion.quick, reduceMotion: reduceMotion)) { machine.reset() }
         }
     }
 
     private func title(at now: Date) -> String {
-        if machine.isCompleted { return purpose.completedLabel }
+        if machine.isCompleted { return purpose.completionLabel(outcome: outcome?.wrappedValue, success: successLabel) }
         if machine.isHolding { return purpose.holdingLabel(secondsLeft: machine.secondsLeft(at: now)) }
         return label ?? purpose.label
     }
@@ -134,7 +165,13 @@ struct LIHoldToConfirm: View {
     }
 
     private var iconName: String {
-        if machine.isCompleted { return LIIcon.check.systemName }
+        if machine.isCompleted {
+            switch outcome?.wrappedValue {
+            case .succeeded: return LIIcon.check.systemName
+            case .failed: return "exclamationmark.triangle.fill"
+            case .cancelled, nil: return "hourglass"
+            }
+        }
         return purpose.isCritical ? LIIcon.emergency.systemName : LIIcon.hand.systemName
     }
 

@@ -26,6 +26,8 @@ struct D2EmergencyHubView: View {
     @State private var resolved = false
     @State private var working = false
     @State private var showDeskOverride = false
+    /// What the emergency hold's engine call did ("Ending…" until it returns).
+    @State private var holdOutcome: HoldOutcome?
 
     init(onOutcome: @escaping (EmergencyResult) -> Void, openBedtimeUnlock: (() -> Void)? = nil, close: @escaping () -> Void) {
         self.onOutcome = onOutcome
@@ -102,7 +104,9 @@ struct D2EmergencyHubView: View {
             .liFont(.caption)
             .foregroundStyle(LI.Colors.textSecondary)
             .fixedSize(horizontal: false, vertical: true)
-        LIHoldToConfirm(purpose: .emergency, label: a.holdLabel, confirmationMessage: a.accessibleConfirmation) {
+        LIHoldToConfirm(purpose: .emergency, label: a.holdLabel, confirmationMessage: a.accessibleConfirmation,
+                        outcome: $holdOutcome,
+                        successLabel: a.kind.pausesArming ? "Arming paused" : "Wake alarm stopped") {
             perform(a)
         }
         .disabled(working)
@@ -181,9 +185,9 @@ struct D2EmergencyHubView: View {
     }
 
     private func perform(_ a: EmergencyAction) {
-        guard !working else { return }
+        guard !working else { holdOutcome = .cancelled; return }
         // Belt and braces: the wake-only scope is never called with its flag OFF.
-        if a.kind == .stopWakeAlarm && !UIFlags.wakeOnlyEmergency { return }
+        if a.kind == .stopWakeAlarm && !UIFlags.wakeOnlyEmergency { holdOutcome = .cancelled; return }
         working = true
         Task { @MainActor in
             switch a.kind {
@@ -195,6 +199,9 @@ struct D2EmergencyHubView: View {
                 await engine.emergencyDisarm(scope: .currentWakeAlarm)      // UIFlags.wakeOnlyEmergency only
             }
             working = false
+            // Arming is always paused after .allFuture; the wake-only stop succeeded only if no
+            // wake alarm is left ringing or running (the engine's banner carries any survivors).
+            holdOutcome = a.kind.pausesArming || !D2AlarmAdapter.wakeAlarmStoppable(engine, now: Date()) ? .succeeded : .failed
             onOutcome(a.kind.pausesArming ? .paused : .wakeStopped)
         }
     }

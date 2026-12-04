@@ -34,6 +34,7 @@ struct D2BedtimeUnlockView: View {
     /// Called after the unlock (e.g. to close the hub).
     var onUnlocked: (() -> Void)?
     @State private var unlockedUntil: Date?
+    @State private var unlockOutcome: HoldOutcome?
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 30)) { context in
@@ -54,8 +55,10 @@ struct D2BedtimeUnlockView: View {
                         .fixedSize(horizontal: false, vertical: true)
                     LIHoldToConfirm(purpose: .emergency, label: "Hold to unlock apps",
                                     confirmationMessage: SleepCopy.unlockConsequence(wake: wake, calendar: .autoupdatingCurrent,
-                                                                                     style: style)) {
+                                                                                     style: style),
+                                    outcome: $unlockOutcome, successLabel: "Apps unlocked") {
                         blocking.emergencyUnlock()
+                        unlockOutcome = blocking.isShieldingNow ? .failed : .succeeded
                         unlockedUntil = wake
                         onUnlocked?()
                     }

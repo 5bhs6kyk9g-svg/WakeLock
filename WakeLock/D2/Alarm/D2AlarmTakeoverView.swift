@@ -56,6 +56,8 @@ struct D2AlarmTakeoverView: View {
     @State private var earlyMessage = ""
     @State private var showEmergency = false
     @State private var showConsent = false
+    /// What the last I'M UP hold did (LIHoldToConfirm shows "Ending…" until this is set).
+    @State private var holdOutcome: HoldOutcome?
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 1)) { context in
@@ -102,7 +104,7 @@ struct D2AlarmTakeoverView: View {
             Text("Its codes will be able to end your Desk Lock sessions. Only pair your own Mac.")
         }
         .alert("End this morning early?", isPresented: $confirmEarly) {
-            Button("Cancel", role: .cancel) {}
+            Button("Cancel", role: .cancel) { holdOutcome = .cancelled }
             Button("End early") { endMorning() }
         } message: {
             Text(earlyMessage)
@@ -205,7 +207,8 @@ struct D2AlarmTakeoverView: View {
         VStack(spacing: LI.Space.s8) {
             if let label = s.holdLabel {
                 LIHoldToConfirm(purpose: .endMorning, label: label,
-                                confirmationMessage: "This ends this morning's pulses. Later mornings stay locked in.") {
+                                confirmationMessage: "This ends this morning's pulses. Later mornings stay locked in.",
+                                outcome: $holdOutcome) {
                     holdCompleted()
                 }
                 .disabled(ending)
@@ -275,7 +278,7 @@ struct D2AlarmTakeoverView: View {
     }
 
     private func endMorning() {
-        guard !ending else { return }
+        guard !ending else { holdOutcome = .cancelled; return }
         ending = true
         let now = Date()
         // Captured before the press: "You're up" only for a morning that really existed (U9).
@@ -300,6 +303,7 @@ struct D2AlarmTakeoverView: View {
                 failureCount += 1
                 imUpFailedAt = Date()
             }
+            holdOutcome = ok ? .succeeded : .failed
             ending = false
         }
     }
