@@ -123,17 +123,17 @@ RootView (WakeLockApp.swift)
 
 | Flag | Default | Meaning |
 |---|---|---|
-| `UIFlags.direction2` (UserDefaults `ui.direction2.enabled`) | **ON** on this branch (`direction2Default = true`) | D2 shell and D2 onboarding. Settings › About › Interface › "Direction 2 interface" switches back to the v1.2 Home live (v1.2 Settings › Advanced has the same switch). Set `direction2Default = false` to ship the old UI by default. |
-| `D2AlarmSurfaces.useClassicTakeover` (UserDefaults `d2.alarm.classicTakeover`) | OFF | Per-device: the existing v1.2 ringing Home as the takeover inside the D2 shell. Toggle: Settings › About › Interface › "Classic ringing screen". |
+| `UIFlags.direction2` (UserDefaults `ui.direction2.enabled`) | **ON** on this branch (`direction2Default = true`) | D2 shell and D2 onboarding. Settings › About › Interface › "Direction 2 interface" switches back to the v1.2 Home live (v1.2 Settings › Advanced has the same switch). **The classic interface is kept as a developer safeguard** (owner, 5 Dec 2026). Set `direction2Default = false` to ship the old UI by default. |
+| `D2AlarmSurfaces.useClassicTakeover` (UserDefaults `d2.alarm.classicTakeover`) | OFF | Per-device: the existing v1.2 ringing Home as the takeover inside the D2 shell. Toggle: Settings › About › Interface › "Classic ringing screen". **Kept as a developer safeguard** (owner, 5 Dec 2026), in release builds too. |
 | `PhilosophyLibrary.enabledKey` (`d2.dailyPhilosophy.enabled`) | ON (owner #6) | Daily philosophy. One tap on Today hides it; Settings or the onboarding done screen turns it back on. |
 | `MoreSettings.guidanceEnabledKey` (`d2.guidanceLines.enabled`) | ON | Guidance lines. OFF hides calm lines only; critical warnings always show. |
 | `UIFlags.deskMinimise` | OFF | Desk takeover → pinned bar on Today. |
 | `UIFlags.focusCommitments` | OFF | Focus / Deep Work, strictness, Locked In immersive, Focus/Custom in Plan create (preview only). Needs the Day engine + Family Controls distribution. |
-| `UIFlags.creatorWindows` | OFF | Creator windows, nested windows in Plan, Creator view. Creator Browser not implemented. |
-| `UIFlags.audibleFallbackConsent` | OFF | Consent step (onboarding, alarm Sound settings, after "It didn't"). Engine logic merged; copy v1 needs owner approval; device tests V1–V12. |
+| `UIFlags.creatorWindows` | OFF | Creator windows, nested windows in Plan, Creator view. No window budget (owner, 5 Dec 2026): structural checks only, scoped deltas (§13). Creator Browser not implemented. |
+| `UIFlags.audibleFallbackConsent` | OFF | Consent step (onboarding, alarm Sound settings, after "It didn't"). Engine logic merged; copy v1 (owner edits of 5 Dec 2026 applied) is **pending owner approval**; device tests V1–V12. |
 | `UIFlags.wakeOnlyEmergency` | OFF | Emergency "Stop this wake alarm" (`.currentWakeAlarm`) + explicit "Turn off future alarms". OFF = one action, `emergencyDisarm()` (`.allFuture`), exactly v1.2. |
 | `UIFlags.exitOffer` | OFF | Onboarding paywall's one-time exit offer (PW-X). Pricing undecided. Read through `D2OnboardingFlags.exitOffer`. |
-| `UIFlags.oneDaySkips` | OFF | Plan: skip one day of a repeating alarm, rest days. Needs the ARCHITECTURE §3.2 engine change first. Read through `PlanFlags.oneDaySkips`. |
+| `UIFlags.oneDaySkips` | OFF | Plan: skip one day of a repeating alarm, rest days. Owner APPROVED subject to engine testing (5 Dec 2026); the ARCHITECTURE §3.2 engine change is implemented and unit-tested (§13). The engine reads the exception log only while this is ON, so OFF is exactly v1.2. Turn ON only after device tests S1–S10 (§9) pass. Read through `PlanFlags.oneDaySkips`. |
 | `UIFlags.paywall` | = `SubscriptionStore.isEnabled` = false | Onboarding paywall. |
 | `D2OnboardingFlags.paywallPreview` | DEBUG only, launch arg `-WakeLockD2PaywallPreview YES` | Walks the paywall with reference prices; nothing can be bought. |
 
@@ -254,7 +254,7 @@ D2EveningReviewSheet(day:now:onClose:)
 | Area | Figma | Built | Not built / limited | Tests |
 |---|---|---|---|---|
 | Today | 1a–1i, 1d-b | 24-h dial (sleep band, wind-down arc, arcs, ticks, now hand), legend + "Reading the dial", ordered list at AX sizes / VoiceOver, SE sizing, moon drag saves bedtime, sun drag opens the editor, kept/missed joined from attendance, morning state after I'M UP, wired banner / Desk / Tonight cards | 1e/1f/1g flagged (no data: allowed-app chips, Instagram/TikTok buttons); pinned Creator countdown | 19 |
-| Plan | 2a–2i | Today / Tomorrow / Week, 44-pt handles, staged drag with Save/Cancel, draw-to-create, create sheet (Wake, Desk, Work, Sleep), conflicts ladder, commitment sheet (+ "Sound and arming" push), skip a one-off, list fallback with adjustable rows | Repeating skips and rest days disabled (`oneDaySkips`); Focus / Creator / Custom preview only; nested windows flagged | 28 |
+| Plan | 2a–2i | Today / Tomorrow / Week, 44-pt handles, staged drag with Save/Cancel, draw-to-create, create sheet (Wake, Desk, Work, Sleep), conflicts ladder, commitment sheet (+ "Sound and arming" push), skip a one-off, list fallback with adjustable rows | Repeating skips and rest days built on the engine, flag OFF (`oneDaySkips`, §13); Focus / Creator / Custom preview only; nested windows flagged (no budget, scoped deltas) | 31 + 12 |
 | Sleep | 3a–3d | Sleep+wake dial editor, Weekdays/Weekend, wake review with conflicts, reminders sheet, More (mode, countdown, blocking, Health), Last night (Health only), bedtime emergency unlock with VoiceOver path, Tonight card | 3b auto-move of linked commitments, ratchet line, 3c rest-day line | 19 |
 | Alarm | 4a, 4c (layout), S07–S09 | LI takeover with I'M UP hold (existing `HoldToEnd`), I'M HERE, Desk panel, Emergency hub (flag-aware scopes), Paused, After-I'M-UP, test alarm + wrist question, consent (flagged), alarm settings (duration, mornings ahead, sound, safeguards, arming status) | 4b, 4d, 4e (need `focusCommitments`) | 31 |
 | Progress | 5a–5c | Week dials, month heat map, evidence rows, streaks (month), ordered list, empty states, Evening review (local, deletable) | "Unscheduled windows" row, protected focus (no source) | 18 |
@@ -300,6 +300,7 @@ D2EveningReviewSheet(day:now:onClose:)
    21. StoreKit: `manageSubscriptionsSheet(isPresented:)`; `Product.SubscriptionInfo.introductoryOffer?.paymentMode == .freeTrial` with `isEligibleForTrial`.
    22. `presentationCornerRadius`; `preferredColorScheme(.dark)` on the takeover; `ViewThatFits`; `.contentTransition(.numericText())`; `#Preview(_:traits: .fixedLayout(width:height:))`; `ListFormatter.localizedString(byJoining:)`; `AttendanceRecord.Method` comparison `r.method == .health`.
    23. Integration code: `.onChange(of: D2EngineAdapter.deskTakeoverApplies(engine, now: now))` inside the `TimelineView`; `AnyView` slots passed into `TodayScreenView`; `.sheet(isPresented:)` attached to `D2AlarmTakeoverView`, which presents its own sheets.
+   24. 5 Dec 2026 decisions: `AlarmEngine.applyPlanException` / `recordPlannedExceptions` (main-actor engine reading `UIFlags.oneDaySkips` and `PlanExceptionStore` from the D2 folder), the non-escaping `label:` closure calling `sessionLabel`; `.alert(_:isPresented:actions:message:)` with an `if let` message in `HoldToConfirm`; `.accessibilityAction(named:)` + `.alert` on `OverrideSheet`'s ring; `let notice = …` inside the `switch` of `D2WristQuestionView`; `ForEach(Array(issues.enumerated()), id: \.offset)` in `PlanNestedWindowSheet`; exhaustive `switch`es over the new `AttendanceRecord.Outcome.skipped/.rest` and `DayStatus.rest/.skipped` (all updated by hand).
 3. Run the device test plan (§9). Nothing behind an OFF flag needs to pass before the flags stay OFF, but **every §9 A-block test must pass before shipping D2 with `direction2Default = true`**; otherwise set it to `false` (or turn on the classic ringing screen) for release.
 
 ## 9. Device test plan (ordered; alarm reliability first)
@@ -311,16 +312,16 @@ Run on a real iPhone with a paired Apple Watch, iOS 26.1, from a build of this b
 2. **I'M UP hold:** letting go at 4 s ends nothing; a 5-s hold ends the morning; the After-I'M-UP screen shows; "Back to Today" appears only after the sequence stopped. VoiceOver: "End morning" action → confirmation → ends. Failed I'M UP (simulated AlarmKit failure): critical notice, Emergency reachable. Hour-before early I'M UP still works from Classic Home.
 3. **Emergency, `wakeOnlyEmergency` OFF (shipping state):** Today / takeover Emergency → consequence → 3-s hold → everything stops and arming pauses (`.allFuture`, same as v1.2) → Paused screen → "Resume arming" re-arms (check the readiness row). VoiceOver "Confirm emergency" path works.
 4. **Emergency, `wakeOnlyEmergency` ON (DEBUG build, V1–V12 of ALARM_ENGINE_VALIDATION):** "Stop this wake alarm" keeps tomorrow armed and a ringing Desk session keeps ringing; "Turn off future alarms" pauses everything; with nothing ringing only "Turn off future alarms" is offered.
-5. **Test alarm:** Today "Run test alarm" (lights out without confirmation) → D2 test sheet → quick test rings in the takeover → ends without the early question → "Did it reach your Watch?": "It reached my Watch" stores the confirmation and Lights out then shows the owner line; "It didn't" withdraws it. Settings › Test alarm and the readiness list's test also ring.
+5. **Test alarm:** Today "Run test alarm" (lights out without confirmation) → D2 test sheet → quick test rings in the takeover → ends without the early question → "Did it reach your Watch?": "It reached my Watch" stores the confirmation and Lights out then shows the owner line; "It didn't" clears it (owner-approved) and says so: with the sound backup allowed earlier (DEBUG consent hook), "Your Watch confirmation is cleared. Because you allowed a sound backup, your alarms will now play sound after 5 minutes if you haven't held I'M UP." and the next morning is armed `-esc5`; without consent, "…Your alarms stay silent…" and nothing becomes audible (check the Diagnostics schedule listing: 0 audible). Settings › Test alarm and the readiness list's test also ring.
 6. **Upgrade from the RC / v1.2 build preserving settings:** install over an RC build with existing alarms, bedtime, wind-down reminders, Desk pairing, blocking selection and attendance history. Expect: onboarding is skipped (`onboarded` / existing schedules), D2 Today shows the same alarms armed (readiness "Alarm h:mm ✓"), Plan lists every schedule, Sleep shows the same bedtime/target/reminders, Progress shows the old history, the Mac stays paired, blocking still applies at bedtime. Toggle "Direction 2 interface" OFF → v1.2 Home identical to before; ON → back.
-7. **Work Lock** reads "I'M HERE"; **Desk Lock only:** `D2DeskSessionView` (pending/on-time hero, 5-min grace, scan → confirmed → "Back to Today"; confirm after 5 min reads "late", recorded as kept; run-out → missed on Today); **Wake + Desk together:** I'M UP ends the wake only, the Desk session keeps ringing; Desk Emergency → existing `OverrideSheet` (5-s hold).
+7. **Work Lock** reads "I'M HERE"; **Desk Lock only:** `D2DeskSessionView` (pending/on-time hero, 5-min grace, scan → confirmed → "Back to Today"; confirm after 5 min reads "late", recorded as kept; run-out → missed on Today); **Wake + Desk together:** I'M UP ends the wake only, the Desk session keeps ringing; Desk Emergency → existing `OverrideSheet`, **3-s hold** (was 5 s; owner, 5 Dec 2026): letting go at 2 s ends nothing, 3 s ends it, recorded as an override; VoiceOver "Override now" → "Override this Desk Lock?" → Cancel ends nothing, "Override now" ends it.
 8. **Classic ringing screen** (About › Interface): the v1.2 ringing Home appears as the takeover and works end to end.
 9. **Bedtime blocking emergency:** while blocking applies, Today shows Emergency → hub → "Unlock bedtime blocking" → 3-s hold unlocks; VoiceOver double-tap → alert → confirm unlocks; attendance shows the override. From the takeover's hub, the unlock sheet appears over the takeover. The shared `BlockingSection` (the Blocking page in both Settings, `BlockingPreviewScreen`): the 3-s long press still unlocks, and the VoiceOver "Unlock" action → alert → unlocks.
 
 **B. Scheduling and editing**
 10. Plan: move an alarm on the dial › Save → re-armed at the new time (readiness, Classic Home). Running alarm: no handles, "Running now", On toggle disabled.
 11. Plan/Today/Sleep sleep handles: moon in recommended mode changes the target in 15-min steps, own bedtime in 5 min; 6–10 h limits refuse with the banner; sun keeps the sleep opportunity, review → Save re-arms, Cancel restores; sun disabled during a test alarm.
-12. Plan: draw a 9 h arc → Sleep; 1 h arc → Wake; Desk Lock with no Mac shows the warning; "More alarm options" opens the existing editor; skip a one-off (no missed record); repeating skip / rest day disabled with the reason; Week rows match.
+12. Plan: draw a 9 h arc → Sleep; 1 h arc → Wake; Desk Lock with no Mac shows the warning; "More alarm options" opens the existing editor; skip a one-off (no missed record); repeating skip / rest day disabled with the reason (flag OFF; ON: S1–S10); Week rows match.
 13. Plan › commitment › "Sound and arming" → `D2AlarmConfigView`: Silent → Audible asks for confirmation; a running alarm's sound is locked; safeguards match `logAudibleSafeguards()`; duration 90 min reads 8 s spacing and 1 morning armed.
 14. Sleep reminders: each option schedules the right notification; countdown toggle starts/ends the Live Activity.
 
@@ -336,24 +337,46 @@ Run on a real iPhone with a paired Apple Watch, iOS 26.1, from a build of this b
 21. Progress: new install empty states; I'M UP → filled mark; run-out → dashed mark + exception row; Health off note; emergency → half-tone mark and streak reset; Evening review save/edit/delete persists across relaunch.
 22. Settings: gear pushes D2 Settings and hides the tab bar; every row opens its target; release build shows no Device tests; readiness rows (Alarms / Screen Time / Live Activities revoked states); guidance lines OFF hides calm lines but not warnings.
 
+**S. One-day skips and rest days (`UIFlags.oneDaySkips` ON in a DEBUG build; all must pass before the flag ships ON)**
+- S1. **Skip tomorrow while armed:** two repeating wake-ups armed (readiness ✓). Plan › Tomorrow › wake › Skip → the Diagnostics log shows "Plan exception saved" and a reconcile that cancels exactly tomorrow's alarms; the schedule listing shows no alarm tomorrow and the day after still fully armed. Tomorrow nothing rings.
+- S2. **Unskip:** reopen Skip or rest › "Undo skip" → tomorrow is re-armed in full (listing count = sequence count, no duplicates).
+- S3. **60-s lock / running:** try to skip a morning 30 s before it starts, while it rings, and while it runs → refused with "It's ringing, running or starts in less than a minute…"; nothing cancelled; I'M UP still ends it.
+- S4. **Merged morning:** two wake-ups 5 min apart (one merged sequence). Skip one → still rings; skip both → cancelled.
+- S5. **Rest day:** Desk Lock + Wake on Saturday; make Saturday a rest day → Desk Lock cancelled, Wake still armed. Undo → Desk re-armed. Repeat on a DST-change weekend if one is near (or set the device zone to one with a change that week).
+- S6. **Skip + Emergency:** skip tomorrow, then Emergency (flag OFF: all future) → everything stops, paused; resume → tomorrow stays unarmed, the day after arms; Progress shows tomorrow as "Skipped", not as an emergency.
+- S7. **Adherence:** after a skipped and a rest day pass, Progress shows "Skipped" / "Rest day" with no mark, the adherence ratio is unchanged, and the Wake streak continues across them; the Desk attendance list reads "Skipped · not counted".
+- S8. **720 cap:** 30-min sequences, 3 mornings ahead; skip tomorrow → the next morning arms, the listing never exceeds 720.
+- S9. **Persistence:** skip, force-quit, relaunch, restart the phone (before and after first unlock) → the skip holds and nothing re-arms tomorrow.
+- S10. **Upgrade / flag OFF:** install over an RC build (no exception log) → same alarms, same keys, nothing re-armed. With the flag OFF, a saved log is ignored (alarms ring as v1.2).
+
 **E. Accessibility and sizes (every screen)**
-23. AX5 text and VoiceOver: ordered lists replace every dial (Today, Plan, Sleep, Progress, onboarding 6a); adjustable rows; holds have named actions with confirmations; nothing clips; readiness row reads "Alarm 4:00, armed. …"; tab bar announces the selected tab.
+23. AX5 text and VoiceOver: ordered lists replace every dial (Today, Plan, Sleep, Progress, onboarding 6a); adjustable rows; holds have named actions with confirmations (every emergency hold is 3 s: D2 Emergency hub, bedtime unlock, Desk `OverrideSheet`, v1.2 Emergency disarm `HoldToConfirm`; each VoiceOver / Switch Control action shows a confirmation alert first; I'M UP stays 5 s); nothing clips; readiness row reads "Alarm 4:00, armed. …"; tab bar announces the selected tab.
 24. iPhone SE (375 × 667): Today dial ≈ 240 pt, Plan dial and sheets, Progress four dials per row, onboarding 6b, nothing clipped. 24-hour device: "00"/"12" labels, "19:30".
 
-## 10. Open owner decisions (collected from the seven areas and the integration)
+## 10. Owner decisions (collected from the seven areas and the integration)
+
+**Resolved on 5 Dec 2026** (implemented in §13):
+- #1 "It didn't reach my Watch" clears an earlier confirmation: **approved**, with an explicit message of the change (with or without a prior sound-backup consent). Never turns sound on.
+- #2 Consent copy: **owner edits applied** ("…iPhone's speaker. Anyone in the room will hear it."; "Who will hear it: …"). Still copy version 1, **pending owner approval**. The Silent-mode sentence stays out pending V4.
+- #3 Emergency holds: **unified at 3 s** everywhere an emergency / override hold exists (Desk `OverrideSheet` was 5 s). I'M UP stays 5 s. Every hold has a VoiceOver / Switch Control action with confirmation.
+- #7 Classic interface and classic ringing screen: **kept as developer safeguards** (Settings › About › Interface), no change.
+- #8 One-day skips and rest days: **approved subject to comprehensive engine testing**. Implemented behind `UIFlags.oneDaySkips` (OFF until S1–S10 pass); skips and rest days are neutral in adherence and streaks.
+- #9 Creator window budget: **removed**. Users configure their own windows; only structural checks (inside the parent, no overlap, 15-min Screen Time minimum). Nested windows lift only the restrictions they name. Still behind `UIFlags.creatorWindows` (OFF).
+
+Still open:
 
 **Alarm and safety**
-1. Alarm: "It didn't reach my Watch" **clears** an earlier wrist confirmation (with consent given, future mornings switch to sound after 5 min). Confirm.
-2. Alarm: consent copy v1 deviations — omits "can play even when your iPhone is on Silent" (pending V4), fills the "change this later" location as "an alarm's Sound settings", adds "Who may hear it". No "PROPOSED · ENGINE CHANGE" label (only one scope set shows at a time, chosen by the flag).
-3. More: Desk Lock override keeps the existing 5-s hold (`OverrideSheet`) while the unified Emergency uses 3 s. Unify?
+1. ~~Alarm: "It didn't reach my Watch" clears an earlier wrist confirmation.~~ Resolved (approved).
+2. Alarm: consent copy v1 (owner edits applied, still pending approval) — omits "can play even when your iPhone is on Silent" (pending V4), fills the "change this later" location as "an alarm's Sound settings", adds "Who may hear it". No "PROPOSED · ENGINE CHANGE" label (only one scope set shows at a time, chosen by the flag).
+3. ~~Desk Lock override 5 s vs 3 s.~~ Resolved: 3 s everywhere.
 4. More: Emergency subtitle reworded to what production does: "Stops every WakeLock alarm and pauses arming. Recorded."
 5. Alarm: the Paused screen doesn't claim Lock Screen / widget display or promise a wind-down reminder (S09b proposals not implemented). Pulse count shows 181 (engine arithmetic), not Figma's 180.
 6. Integration: Today shows Emergency whenever bedtime blocking applies; the v1.2 Settings unlock got a VoiceOver action + confirmation alert instead of the D2 hold view.
-7. Integration: ship default — keep `direction2Default = true` only after §9 A passes; the "Classic ringing screen" switch (About › Interface) is a per-device fallback.
+7. Integration: ship default — keep `direction2Default = true` only after §9 A passes. The "Direction 2 interface" and "Classic ringing screen" switches (About › Interface) stay as developer safeguards (resolved).
 
 **Scheduling, Plan and Sleep**
-8. Plan: approve the additive engine change (ARCHITECTURE §3.2: `PlanSkipFilter.apply` around `planned` at `AlarmEngine.swift:496`, missed/overridden recorders skip the same occurrences, record "skipped") before `UIFlags.oneDaySkips` can turn on.
-9. Plan: Creator window budget inside a Committed parent = 20 % of the parent in at most 2 windows (read off Figma). Confirm.
+8. ~~Plan: approve the additive engine change.~~ Approved and implemented (flag OFF until S1–S10). Open: bedtime blocking and bedtime records still apply on a skipped morning's night; Today's dial still draws a skipped commitment (readiness already shows the next unskipped morning).
+9. ~~Creator window budget.~~ Removed (structure only). Confirm the 15-min minimum in PoC "DA-L".
 10. Plan: week starts on Monday (Figma 2c).
 11. Today: sun drag edits the repeating wake-up schedule; a "just tomorrow" override needs engine support.
 12. Sleep: 3b auto-move of Desk Lock / Deep Work not built (no linked commitments) — the review only warns. The 3b ratchet line and the 3c rest-day line are not shown (no data).
@@ -384,6 +407,8 @@ Run on a real iPhone with a paired Apple Watch, iOS 26.1, from a build of this b
 - The hour-before-alarm early I'M UP and the Desk pending panel are still on Classic Home (reachable from Today).
 - Two Desk presence loops cannot run at once: the shell's loop runs only with the tabs (not with Classic Home or a takeover, which run their own).
 - `D2Sheet.sleepTarget` / `.reminders` are kept but no longer opened by Plan (D2 Sleep replaces them).
+- One-day skips (flag OFF): a skip affects alarm sequences only. Bedtime blocking and the bedtime record for that night are unchanged, and Today's dial still draws the skipped commitment (the readiness row shows the next unskipped morning). A skipped sequence that still rings (only if the cancel never reached AlarmKit) is recorded as skipped, not missed.
+- Creator windows (flag OFF): `PlanNestedWindow` / `PlanRestriction` model the scoped deltas; there is no store or Screen Time executor yet, so "Add window" stays disabled.
 
 ## 12. Code review of 3f230b1: fixed items
 
@@ -410,3 +435,18 @@ Device checks to add to §9:
 - **Paused retry:** after a disarm that leaves survivors, Emergency offers "Emergency disarm again".
 - **Overlap:** run the wake + Desk Lock overlap test, hold I'M UP, check that the result screen appears, then tap "Continue to Desk Lock".
 - **Deep link during a hold:** open `wakelock://home` while the Emergency hub is open, and check that the hub stays open.
+
+## 13. Owner decisions of 5 Dec 2026: implemented
+
+All new engine behaviour is behind flags that stay **OFF**. Nothing changes for a build with the shipped flags.
+
+| # | Decision | Implementation | Tests |
+|---|---|---|---|
+| 1 | Skips and rest days approved, subject to comprehensive engine testing | `AlarmEngine.reconcileOnce`: `planned = PlanSkipFilter.apply(Planner.occurrences(…), log: planExceptions, …, protecting: PlanSkipLock.protectedKeys(…))`; the unchanged Reconciler cancels skipped sequences and re-arms them when the skip is removed. `AlarmEngine.applyPlanException` checks `PlanSkipLock` (refuses ringing, running or < 60 s), saves `PlanExceptionStore` (`d2.plan.exceptions.v1`), reconciles. `recordPausedCommitments` and `recordMissedSessions` leave skipped sequences out; `recordPlannedExceptions` writes neutral `skipped` / `rest` records. `AttendanceRecord.Outcome.skipped` / `.rest`, `DayStatus.rest` / `.skipped`: neutral in `Adherence`, `Attendance.streak` and Progress (not counted, streak continues). `planExceptions` is an empty log while `UIFlags.oneDaySkips` is OFF. `PlanSkipRestSheet` saves through the engine and shows refusals / "Undo skip". | `D2SkipEngineTests` (12): skip while armed → cancelled, day after armed; unskip → re-armed; 60-s lock / ringing / running; protected sequences; rest day on DST days (Sydney, Berlin) and across midnight; skip + Emergency (no override recorded, stays unarmed after resume); merged morning; 720 cap; persistence round trip; upgrade (no log → identical plan); neutral records; streak across rest / skipped days; adherence ratio excludes them. Device: S1–S10 (§9). |
+| 2 | Emergency holds 3 s everywhere | `HoldPurpose.emergency.seconds` (3) is read by the D2 hub and bedtime unlock (`LIHoldToConfirm`), the Desk `OverrideSheet` (was 5 s), the v1.2 Emergency disarm (`HoldToConfirm`) and the shared `BlockingSection` unlock. VoiceOver / Switch Control: `OverrideSheet` ("Override now" → "Override this Desk Lock?") and `HoldToConfirm` ("Confirm" → alert) now confirm before acting, like `LIHoldToConfirm` and `BlockingSection`. I'M UP stays 5 s. | `D2AlarmTests` source pins for each site; `D2CoreTests` durations. Device: §9 A7, A9, E23. |
+| 3 | "It didn't reach my Watch" clears the earlier confirmation | `D2WristQuestionView` clears it and shows `WristTestCopy.didNotNotice`: with consent granted earlier, "Your Watch confirmation is cleared. Because you allowed a sound backup, your alarms will now play sound after 5 minutes if you haven't held I'M UP."; otherwise the alarms stay silent and the person is asked to test again. Sound only ever follows an earlier grant (`AudibleFallbackRules.applies`). | `D2AlarmTests.testDidNotReachClearsConfirmationAndExplainsTheChange`. Device: §9 A5. |
+| 4 | Consent copy edits | `AudibleConsentCopy`: "The sound comes from your iPhone's speaker. Anyone in the room will hear it." and "Who will hear it: anyone in the room or nearby, such as a partner, family or housemates." Copy version stays 1, **pending owner approval** (ALARM_ENGINE_VALIDATION §0.2). Silent-mode sentence still out (V4). | `D2AlarmTests.testConsentCopyIsVersionOneAndMatchesEngine`. |
+| 5 | Creator windows: no budget, scoped deltas | `PlanNesting`: the 20 % / 2-window budget is gone. `issues(of:inside:siblings:)` checks structure only: inside the parent (any length that fits), no overlap with another window (adjacent is fine), at least 15 min. The 15 min is a platform limit: each window is a DeviceActivity interval and `DeviceActivityCenter` refuses intervals that are too short (`MonitoringError.intervalTooShort`; reported minimum about 15 min, to confirm in PoC DA-L). `effectiveRestrictions` = parent's blocked set − lifts of the active windows, so a window lifts only what it names (Instagram, TikTok) and never an unrelated restriction of the parent. Sheet copy: "Work's other blocks stay on. Only Instagram and TikTok change, for 15 min." Behind `UIFlags.creatorWindows` (OFF). | `D2PlanTests`: structure only at every strictness, unrelated restriction remains, two windows, adjacent windows, window removal restores, midnight. |
+| 6 | Classic interface and classic ringing screen stay | No code change. Settings › About › Interface: "Direction 2 interface" (and v1.2 Settings › Advanced) and "Classic ringing screen" remain in every build. | — |
+
+After these changes the pure core runs **489 tests with 2 failures**, the same two known baseline harness failures (`EngineRulesTests.testPolicyFileNamesExistInTheAppBundleSources`). Every changed Swift file passes `swiftc -parse` (Swift 6.1.3, `-swift-version 5`) and `scripts/swift_syntax_check.py`. No source files were added (one test file), so `scripts/add_d2_to_project.rb` has nothing to add. Nothing under `WakeLock/` is type-checked yet (§8).
