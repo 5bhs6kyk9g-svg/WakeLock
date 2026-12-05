@@ -8,12 +8,13 @@ This folder is a **standalone iOS app**. It has its own XcodeGen project, its ow
 
 | File | What it is |
 |---|---|
+| `STRATEGY.md` | **Start here.** Executive summary, SocialLite teardown, web vs API vs hybrid, risk register, roadmap with gates, the 20-minute owner script |
 | `RESEARCH.md` | Findings with sources: precedents, terms, App Review, web capabilities, login, cookies, Screen Time |
 | `LEGAL_RISK.md` | Honest risk assessment, go/no-go factors, fallback. **Get legal review before any release.** |
 | `DEVICE_TESTS.md` | Numbered device-test matrix and the go/no-go criteria for this PoC |
 | `project.yml` | XcodeGen spec for the app |
 | `App/Sources/` | SwiftUI + WebKit app: browser, debug screen, Shield lab |
-| `CreatorBrowserKit/` | Pure-Swift package: `RoutePolicy`, rules, content-rule JSON, route log, observer script, with unit tests |
+| `CreatorBrowserKit/` | Pure-Swift package: `RoutePolicy`, `ChainGuard` (item-to-item leaks), `RestrictionProfile` (user switches, time windows, caps), `Publishing/` (official-API `PublishingPlan`, no network), rules, content-rule JSON, route log, observer script, with unit tests |
 
 ## Build on a Mac
 
@@ -42,7 +43,7 @@ cd poc/creator-browser/CreatorBrowserKit
 swift test
 ```
 
-The package has no WebKit or UIKit dependency, so the tests run on macOS, and on Linux with a Swift toolchain. **Status at commit:** 31 of 31 tests passed in one run with Swift 6.1.3 on Linux (`swift:6.1-noble`). Later runs in that sandbox crashed inside the toolchain (SIGILL even for `swift --version`) for environment reasons, so re-run on a Mac. **The iOS app target (`App/Sources`) has never been compiled**: there was no Xcode or iOS SDK available. Expect a few small compile fixes. The symbols most likely to need attention are listed at the end of this file.
+The package has no WebKit or UIKit dependency, so the tests run on macOS, and on Linux with a Swift toolchain. **Status at commit (5 Dec 2026):** 77 of 77 tests passed with Swift 6.1.3 on Linux. That is the 33 earlier tests plus 15 `ChainGuardTests`, 12 `RestrictionProfileTests` and 17 `PublishingPlanTests`. **The iOS app target (`App/Sources`) has never been compiled**: there was no Xcode or iOS SDK available. Expect a few small compile fixes. The symbols most likely to need attention are listed at the end of this file.
 
 ## How it works
 
@@ -63,6 +64,13 @@ native cover: hides the web view while loading and while a redirect is in flight
   - The debug log records which observer caught each change. That tells us on a device whether we can drop one.
 - **Redirect, don't break.** A redirected route loads the platform's landing page: Instagram `/direct/inbox/`, TikTok `/tiktokstudio/upload`. A native cover hides the swap, and a loop guard stops after 5 redirects in 3 s.
 - **Blocked:** third-party SSO hosts (Google, Apple, Facebook, X), custom app schemes (`instagram://`, `snssdk1233://`, `intent://`, `itms-apps://`), other websites, and top-level `data:` documents. Each shows a short native explanation.
+- **Chain guard:** path rules can't see item-to-item chains: the next reel, "More posts", TikTok's next-video arrow, item → author → their item. `ChainGuard` counts single items since the last *anchor* (inbox, notifications, composer, Studio, settings or a native shortcut). Profiles don't reset the count. It refuses items beyond the cap (default 1) and enforces a rolling budget (10 per 10 min). A refused item sends the view **back**. It stores only in-memory hashes, never paths. See STRATEGY §4.3.
+- **Restriction profiles:**
+  - Per-platform switches: Publish, Messages, Comments, Notifications, Profiles, Manage, and Open shared posts.
+  - Presets: `publishOnly`, `messagesOnly`, `creator` and `full`.
+  - Time windows, session and daily caps, and a cooldown.
+  - `ProfiledRoutePolicy` can only make the base rules stricter. Auth and settings are always reachable.
+  - Chosen on the home screen (in memory only, for the PoC).
 - **Second layer:** a `WKContentRuleList` with `css-display-none` on **href/data-attribute selectors** (e.g. `a[href^="/reels/"]`), never on obfuscated class names. It removes the buttons that lead to feeds; the route guard catches anything that still navigates there.
 - **Browser modes**, chosen per platform on the home screen:
   - WKWebView default
@@ -82,6 +90,17 @@ native cover: hides the web view while loading and while a redirect is in flight
   - redirect counts and a log
 
   The log can't contain URLs, usernames, thread ids or content: entries hold only our own rule ids and enums.
+
+## Official-API composer (design only)
+
+`CreatorBrowserKit/Sources/CreatorBrowserKit/Publishing/` plans Instagram (Instagram API with Instagram Login) and TikTok (Content Posting API) posts:
+- the request sequence, with `{placeholders}`
+- media validation, with on-device fixes
+- TikTok chunking and its mandatory composer UX rules
+- rolling-window quota accounting
+- the server capabilities each plan needs
+
+**There are no network calls, no credentials and no server.** STRATEGY §5 covers the minimal backend a real implementation would need.
 
 ## Privacy guarantees (enforced in code and tests)
 

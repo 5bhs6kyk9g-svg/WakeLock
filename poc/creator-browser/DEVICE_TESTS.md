@@ -106,6 +106,21 @@ For each test, try for **2 minutes** to reach endless content. Record the route 
 | L-12 | TikTok profile → video → "next video" arrow | Record |
 | L-13 | "Open in app" banners and `intent://`, `instagram://`, `snssdk://` links | Blocked (`scheme.app`). Native app not opened |
 | L-14 | External links (bio links, `l.instagram.com`) | Blocked (`host.other`) |
+| L-15 | **Chain guard** (`ChainGuard`, default cap 1): inbox → shared reel → swipe to the next reel | Second reel refused: banner, rule `chain.cap`, the view goes **back** to the first reel. Record whether the next reel flashed before the cover |
+| L-16 | Chain guard: activity → post → tap a "More posts" tile | Refused (`chain.cap`). Back to the inbox → open another post: allowed (anchor resets) |
+| L-17 | Chain guard, profile hop: post → author's profile → one of their posts | Refused (`chain.cap`): profiles don't reset the chain |
+| L-18 | Chain guard, slow feed: inbox thread → reel → back → next thread → reel … for 2 minutes | Stops at the rolling budget (`chain.budget`, 10 per 10 min in the `creator` profile) |
+| L-19 | Chain guard, TikTok: Studio → Posts → your video → next-video arrow | Refused (`chain.cap`) |
+
+## Q. Restriction profiles (home screen → Restrictions)
+
+| # | Test | Pass criteria |
+|---|---|---|
+| Q-1 | `publishOnly`, Instagram | Opens on the composer path (`/create/select/` until P-7 finds the real one). Inbox / Activity shortcuts are gone. Typing or tapping into the inbox redirects (`profile.messages`) |
+| Q-2 | `messagesOnly`, TikTok | Opens on `/messages`. Studio upload redirects (`profile.publish`) |
+| Q-3 | `creator`, any | After 15 minutes the browser closes with "time is up" |
+| Q-4 | `creator`, Instagram: tap any profile link | Redirects (`profile.profile`): profile browsing is off in this preset |
+| Q-5 | Any profile: log in, 2FA, checkpoint, Account | Always reachable (auth and settings are never restricted) |
 
 ## H. Hide selectors (second layer)
 

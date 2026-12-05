@@ -13,6 +13,17 @@ struct HomeScreen: View {
                         .foregroundStyle(.secondary)
                 }
 
+                Section("Restrictions") {
+                    Picker("Profile", selection: $model.preset) {
+                        ForEach(RestrictionProfile.Preset.allCases, id: \.self) { preset in
+                            Text(preset.rawValue).tag(preset)
+                        }
+                    }
+                    Text("publishOnly: composer only. messagesOnly: inbox and shared posts. creator: publish, messages, comments, notifications (no profile browsing). full: everything the rules allow. All but full end the session after 15 minutes. Moving from post to post is capped in every profile.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+
                 ForEach(Platform.allCases, id: \.self) { platform in
                     Section(model.ruleSet?.rules(for: platform)?.displayName ?? platform.rawValue) {
                         Button("Open") { model.open(platform) }

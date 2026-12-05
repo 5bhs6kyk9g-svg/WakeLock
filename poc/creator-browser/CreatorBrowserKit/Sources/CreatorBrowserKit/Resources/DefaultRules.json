@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "rulesVersion": "2026.12.04-2",
+  "rulesVersion": "2026.12.05-1",
   "platforms": [
     {
       "platform": "instagram",
@@ -553,6 +553,14 @@
             "[CONTRA] 2026-12-04, logged out, iPhone Safari UA (curl) and Chromium with Playwright iPhone 15 and Pixel 7 emulation: /tiktokstudio/upload -> 302 to tiktokstudio.onelink.me (an app-install/deep link). Mobile-mode web upload is NOT available; desktop mode is required.",
             "[REPORTED] Desktop web upload via TikTok Studio; Safari shows an \"unsupported browser\" banner although upload works (WebKit bug 290372)."
           ]
+        },
+        {
+          "id": "tt.studio.comment",
+          "pattern": "/tiktokstudio/comment/**",
+          "category": "manage",
+          "action": "allow",
+          "verified": false,
+          "note": "Studio comment manager. Separate rule so RestrictionProfile can map it to the Comments switch. Path is a guess from the shortcut (U-11)."
         },
         {
           "id": "tt.studio",

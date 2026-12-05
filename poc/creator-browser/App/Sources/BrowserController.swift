@@ -12,6 +12,12 @@ import WebKit
 /// The debug log records which observer saw a change first, which is one of the
 /// things the device tests need to establish.
 ///
+/// On top of the path rules:
+/// - `ProfiledRoutePolicy` applies the user's surface switches (publish-only etc.);
+/// - `ChainGuard` refuses item-to-item chains (next reel, "more posts", next video)
+///   that stay inside allowed path patterns (FEASIBILITY.md §4, STRATEGY.md §4);
+/// - `sessionEndsAt` closes the session when the time window or cap runs out.
+///
 /// Privacy rules this class follows (see LEGAL_RISK.md §5):
 /// - never calls `evaluateJavaScript`, never reads cookies, forms, titles or content;
 /// - the only data it gets from the page is a path, used for one decision, then dropped
@@ -20,8 +26,10 @@ import WebKit
 @MainActor
 final class BrowserController: NSObject, ObservableObject {
     let platform: Platform
-    let policy: RoutePolicy
+    let policy: ProfiledRoutePolicy
     let rulesVersion: String
+    /// When the session must end (window end / session cap). `nil` = no limit.
+    let sessionEndsAt: Date?
     let userAgentMode: UserAgentMode
 
     @Published private(set) var current: RouteDecision?
@@ -40,17 +48,25 @@ final class BrowserController: NSObject, ObservableObject {
     private var lastPathBySource: [RouteSource: String] = [:]
     private var recentRedirects: [Date] = []
     private var started = false
+    private var chainGuard: ChainGuard
+    private var sessionTimer: Task<Void, Never>?
+    /// Called when the session time is up; the app closes the browser.
+    var onSessionExpired: (() -> Void)?
 
-    init(rules: PlatformRules, rulesVersion: String, userAgentMode: UserAgentMode) {
+    init(rules: PlatformRules, rulesVersion: String, userAgentMode: UserAgentMode,
+         restrictions: PlatformRestrictions, sessionEndsAt: Date?) {
         self.platform = rules.platform
-        self.policy = RoutePolicy(rules: rules)
+        self.policy = ProfiledRoutePolicy(rules: rules, restrictions: restrictions)
+        self.chainGuard = ChainGuard(config: restrictions.chaining)
         self.rulesVersion = rulesVersion
         self.userAgentMode = userAgentMode
+        self.sessionEndsAt = sessionEndsAt
         super.init()
     }
 
     var displayName: String { policy.rules.displayName }
-    var shortcuts: [Shortcut] { policy.rules.shortcuts }
+    var shortcuts: [Shortcut] { policy.shortcuts }
+    private var landingPath: String { policy.landingPath ?? policy.rules.landingPath }
 
     // MARK: Lifecycle
 
@@ -112,9 +128,24 @@ final class BrowserController: NSObject, ObservableObject {
         if let url = policy.landingURL {
             webView.load(URLRequest(url: url))
         }
+        startSessionTimer()
+    }
+
+    private func startSessionTimer() {
+        guard let end = sessionEndsAt else { return }
+        sessionTimer = Task { [weak self] in
+            let seconds = max(0, end.timeIntervalSinceNow)
+            try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
+            guard !Task.isCancelled else { return }
+            self?.notice = "Creator Browser time is up."
+            self?.onSessionExpired?()
+        }
     }
 
     func tearDown() {
+        sessionTimer?.cancel()
+        sessionTimer = nil
+        chainGuard.reset()
         observations.forEach { $0.invalidate() }
         observations = []
         webView?.stopLoading()
@@ -128,7 +159,10 @@ final class BrowserController: NSObject, ObservableObject {
 
     func open(_ shortcut: Shortcut) {
         guard let url = policy.url(forPath: shortcut.path) else { return }
-        record(policy.decide(path: shortcut.path), source: .shortcut)
+        let decision = policy.decide(path: shortcut.path)
+        record(decision, source: .shortcut)
+        // A native toolbar tap is a deliberate start: it anchors a new chain.
+        _ = chainGuard.evaluate(category: decision.category, path: shortcut.path, fromNativeShortcut: true)
         webView?.load(URLRequest(url: url))
     }
 
@@ -167,7 +201,7 @@ final class BrowserController: NSObject, ObservableObject {
         guard lastPathBySource[source] != normalized else { return }
         lastPathBySource[source] = normalized
 
-        let decision = policy.decide(path: path)
+        let decision = chained(policy.decide(path: path), path: path)
         record(decision, source: source)
         switch decision.action {
         case .allow:
@@ -175,11 +209,22 @@ final class BrowserController: NSObject, ObservableObject {
         case .redirect:
             redirect(decision)
         case .block:
-            // A SPA route classified as block: treat like a redirect, it is already on screen.
+            // A SPA route classified as block is already on screen: leave it.
             notice = decision.message
-            redirect(RouteDecision(action: .redirect, category: decision.category, ruleID: decision.ruleID,
-                                   redirectPath: policy.rules.landingPath))
+            if decision.recovery == .goBack, webView?.canGoBack == true {
+                isCovered = true
+                webView?.goBack()
+            } else {
+                redirect(RouteDecision(action: .redirect, category: decision.category, ruleID: decision.ruleID,
+                                       redirectPath: landingPath))
+            }
         }
+    }
+
+    /// Runs an allowed decision through the chain guard. Only the path's hash is kept.
+    private func chained(_ decision: RouteDecision, path: String) -> RouteDecision {
+        guard decision.action == .allow else { return decision }
+        return decision.applying(chainGuard.evaluate(category: decision.category, path: path))
     }
 
     private func handleObserved(url: URL?) {
@@ -251,8 +296,11 @@ extension BrowserController: WKNavigationDelegate {
         // targetFrame is nil for target=_blank; we load those in this view (see uiDelegate),
         // so treat them as main-frame.
         let isMainFrame = navigationAction.targetFrame?.isMainFrame ?? true
-        let decision = policy.decide(url: url, isMainFrame: isMainFrame)
-        guard isMainFrame else { return (decision.action == .allow ? .allow : .cancel, preferences) }
+        let base = policy.decide(url: url, isMainFrame: isMainFrame)
+        guard isMainFrame else { return (base.action == .allow ? .allow : .cancel, preferences) }
+        // Only on-platform pages carry a meaningful path for the chain guard.
+        let onPlatform = policy.rules.primaryHosts.contains(url.host?.lowercased() ?? "")
+        let decision = onPlatform ? chained(base, path: url.path) : base
 
         record(decision, source: .navigation)
         switch decision.action {

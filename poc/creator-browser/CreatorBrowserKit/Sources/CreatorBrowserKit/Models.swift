@@ -59,15 +59,28 @@ public struct RouteDecision: Equatable, Sendable {
     public let redirectPath: String?
     /// Only for `.block`: a short, user-facing reason.
     public let message: String?
+    /// Only for `.block` of a route that is already on screen (SPA change): how to
+    /// get the user off it. `nil` means "load the landing page" (the old behaviour).
+    public let recovery: RouteRecovery?
 
     public init(action: RouteAction, category: RouteCategory, ruleID: String,
-                redirectPath: String? = nil, message: String? = nil) {
+                redirectPath: String? = nil, message: String? = nil,
+                recovery: RouteRecovery? = nil) {
         self.action = action
         self.category = category
         self.ruleID = ruleID
         self.redirectPath = redirectPath
         self.message = message
+        self.recovery = recovery
     }
+}
+
+/// How the controller should leave a blocked page that is already showing.
+public enum RouteRecovery: String, Codable, Sendable {
+    /// `webView.goBack()`, falling back to the landing page if there is no history.
+    case goBack
+    /// Load the landing page.
+    case landing
 }
 
 /// How the web view presents itself to the site.

@@ -14,6 +14,11 @@ final class AppModel: ObservableObject {
         .tiktok: .safariMobile,
     ]
     @Published var activeBrowser: BrowserController?
+    /// The user's Creator Browser restrictions. PoC: chosen from presets on the home
+    /// screen, kept in memory only. Production would persist it (UserDefaults) and,
+    /// in Committed / Locked In strictness, apply edits only from the next window.
+    @Published var preset: RestrictionProfile.Preset = .creator
+    var restrictionProfile: RestrictionProfile { .preset(preset) }
     @Published var statusMessage: String?
 
     init() {
@@ -35,11 +40,39 @@ final class AppModel: ObservableObject {
             statusMessage = "Rules are invalid; see the list on the home screen."
             return
         }
-        activeBrowser = BrowserController(
+        let profile = restrictionProfile
+        guard let restrictions = profile.restrictions(for: platform) else { return }
+        let problems = profile.validate(against: ruleSet)
+        guard problems.isEmpty else {
+            statusMessage = "Restriction profile invalid: \(problems.joined(separator: "; "))"
+            return
+        }
+        let endsAt: Date?
+        switch profile.access(for: platform, at: Date(), calendar: .current) {
+        case let .open(until):
+            endsAt = until
+        case let .outsideWindow(next):
+            statusMessage = "Outside your Creator window. Next: \(next.map { $0.formatted(date: .abbreviated, time: .shortened) } ?? "none")."
+            return
+        case .dailyCapReached:
+            statusMessage = "Today's Creator Browser time is used up."
+            return
+        case let .coolingDown(until):
+            statusMessage = "Cooling down until \(until.formatted(date: .omitted, time: .shortened))."
+            return
+        case .platformOff:
+            statusMessage = "\(platform.rawValue) is switched off in your restrictions."
+            return
+        }
+        let controller = BrowserController(
             rules: rules,
             rulesVersion: ruleSet.rulesVersion,
-            userAgentMode: userAgentModes[platform] ?? .safariMobile
+            userAgentMode: userAgentModes[platform] ?? .safariMobile,
+            restrictions: restrictions,
+            sessionEndsAt: endsAt
         )
+        controller.onSessionExpired = { [weak self] in self?.close() }
+        activeBrowser = controller
     }
 
     func close() {
