@@ -4,9 +4,12 @@
 //    I'M UP ends the test, and the takeover asks the question below.
 //  - D2WristQuestionView: "It reached my Watch" → `confirmWristDelivery(source: .quickTest)`
 //    (USER-CONFIRMED evidence: WakeLock can't observe Watch delivery and never claims it).
-//    "It didn't" → troubleshooting; an earlier confirmation is withdrawn with
-//    `clearWristConfirmation()` (the person just told us it doesn't reach their wrist), and the
-//    audible-fallback consent step is offered when `UIFlags.audibleFallbackConsent` is ON.
+//    "It didn't" → troubleshooting; an earlier confirmation is CLEARED with
+//    `clearWristConfirmation()` (owner decision, approved 5 Dec 2026), and the notice says what
+//    that changes (`WristTestCopy.didNotNotice`): with a sound backup allowed earlier, alarms now
+//    play sound after 5 minutes; without it they stay silent and the person is asked to test
+//    again. Sound is never turned on here. The consent step is offered (never asked before) when
+//    `UIFlags.audibleFallbackConsent` is ON.
 import SwiftUI
 
 struct D2TestAlarmView: View {
@@ -78,6 +81,9 @@ struct D2WristQuestionView: View {
     @EnvironmentObject private var engine: AlarmEngine
     @State private var answer: Answer?
     @State private var confirmedCount = 0
+    /// Captured when "It didn't" is tapped: whether a confirmation was cleared, and the consent then.
+    @State private var clearedConfirmation = false
+    @State private var consentAtAnswer: AudibleFallbackConsentState = .notAsked
 
     enum Answer { case reached, didNot }
 
@@ -95,7 +101,8 @@ struct D2WristQuestionView: View {
                 case .reached?:
                     D2Notice(tone: .info, title: "Confirmed by you", text: WristTestCopy.reachedResult)
                 case .didNot?:
-                    D2Notice(tone: .warning, title: "Not reaching your Watch", text: WristTestCopy.didNotResult,
+                    let notice = WristTestCopy.didNotNotice(clearedConfirmation: clearedConfirmation, consent: consentAtAnswer)
+                    D2Notice(tone: .warning, title: notice.title, text: notice.text,
                              actionTitle: consentOffered ? "Add a sound backup" : nil,
                              action: consentOffered ? openConsent : nil)
                 case nil:
@@ -136,7 +143,9 @@ struct D2WristQuestionView: View {
     }
 
     private func didNot() {
-        if engine.wristStatus.isConfirmed || engine.wristConfirmation != nil { engine.clearWristConfirmation() }
+        consentAtAnswer = AudibleFallbackConsent.state(of: engine.audibleFallbackConsent)
+        clearedConfirmation = engine.wristStatus.isConfirmed || engine.wristConfirmation != nil
+        if clearedConfirmation { engine.clearWristConfirmation() }
         answer = .didNot
     }
 }

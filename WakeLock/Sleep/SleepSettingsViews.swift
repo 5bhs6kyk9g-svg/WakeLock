@@ -69,7 +69,7 @@ struct BlockingSection: View {
                 if blocking.enabled { LabeledContent("Bedtime windows scheduled", value: "\(blocking.monitored)") }
                 if blocking.isShieldingNow {
                     Button("Emergency unlock (hold)", role: .destructive) {}
-                        .simultaneousGesture(LongPressGesture(minimumDuration: 3).onEnded { _ in blocking.emergencyUnlock() })
+                        .simultaneousGesture(LongPressGesture(minimumDuration: HoldPurpose.emergency.seconds).onEnded { _ in blocking.emergencyUnlock() })
                         .accessibilityHint("Hold for 3 seconds. With VoiceOver, use the Unlock action.")
                         .accessibilityAction(named: "Unlock") { confirmUnlock = true }
                         .alert("Unlock blocked apps?", isPresented: $confirmUnlock) {

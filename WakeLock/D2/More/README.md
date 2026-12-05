@@ -138,10 +138,9 @@ The Creator Browser (Phase 4) is **not** implemented here.
 
 ## Behaviour notes for the owner
 
-- **Desk override hold: 5 s vs 3 s.**
-  - The Desk Lock "Emergency" opens the EXISTING `OverrideSheet`, which needs a **5 s** hold (engine semantics kept).
-  - The design system and NAVIGATION A3 use a unified Emergency with a **3 s** hold (`HoldPurpose.emergency`).
-  - Not changed. Decide whether Desk override moves to the unified 3 s Emergency sheet.
+- **Desk override hold: 3 s (owner decision, 5 Dec 2026).**
+  - The Desk Lock "Emergency" opens the EXISTING `OverrideSheet`, now with a **3 s** hold (`HoldPurpose.emergency.seconds`), like every other emergency hold. The engine call (`emergencyOverride(expectKey:)`) is unchanged.
+  - VoiceOver / Switch Control: the "Override now" action (and double-tap) opens a confirmation alert before acting.
 - **5-min grace; late ≠ missed (display only).**
   - Confirmations up to 5 min after the Desk Lock time read "confirmed". Later ones, while the pulses still run, read "late": they are still recorded as kept (`.atDesk`) with their time.
   - "Missed" is only what the engine records when the pulses run out (`recordMissedSessions`).

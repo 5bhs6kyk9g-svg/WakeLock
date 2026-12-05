@@ -57,7 +57,7 @@ End paths:                                              wakelock://desk?m=<macID
    (HMAC over nonce + sessions)          ◀── signed ─   authenticated requests; reply is
                                                        HMAC(secret, nonce|present|locked|idle|ts)
  3 "At desk" alarm button → DeskCheckIntent → path 2 from the background
- ⚠ Emergency override: hold 5 s → always ends it; logged, breaks the streak
+ ⚠ Emergency override: hold 3 s (was 5 s; owner decision 5 Dec 2026) → always ends it; logged, breaks the streak
 Attendance: atDesk(method, time-to-desk) / override / missed (sequence ran out)
                                                      Sessions synced from the iPhone → code window
                                                      opens automatically when a session starts

@@ -37,7 +37,7 @@ struct D2AudibleConsentView: View {
                             }
                         }
                     }
-                    D2Notice(tone: .info, title: "Who may hear it", text: AudibleConsentCopy.whoHears)
+                    D2Notice(tone: .info, title: "Who will hear it", text: AudibleConsentCopy.whoHears)
                     Text(AudibleConsentCopy.changeLater).liFont(.caption).foregroundStyle(LI.Colors.textSecondary)
                     if let answered {
                         D2Notice(tone: answered ? .info : .warning, title: nil,

@@ -11,7 +11,7 @@
 //    explicit option (owner decision #3 / #11).
 //  - `.emergencyDisarm`      → `emergencyDisarm()` (= `.allFuture`) with the flag OFF: exactly the
 //    v1.2 behaviour, with honest copy (it pauses everything until Resume).
-// Other active restrictions keep their own exits: Desk Lock → its Emergency override (5 s hold,
+// Other active restrictions keep their own exits: Desk Lock → its Emergency override (3 s hold,
 // existing `OverrideSheet`); bedtime blocking → its emergency unlock in the sleep area.
 // Every action: tap → consequence sheet → 3 s hold (`HoldPurpose.emergency`) → logged override.
 import Foundation

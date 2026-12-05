@@ -37,7 +37,8 @@ final class D2AlarmTests: XCTestCase {
 
     func testNoExclamationMarksInAnyCopy() {
         let all = [AlarmCopy.ownerWake, AlarmCopy.wakeDetail, AlarmCopy.stopLine, AlarmCopy.missedLine, AlarmCopy.safetyLine,
-                   WristTestCopy.title, WristTestCopy.honesty, WristTestCopy.didNotResult, AudibleConsentCopy.intro,
+                   WristTestCopy.title, WristTestCopy.honesty, WristTestCopy.didNotResult, WristTestCopy.clearedWithSoundBackup,
+                   WristTestCopy.clearedStaySilent, WristTestCopy.notReachingWithSoundBackup, AudibleConsentCopy.intro,
                    AudibleConsentCopy.afterDecline, AudibleConsentCopy.whoHears] + AudibleConsentCopy.points
         for s in all { XCTAssertFalse(s.contains("!"), s) }
     }
@@ -244,6 +245,30 @@ final class D2AlarmTests: XCTestCase {
         }
     }
 
+    /// Owner decision 5 Dec 2026: every emergency / override hold is 3 s and reads it from
+    /// `HoldPurpose.emergency.seconds`; I'M UP stays 5 s. The SwiftUI sites can't be compiled on
+    /// Linux, so this pins them in the sources (skipped when the app sources aren't next to the tests).
+    func testEmergencyHoldSitesUseTheThreeSecondConstantAndHaveAConfirmedAccessibleAction() throws {
+        let root = URL(fileURLWithPath: #filePath).resolvingSymlinksInPath()
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let desk = root.appendingPathComponent("WakeLock/Desk/DeskViews.swift")
+        guard FileManager.default.fileExists(atPath: desk.path) else { throw XCTSkip("app sources not available") }
+        func src(_ p: String) throws -> String { try String(contentsOf: root.appendingPathComponent(p), encoding: .utf8) }
+        let deskSrc = try src("WakeLock/Desk/DeskViews.swift")
+        XCTAssertTrue(deskSrc.contains("static let holdSeconds: Double = HoldPurpose.emergency.seconds"), "Desk override: 3 s")
+        XCTAssertTrue(deskSrc.contains("accessibilityAction(named: \"Override now\") { confirmAccessible = true }"))
+        XCTAssertTrue(deskSrc.contains(".alert(\"Override this Desk Lock?\""))
+        XCTAssertTrue(try src("WakeLock/Views/SettingsView.swift").contains("holdSeconds: Double = HoldPurpose.emergency.seconds"))
+        let ds = try src("WakeLock/Views/DesignSystem.swift")
+        XCTAssertTrue(ds.contains(".alert(confirmationTitle, isPresented: $confirmAccessible)"), "v1.2 HoldToConfirm confirms")
+        let blocking = try src("WakeLock/Sleep/SleepSettingsViews.swift")
+        XCTAssertTrue(blocking.contains("LongPressGesture(minimumDuration: HoldPurpose.emergency.seconds)"))
+        XCTAssertTrue(blocking.contains(".alert(\"Unlock blocked apps?\""))
+        let li = try src("WakeLock/D2/DesignSystem/LIHoldToConfirm.swift")
+        XCTAssertTrue(li.contains(".alert(purpose.confirmationTitle, isPresented: $confirmAccessible)"))
+        XCTAssertEqual(HoldPurpose.endMorning.seconds, 5, "I'M UP is not an emergency: 5 s")
+    }
+
     func testPausedResult() {
         let s = AlarmPausedResolver.resolve(next: at(4, 0, day: 9), now: at(4, 3), calendar: cal, style: .twelveHour)
         XCTAssertEqual(s.headline, "All WakeLock alarms are paused.")
@@ -273,6 +298,36 @@ final class D2AlarmTests: XCTestCase {
         for l in lines { XCTAssertFalse(l.lowercased().contains("verified"), l) }
         XCTAssertTrue(lines[1].hasPrefix("Confirmed by you"))
         XCTAssertTrue(WristTestCopy.honesty.contains("confirmed by you, not verified"))
+    }
+
+    /// Owner decision 5 Dec 2026: "It didn't reach my Watch" clears the earlier confirmation; the
+    /// notice says what changes, and sound is mentioned only with a consent given earlier.
+    func testDidNotReachClearsConfirmationAndExplainsTheChange() {
+        let cleared = WristTestCopy.didNotNotice(clearedConfirmation: true, consent: .granted)
+        XCTAssertEqual(cleared.text, "Your Watch confirmation is cleared. Because you allowed a sound backup, your alarms will now play sound after 5 minutes if you haven't held I'M UP.")
+        for consent in [AudibleFallbackConsentState.notAsked, .declined] {
+            let n = WristTestCopy.didNotNotice(clearedConfirmation: true, consent: consent)
+            XCTAssertTrue(n.text.hasPrefix("Your Watch confirmation is cleared."))
+            XCTAssertTrue(n.text.contains("stay silent"), "\(consent)")
+            XCTAssertTrue(n.text.contains("test again"))
+            XCTAssertFalse(n.text.contains("play sound"))
+            XCTAssertEqual(WristTestCopy.didNotNotice(clearedConfirmation: false, consent: consent).text, WristTestCopy.didNotResult)
+        }
+        XCTAssertTrue(WristTestCopy.didNotNotice(clearedConfirmation: false, consent: .granted).text.contains("play sound after 5 minutes"))
+
+        // What the engine arms matches the copy: with consent, clearing the confirmation turns the
+        // consented 5-min fallback on for a silent wake-up; without consent it stays silent.
+        let settings = SequenceSettings()
+        let confirmed = WristDeliveryStatus.confirmed(at: at(4, 0), until: at(4, 0, day: 30))
+        let granted = AudibleFallbackConsent(decision: .granted, decidedAt: at(1, 0), source: .onboarding)
+        let declined = AudibleFallbackConsent(decision: .declined, decidedAt: at(1, 0), source: .onboarding)
+        XCTAssertFalse(AudibleFallbackRules.applies(kind: .wake, stored: .silentOnly, status: confirmed, consent: granted, settings: settings))
+        XCTAssertTrue(AudibleFallbackRules.applies(kind: .wake, stored: .silentOnly, status: .never, consent: granted, settings: settings))
+        XCTAssertEqual(AudibleFallbackRules.fallbackMinutes, 5)
+        for c in [nil, declined] {
+            XCTAssertFalse(AudibleFallbackRules.applies(kind: .wake, stored: .silentOnly, status: .never, consent: c, settings: settings),
+                           "never sound without a prior grant")
+        }
     }
 
     // MARK: Sound options
@@ -362,7 +417,9 @@ final class D2AlarmTests: XCTestCase {
         XCTAssertEqual(AudibleConsentCopy.title, "If your Watch doesn't wake you")
         XCTAssertEqual(AudibleConsentCopy.allow, "Allow sound after 5 minutes")
         XCTAssertEqual(AudibleConsentCopy.decline, "Keep silent")
-        XCTAssertTrue(AudibleConsentCopy.points.contains("The sound comes from your iPhone's speaker, so anyone nearby may hear it."))
+        XCTAssertTrue(AudibleConsentCopy.points.contains("The sound comes from your iPhone's speaker. Anyone in the room will hear it."))
+        XCTAssertFalse(AudibleConsentCopy.points.joined().contains("may hear"), "owner edit 5 Dec 2026")
+        XCTAssertEqual(AudibleConsentCopy.whoHears, "Who will hear it: anyone in the room or nearby, such as a partner, family or housemates.")
         // Unverified (device test V4 step 6): never shown.
         XCTAssertFalse(AudibleConsentCopy.points.joined().contains("Silent"))
         XCTAssertEqual(AudibleFallbackRules.fallbackMinutes, 5)

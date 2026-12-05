@@ -139,7 +139,7 @@ See DESK_LOCK.md for the feasibility findings and architecture.
 | Bonjour discovery across devices | ✅ | ✅ | — | ⏳ needs the Mac's Local Network Allow | ⏳ DL5 |
 | "At desk" button on the ringing alarm (background intent) | ✅ experimental | ✅ | — | — | ⏳ DL6 |
 | Only the active session ends; future sessions stay armed | ✅ (shared end path with I'M UP) | ✅ | ✅ (existing) | — | ⏳ DL3 |
-| Emergency override (hold 5 s), recorded | ✅ | ✅ | — | — | ⏳ DL7 |
+| Emergency override (hold 3 s since 5 Dec 2026; was 5 s), recorded | ✅ | ✅ | — | — | ⏳ DL7 |
 | Attendance: at desk / override / missed, streak | ✅ | ✅ | ✅ | — | ⏳ DL8 |
 | Pairing (QR, Camera app, or pasted link); Keychain | ✅ | ✅ | ✅ round-trip | ✅ link generated | ⏳ DL1 |
 | Mac: presence (unlocked + input within 15 s, or "I'm at my desk") | ✅ | ✅ | ✅ policy | ✅ locked = away | ⏳ DL5 |
@@ -199,8 +199,8 @@ Expect:
 Either result is useful.
 
 **DL7. Emergency override.**
-1. During a test with the Mac off or away, tap **Emergency override** and hold for 5 s.
-2. Expect it to end, logged as an override.
+1. During a test with the Mac off or away, tap **Emergency override** and hold for 3 s (5 s before the 5 Dec 2026 decision). Letting go at 2 s ends nothing.
+2. Expect it to end, logged as an override. With VoiceOver: the "Override now" action shows "Override this Desk Lock?"; Cancel ends nothing, "Override now" ends it.
 
 **DL8. Attendance.** After a real (non-test) session: Settings → Desk Lock → Attendance should show "At desk in N min" with the method, and the streak should update. Overrides and missed sessions break the streak. Tests aren't counted.
 

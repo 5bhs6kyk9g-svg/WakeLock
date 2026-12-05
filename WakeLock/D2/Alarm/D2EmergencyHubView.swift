@@ -8,7 +8,7 @@
 //    (only when a wake alarm really rings or runs), plus the separate, explicit
 //    "Turn off future alarms" = emergencyDisarm(scope: .allFuture).
 //  - OFF (today): "Emergency disarm" = emergencyDisarm(), exactly as v1.2, with honest copy.
-//  - Desk Lock keeps its own Emergency override (existing OverrideSheet, 5 s hold); bedtime blocking
+//  - Desk Lock keeps its own Emergency override (existing OverrideSheet, 3 s hold since 5 Dec 2026); bedtime blocking
 //    keeps its own emergency unlock (routed to the sleep area through `openBedtimeUnlock`).
 // VoiceOver / Switch Control: the hold's named action opens a system confirmation with the consequence.
 import SwiftUI

@@ -151,7 +151,10 @@ struct OverrideSheet: View {
     @State private var key: String?
     @State private var progress: CGFloat = 0
     @State private var holding = false
-    static let holdSeconds: Double = 5
+    /// VoiceOver / Switch Control can't hold: the named action asks for a confirmation first.
+    @State private var confirmAccessible = false
+    /// Owner decision 5 Dec 2026: every emergency hold is 3 s (was 5 s here). I'M UP stays 5 s.
+    static let holdSeconds: Double = HoldPurpose.emergency.seconds
 
     var body: some View {
         VStack(spacing: 22) {
@@ -173,8 +176,21 @@ struct OverrideSheet: View {
                 holding = pressing
                 withAnimation(pressing ? .linear(duration: Self.holdSeconds) : .easeOut(duration: 0.2)) { progress = pressing ? 1 : 0 }
             }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Emergency override")
+            .accessibilityHint("Touch and hold for \(Int(Self.holdSeconds)) seconds, or use the Override now action.")
             .accessibilityAddTraits(.isButton)
-            .accessibilityAction(named: "Override now") { Task { await engine.emergencyOverride(expectKey: key); dismiss() } }
+            .accessibilityAction { confirmAccessible = true }
+            .accessibilityAction(named: "Override now") { confirmAccessible = true }
+            .alert("Override this Desk Lock?", isPresented: $confirmAccessible) {
+                Button("Override now", role: .destructive) { Task { await engine.emergencyOverride(expectKey: key); dismiss() } }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("Ends this session without your Mac. It's recorded as an override and breaks your streak.")
+            }
+            Text(holding ? "Release now to cancel." : "Hold for \(Int(Self.holdSeconds)) seconds. Release to cancel.")
+                .font(.footnote).foregroundStyle(Color.textTertiary)
+                .accessibilityHidden(true)
             QuietTextButton(title: "Cancel") { dismiss() }.padding(.bottom, 8)
         }
         .padding(.horizontal, WL.margin)

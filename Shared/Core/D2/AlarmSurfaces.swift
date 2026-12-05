@@ -316,6 +316,25 @@ public enum WristTestCopy {
     public static let reachedResult = "Saved as confirmed by you. It counts for 30 days, or until iOS updates."
     public static let didNotResult = "Your alarm is silent and relies on your Watch. Check that your Watch is on, unlocked and near your iPhone, and that it shows iPhone alerts. Then run the test again."
 
+    /// Owner decision 5 Dec 2026 (approved): "It didn't reach my Watch" CLEARS an earlier wrist
+    /// confirmation. The answer then says plainly what changes. Sound is only ever mentioned when
+    /// the person granted the audible-fallback consent earlier: this never turns sound on.
+    public static let clearedWithSoundBackup = "Your Watch confirmation is cleared. Because you allowed a sound backup, your alarms will now play sound after 5 minutes if you haven't held I'M UP."
+    public static let clearedStaySilent = "Your Watch confirmation is cleared. Your alarms stay silent: WakeLock never adds sound without your permission. Check that your Watch is on, unlocked and near your iPhone, and that it shows iPhone alerts. Then test again."
+    public static let notReachingWithSoundBackup = "Because you allowed a sound backup, your alarms play sound after 5 minutes if you haven't held I'M UP. Check that your Watch is on, unlocked and near your iPhone, and that it shows iPhone alerts. Then test again."
+
+    /// The notice after "It didn't". `clearedConfirmation`: an earlier confirmation (current or
+    /// stale) existed and was just cleared. `consent`: the audible-fallback consent at that moment.
+    public static func didNotNotice(clearedConfirmation: Bool, consent: AudibleFallbackConsentState) -> (title: String, text: String) {
+        let granted = consent == .granted
+        switch (clearedConfirmation, granted) {
+        case (true, true): return ("Watch confirmation cleared", clearedWithSoundBackup)
+        case (true, false): return ("Watch confirmation cleared", clearedStaySilent)
+        case (false, true): return ("Not reaching your Watch", notReachingWithSoundBackup)
+        case (false, false): return ("Not reaching your Watch", didNotResult)
+        }
+    }
+
     /// One line for the current wrist status. Never "verified".
     public static func status(_ s: WristDeliveryStatus, calendar: Calendar) -> String {
         switch s {

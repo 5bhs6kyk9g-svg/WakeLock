@@ -7,9 +7,9 @@
 // Timing and copy: MoreDesk (pure, tested): 5-min grace, late ≠ missed.
 //
 // Ending a session is unchanged: code / QR / LAN presence / Emergency override all go through
-// AlarmEngine+Desk. The override is the EXISTING OverrideSheet (5-s hold, recorded as an
-// override). Owner note: the design system's Emergency hold is 3 s (HoldPurpose.emergency);
-// the Desk override keeps the engine's 5 s until the owner decides (README).
+// AlarmEngine+Desk. The override is the EXISTING OverrideSheet (recorded as an override). Owner
+// decision 5 Dec 2026: every emergency hold is 3 s, so OverrideSheet now uses
+// HoldPurpose.emergency.seconds (3 s), with a VoiceOver action + confirmation alert.
 //
 // Presentation:
 //  - D2DeskSessionView: the ringing TAKEOVER for a started Desk Lock session (full screen, no
@@ -107,7 +107,7 @@ struct D2DeskSessionView: View {
                     LIButton("Minimise to Today", variant: .ghost, action: onMinimise)
                 }
                 LITextButton("Emergency", icon: .emergency, tone: .critical) { overriding = true }
-                    .accessibilityHint("Ends this Desk Lock without your Mac. Hold 5 seconds. Recorded as an override.")
+                    .accessibilityHint("Ends this Desk Lock without your Mac. Hold 3 seconds. Recorded as an override.")
             }
         case .confirmed, .overridden, .missed:
             LIButton("Back to Today", icon: .sun, variant: .secondary, action: onDone)

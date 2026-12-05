@@ -132,6 +132,6 @@ Every file passes `swiftc -parse` only. These APIs are most likely to need a twe
 
 ## Copy notes for the owner
 
-- The consent copy is v1 from §0.2. It omits "It can play even when your iPhone is on Silent." (pending V4 step 6). The Settings location reads "an alarm's Sound settings". "Who may hear it" was added as the explanation the brief asked for.
+- The consent copy is v1 from §0.2. It omits "It can play even when your iPhone is on Silent." (pending V4 step 6). The Settings location reads "an alarm's Sound settings". "Who will hear it" was added as the explanation the brief asked for. Owner edit 5 Dec 2026: "The sound comes from your iPhone's speaker. Anyone in the room will hear it." and "Who will hear it: …". Still copy version 1, pending owner approval.
 - GLOSSARY asks to label the proposed scope "PROPOSED · ENGINE CHANGE". In the app only one scope set shows at a time, chosen by the flag, so no label is shown. When the flag is OFF, nothing proposed is visible.
 - The Paused screen says "Shown on Today until you resume". It does not claim the Lock Screen or widgets, and it does not promise a wind-down reminder (S09b proposals that aren't implemented).

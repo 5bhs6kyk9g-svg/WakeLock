@@ -285,6 +285,11 @@ public enum AlarmArmingResolver {
 /// Deviation from the proposal, deliberately: the bracketed "It can play even when your iPhone is
 /// on Silent." sentence is NOT shown (it is pending device test V4 step 6; never claim what isn't
 /// verified), and the bracketed Settings location is filled with where this UI puts it.
+///
+/// Owner edit 5 Dec 2026: the speaker line now reads "The sound comes from your iPhone's speaker.
+/// Anyone in the room will hear it." and the who-hears line "Who will hear it: …". Still copy
+/// version 1: it has not shipped, and the whole copy is PENDING OWNER APPROVAL (no grant has been
+/// recorded on any released build). The Silent-mode sentence stays out pending device test V4.
 public enum AudibleConsentCopy {
     public static let version = 1
     public static let title = "If your Watch doesn't wake you"
@@ -293,11 +298,11 @@ public enum AudibleConsentCopy {
     public static let points = [
         "Your alarm starts silent, as usual.",
         "If you haven't held I'M UP after 5 minutes, the rest of that alarm plays a sound from your iPhone until you do. Stopping a single pulse on your Watch doesn't prevent this; only I'M UP does.",
-        "The sound comes from your iPhone's speaker, so anyone nearby may hear it.",
+        "The sound comes from your iPhone's speaker. Anyone in the room will hear it.",
         "When you confirm that a test alarm reached your Watch, your alarms go back to fully silent. If that confirmation is more than 30 days old, or iOS has updated since, the sound backup comes back until you confirm again.",
         "Desk Lock and work sessions never use this sound.",
     ]
-    public static let whoHears = "Who may hear it: anyone in the room or nearby, such as a partner, family or housemates."
+    public static let whoHears = "Who will hear it: anyone in the room or nearby, such as a partner, family or housemates."
     public static let changeLater = "You can change this any time in an alarm's Sound settings."
     public static let allow = "Allow sound after 5 minutes"
     public static let decline = "Keep silent"

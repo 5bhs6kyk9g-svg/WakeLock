@@ -385,7 +385,7 @@ struct EmergencyDisarmView: View {
 
     /// Three seconds (Figma, DESIGN.md): long enough not to happen by accident, short enough for
     /// a real emergency. The helper text under the button says "Hold for 3 seconds".
-    private let holdSeconds: Double = 3
+    private let holdSeconds: Double = HoldPurpose.emergency.seconds
 
     init(onBackHome: @escaping () -> Void) {
         self.onBackHome = onBackHome
@@ -436,7 +436,8 @@ struct EmergencyDisarmView: View {
         }
         .safeAreaInset(edge: .bottom) {
             VStack(spacing: 12) {
-                HoldToConfirm(title: "Hold to disarm", duration: holdSeconds) { disarm() }
+                HoldToConfirm(title: "Hold to disarm", duration: holdSeconds, confirmationTitle: "Emergency disarm?",
+                              confirmationMessage: "Removes every WakeLock alarm and pauses arming until you resume.") { disarm() }
                     .disabled(working)
                 Button("Keep my alarms") { dismiss() }
                     .buttonStyle(WLButtonStyle(kind: .outline))

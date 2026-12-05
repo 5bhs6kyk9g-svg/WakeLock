@@ -728,16 +728,23 @@ struct ImUpTextButton: View {
 struct HoldToConfirm: View {
     let title: String
     var duration: Double = 3
+    /// Alert shown before the VoiceOver / Switch Control action acts (they can't hold).
+    var confirmationTitle: String = "Are you sure?"
+    var confirmationMessage: String?
     let onConfirm: () -> Void
 
+    @State private var confirmAccessible = false
     @State private var holding = false
     @State private var progress: CGFloat = 0
     @State private var startedAt = Date()
     @State private var confirmedCount = 0
 
-    init(title: String, duration: Double = 3, onConfirm: @escaping () -> Void) {
+    init(title: String, duration: Double = 3, confirmationTitle: String = "Are you sure?",
+         confirmationMessage: String? = nil, onConfirm: @escaping () -> Void) {
         self.title = title
         self.duration = duration
+        self.confirmationTitle = confirmationTitle
+        self.confirmationMessage = confirmationMessage
         self.onConfirm = onConfirm
     }
 
@@ -779,11 +786,18 @@ struct HoldToConfirm: View {
             .sensoryFeedback(.success, trigger: confirmedCount)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(title)
-            .accessibilityHint("Double-tap to confirm.")
+            .accessibilityHint("Touch and hold for \(Int(duration.rounded())) seconds, or double-tap and confirm.")
             .accessibilityAddTraits(.isButton)
-            .accessibilityAction {
-                confirmedCount += 1
-                onConfirm()
+            .accessibilityAction { confirmAccessible = true }
+            .accessibilityAction(named: Text("Confirm")) { confirmAccessible = true }
+            .alert(confirmationTitle, isPresented: $confirmAccessible) {
+                Button("Confirm", role: .destructive) {
+                    confirmedCount += 1
+                    onConfirm()
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                if let confirmationMessage { Text(confirmationMessage) }
             }
 
             Text(holding ? "Release now to cancel." : "Hold for \(Int(duration.rounded())) seconds. Release to cancel.")

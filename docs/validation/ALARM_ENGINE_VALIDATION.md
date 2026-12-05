@@ -55,7 +55,7 @@ Banner for that case (engine): "No wake alarm is ringing. Your upcoming alarms s
 
 | Restriction | Own exit today | Where | Accessible? |
 |---|---|---|---|
-| **Desk Lock** session (Mac-dismissed, work or wake) | **Emergency override**, hold 5 s, recorded as override | Button: `WakeLock/Desk/DeskViews.swift:27` (in `DeskEndPanel`, shown on Home `WakeLock/Views/HomeView.swift:367-369` while ringing `:684-685` or due within the hour `:859`; also in `DeskSessionSheet` `WakeLock/Views/CommitmentsPreview.swift:119-128`). Sheet: `DeskViews.swift:147` (`OverrideSheet`), hold at `:170`. Engine: `WakeLock/Desk/AlarmEngine+Desk.swift:220` (`emergencyOverride`) | **Yes**: `accessibilityAction(named: "Override now")` at `DeskViews.swift:177`. |
+| **Desk Lock** session (Mac-dismissed, work or wake) | **Emergency override**, hold 3 s (was 5 s until the 5 Dec 2026 decision), recorded as override | Button: `WakeLock/Desk/DeskViews.swift:27` (in `DeskEndPanel`, shown on Home `WakeLock/Views/HomeView.swift:367-369` while ringing `:684-685` or due within the hour `:859`; also in `DeskSessionSheet` `WakeLock/Views/CommitmentsPreview.swift:119-128`). Sheet: `DeskViews.swift:147` (`OverrideSheet`), hold at `:170`. Engine: `WakeLock/Desk/AlarmEngine+Desk.swift:220` (`emergencyOverride`) | **Yes**: `accessibilityAction(named: "Override now")` in `OverrideSheet`, now behind a confirmation alert ("Override this Desk Lock?"). |
 | **Work Lock** session (iPhone-dismissed `kind == .work`) | No emergency exit, but the normal end is always available: the Home hold pill "I'M HERE" | `HomeView.swift:678-681`; engine `activePhoneOccurrence` `WakeLock/AlarmEngine.swift:398` | Yes (the hold pill has an accessible end). It is recorded as **kept**, not overridden: there is no "override" record for a Work Lock. Owner to decide whether that matters. |
 | **Bedtime distraction blocking** (Screen Time shield) | **Emergency unlock (hold 3 s)**, lifts the shield until wake-up, records the bedtime as overridden | Button: `WakeLock/Sleep/SleepSettingsViews.swift:68-71` (Settings › Distraction blocking › Block apps at bedtime, `CommitmentsPreview.swift:79-81` → `BlockingPreviewScreen` `:103-105`). Engine: `WakeLock/Sleep/BlockingManager.swift:121` (`emergencyUnlock`) | **No, gap.** The button's action is empty and the unlock is only a `simultaneousGesture(LongPressGesture(minimumDuration: 3))`, with no `accessibilityAction`, so VoiceOver / Switch Control users have no dependable way to trigger it. It is also shown only while `isShieldingNow` (`BlockingManager.swift:113`); if the extension applied a shield the app's own window calculation doesn't see, the button is hidden. The system-level exit (iOS Settings › Screen Time, remove WakeLock's access) always works and is mentioned in the footer (`SleepSettingsViews.swift:77`). **Not fixed here** (no UI changes on this branch). |
 | Sleep Focus | Not a WakeLock restriction: WakeLock cannot turn Focus on or off | `WakeLock/Sleep/AlarmEngine+Sleep.swift:8` | n/a |
@@ -77,7 +77,9 @@ The production **Settings › Emergency disarm** (`.allFuture`) remains a univer
 - **Existing installs:** no consent record, so nothing changes: same keys, nothing re-armed, until they go through the consent step.
 - A fallback-armed morning is keyed `-esc5` like any escalation, so turning the fallback on or off re-arms future mornings once (ringing ones are never touched).
 
-#### Consent copy proposal (copy version 1, for owner approval; copy only, no UI built)
+#### Consent copy proposal (copy version 1, PENDING OWNER APPROVAL; edited by the owner 5 Dec 2026)
+
+Status: still **copy version 1** (not shipped, not yet approved as a whole). Owner edits of 5 Dec 2026 applied below: the speaker sentence and the "Who will hear it" line. The Silent-mode sentence stays out pending device test V4. The UI is built behind `UIFlags.audibleFallbackConsent` (OFF) in `D2AudibleConsentView` (strings: `AudibleConsentCopy`, `Shared/Core/D2/AlarmConfig.swift`).
 
 > **If your Watch doesn't wake you**
 >
@@ -86,11 +88,13 @@ The production **Settings › Emergency disarm** (`.allFuture`) remains a univer
 > **If you allow sound:**
 > - Your alarm starts silent, as usual.
 > - If you haven't held I'M UP after 5 minutes, the rest of that alarm plays a sound from your iPhone until you do. Stopping a single pulse on your Watch doesn't prevent this; only I'M UP does.
-> - The sound comes from your iPhone's speaker, so anyone nearby may hear it. *[Pending V4 step 6: "It can play even when your iPhone is on Silent." Keep or remove this sentence based on the device result.]*
+> - The sound comes from your iPhone's speaker. Anyone in the room will hear it. *[Pending V4 step 6: "It can play even when your iPhone is on Silent." Keep or remove this sentence based on the device result.]*
 > - When you confirm that a test alarm reached your Watch, your alarms go back to fully silent. If that confirmation is more than 30 days old, or iOS has updated since, the sound backup comes back until you confirm again.
 > - Desk Lock and work sessions never use this sound.
 >
-> You can change this any time in Settings › *[location to be decided with the UI]*.
+> *Who will hear it:* anyone in the room or nearby, such as a partner, family or housemates.
+>
+> You can change this any time in an alarm's Sound settings. *(Location filled by the D2 UI.)*
 >
 > **[Allow sound after 5 minutes]**   **[Keep silent]**
 >

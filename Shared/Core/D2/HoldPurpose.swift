@@ -1,5 +1,9 @@
 // Direction 2 hold-to-confirm purposes (GLOSSARY "Holds", Figma LI/Hold to Confirm 5:123).
 //   End morning (I'M UP) 5 s · End early (Committed) 3 s · Emergency 3 s.
+// Owner decision 5 Dec 2026: EVERY emergency / override hold is 3 s and reads its duration from
+// `HoldPurpose.emergency.seconds`: the D2 Emergency hub, the bedtime unlock (D2 and the shared
+// v1.2 BlockingSection), the Desk Lock OverrideSheet (was 5 s) and the v1.2 Emergency disarm.
+// I'M UP (end morning) stays 5 s: it isn't an emergency.
 // The hold itself is the existing pure state machine `HoldToEnd` (Shared/Core/HoldToEnd.swift);
 // this file only fixes the durations, labels and accessibility names per purpose, so every screen
 // uses the same numbers. VoiceOver / Switch Control never hold: they use the named action, and the
