@@ -20,3 +20,4 @@ No production code changes on this branch. Designs: Figma file UbA3K4rpzwdduaT1A
 | DECISIONS.md | Owner decisions (preliminary) |
 | BRAND_LAUNCH.md | Brand-at-launch investigation (LOCK IN vs WakeLock) |
 | BRAND_NAMES.md | Name screening (67 names, App Store + USPTO) and shortlist |
+| MARKETING.md | Organic content strategy and repeatable formats |
