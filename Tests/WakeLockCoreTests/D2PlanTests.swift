@@ -218,7 +218,7 @@ final class D2PlanTests: XCTestCase {
 
     // MARK: Nesting (2h)
 
-    func testNestingOneLevelAndBudget() {
+    func testNestingOneLevelAndStructureOnly() {
         let work = window("work", .focus, 540, 240, .committed, title: "Work")
         let cw = window("cw", .creator, 660, 15, .committed)
         XCTAssertTrue(PlanNesting.canNest(child: cw, inside: work))
@@ -227,12 +227,92 @@ final class D2PlanTests: XCTestCase {
         XCTAssertFalse(PlanNesting.canNest(child: cw, inside: nestedParent), "one level deep")
         XCTAssertFalse(PlanNesting.canNest(child: window("x", .creator, 760, 30), inside: work), "must lie inside")
         XCTAssertFalse(PlanNesting.canNest(child: window("g", .custom, 660, 15), inside: work), "only Creator windows nest")
-        let budget = PlanNesting.budget(for: work, children: [])
-        XCTAssertEqual(budget.maxMinutes, 48)
-        XCTAssertEqual(budget.line(strictness: .committed, adding: 15), "Committed budget: up to 48 min in 2 windows. This uses 15 min.")
-        let used = PlanNesting.budget(for: work, children: [window("a", .creator, 600, 15, parent: "work"), window("b", .creator, 700, 15, parent: "work")])
-        XCTAssertFalse(used.allows(addingMinutes: 5), "2 windows max")
-        XCTAssertTrue(PlanNesting.budget(for: window("f", .focus, 540, 240, .flexible), children: []).allows(addingMinutes: 200))
+        XCTAssertTrue(PlanNesting.canNest(child: window("all", .creator, 540, 240), inside: work), "any length that fits")
+    }
+
+    /// Owner decision 5 Dec 2026: no 20 % / 2-window budget. Any number of windows, any length,
+    /// as long as each fits inside the parent, doesn't overlap another window and meets the
+    /// 15-min Screen Time minimum. Same rules at every strictness.
+    func testNoBudgetOnlyStructuralValidity() {
+        for strictness in [Strictness.flexible, .committed, .lockedIn] {
+            let work = window("work", .focus, 540, 240, strictness, title: "Work")
+            // Four windows covering 2 h of a 4 h Committed parent (was refused by the budget).
+            let ws = [window("a", .creator, 540, 30, parent: "work"), window("b", .creator, 600, 30, parent: "work"),
+                      window("c", .creator, 660, 30, parent: "work"), window("d", .creator, 720, 30, parent: "work")]
+            for w in ws { XCTAssertEqual(PlanNesting.issues(of: w, inside: work, siblings: ws), [], "\(strictness) \(w.id)") }
+            let long = window("long", .creator, 540, 200, parent: "work")
+            XCTAssertEqual(PlanNesting.issues(of: long, inside: work, siblings: []), [], "a long window is the person's choice")
+        }
+        let work = window("work", .focus, 540, 240, .committed, title: "Work")
+        let a = window("a", .creator, 600, 30, parent: "work", title: "Creator")
+        // Adjacent: fine. Overlapping: refused, naming the other window.
+        XCTAssertEqual(PlanNesting.issues(of: window("adj", .creator, 630, 30, parent: "work"), inside: work, siblings: [a]), [])
+        XCTAssertEqual(PlanNesting.issues(of: window("ov", .creator, 620, 30, parent: "work"), inside: work, siblings: [a]),
+                       [.overlaps(otherID: "a", otherTitle: "Creator")])
+        // Outside the parent, too short, not nestable.
+        XCTAssertEqual(PlanNesting.issues(of: window("out", .creator, 770, 30, parent: "work"), inside: work, siblings: []), [.outsideParent])
+        XCTAssertEqual(PlanNesting.issues(of: window("tiny", .creator, 600, 10, parent: "work"), inside: work, siblings: []),
+                       [.tooShort(minimumMinutes: 15)])
+        XCTAssertEqual(PlanNesting.minimumWindowMinutes, 15)
+        XCTAssertEqual(PlanNesting.issues(of: window("g", .custom, 600, 30), inside: work, siblings: []), [.notNestable])
+        // A window across midnight inside a parent across midnight (ARCHITECTURE A2 example 3).
+        let late = window("late", .focus, 1260, 210, .committed, title: "Late build")   // 21:00–00:30
+        XCTAssertEqual(PlanNesting.issues(of: window("m", .creator, 1430, 20, parent: "late"), inside: late, siblings: []), [])
+        XCTAssertEqual(PlanNesting.Issue.tooShort(minimumMinutes: 15).message(parentTitle: "Work"),
+                       "A window needs at least 15 min. Screen Time can't run a shorter one.")
+    }
+
+    // MARK: Scoped deltas (A2)
+
+    func testWindowLiftsOnlyWhatItNamesAndUnrelatedRestrictionsRemain() {
+        let work = window("work", .focus, 540, 240, .committed, title: "Work")   // 9:00–13:00
+        let blocked: Set<PlanRestriction> = [.instagram, .tiktok, "messages", "youtube", "news"]
+        let cw = PlanNestedWindow(window: window("cw", .creator, 660, 15, parent: "work"))   // 11:00–11:15
+        XCTAssertEqual(cw.lifts, [.instagram, .tiktok])
+        let during = PlanNesting.effectiveRestrictions(parent: work, parentBlocked: blocked, windows: [cw], atMinute: 665)
+        XCTAssertEqual(during, ["messages", "youtube", "news"], "Messages, YouTube and news stay as Work set them")
+        XCTAssertEqual(PlanNesting.effectiveRestrictions(parent: work, parentBlocked: blocked, windows: [cw], atMinute: 659), blocked)
+        XCTAssertEqual(PlanNesting.effectiveRestrictions(parent: work, parentBlocked: blocked, windows: [cw], atMinute: 675), blocked,
+                       "11:15: restored")
+        XCTAssertEqual(PlanNesting.effectiveRestrictions(parent: work, parentBlocked: blocked, windows: [cw], atMinute: 800), [],
+                       "outside the parent nothing applies")
+        // A window naming something the parent doesn't block changes nothing (and the editor can say so).
+        let onlyIG: Set<PlanRestriction> = ["messages", .instagram]
+        XCTAssertEqual(PlanNesting.effectiveRestrictions(parent: work, parentBlocked: onlyIG, windows: [cw], atMinute: 665), ["messages"])
+        XCTAssertEqual(PlanNesting.liftsWithoutEffect(cw, parentBlocked: onlyIG), [.tiktok])
+        XCTAssertEqual(PlanNesting.scopeLine(parentTitle: "Work", liftNames: ["Instagram", "TikTok"], minutes: 15),
+                       "Work's other blocks stay on. Only Instagram and TikTok change, for 15 min.")
+    }
+
+    func testTwoWindowsAndAdjacentWindowsEachLiftOnlyTheirOwn() {
+        let work = window("work", .focus, 540, 240, .committed, title: "Work")
+        let blocked: Set<PlanRestriction> = [.instagram, .tiktok, "youtube", "messages"]
+        let ig = PlanNestedWindow(window: window("ig", .creator, 600, 30, parent: "work"), lifts: [.instagram])       // 10:00–10:30
+        let yt = PlanNestedWindow(window: window("yt", .creator, 630, 30, parent: "work"), lifts: ["youtube"])        // 10:30–11:00, adjacent
+        let tt = PlanNestedWindow(window: window("tt", .creator, 720, 20, parent: "work"), lifts: [.tiktok])          // 12:00–12:20
+        let all = [ig, yt, tt]
+        XCTAssertEqual(PlanNesting.issues(of: yt.window, inside: work, siblings: all.map(\.window)), [], "adjacent windows are valid")
+        func at(_ m: Int) -> Set<PlanRestriction> { PlanNesting.effectiveRestrictions(parent: work, parentBlocked: blocked, windows: all, atMinute: m) }
+        XCTAssertEqual(at(610), [.tiktok, "youtube", "messages"])
+        XCTAssertEqual(at(629), [.tiktok, "youtube", "messages"])
+        XCTAssertEqual(at(630), [.instagram, .tiktok, "messages"], "hand-off at 10:30: Instagram back on, YouTube off")
+        XCTAssertEqual(at(700), blocked, "between windows the parent's full set applies")
+        XCTAssertEqual(at(725), [.instagram, "youtube", "messages"])
+        XCTAssertEqual(at(740), blocked)
+    }
+
+    func testRemovingAWindowRestoresTheParent() {
+        let work = window("work", .focus, 540, 240, .committed, title: "Work")
+        let blocked: Set<PlanRestriction> = [.instagram, .tiktok, "messages"]
+        let a = PlanNestedWindow(window: window("a", .creator, 600, 30, parent: "work"))
+        let b = PlanNestedWindow(window: window("b", .creator, 700, 30, parent: "work"))
+        XCTAssertEqual(PlanNesting.effectiveRestrictions(parent: work, parentBlocked: blocked, windows: [a, b], atMinute: 610), ["messages"])
+        let afterRemoval = [b]
+        XCTAssertEqual(PlanNesting.effectiveRestrictions(parent: work, parentBlocked: blocked, windows: afterRemoval, atMinute: 610), blocked)
+        XCTAssertEqual(PlanNesting.effectiveRestrictions(parent: work, parentBlocked: blocked, windows: afterRemoval, atMinute: 710), ["messages"])
+        // A window of another parent never affects this one.
+        let other = PlanNestedWindow(window: window("o", .creator, 600, 30, parent: "study"))
+        XCTAssertEqual(PlanNesting.effectiveRestrictions(parent: work, parentBlocked: blocked, windows: [other], atMinute: 610), blocked)
     }
 
     // MARK: Edit timing

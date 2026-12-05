@@ -15,7 +15,7 @@ File `UbA3K4rpzwdduaT1AcSQWE`. Page 06 is Direction 2. Page 05 is Direction 1; t
 | `PlanCreateSheet` · details | 2e sheet `54:4414`, 2i SE 375 `54:4797` | Name, type chips, time pickers, repeat (Once / Weekdays / Daily / Custom), strictness (window types only). |
 | `PlanCreateSheet` · confirm | 2f confirm `54:4514` | Dial preview, summary lines (GLOSSARY alarm copy), "Commit" with a lock icon, "More alarm options". |
 | `PlanRootView` conflict panel | 2g conflict while dragging `54:4593` | "Overlaps Work · 30 min", the explanation from the ladder, the resolution buttons, "Nothing changes until you choose." |
-| `PlanNestedWindowSheet` | 2h nested exception `54:4705` | "Inside Work · recommended" or "Replace Work for this time", plus the budget line. Flag only, preview only. |
+| `PlanNestedWindowSheet` | 2h nested exception `54:4705` | "Inside Work · recommended" (with "Work's other blocks stay on. Only Instagram and TikTok change, for 15 min.") or "Replace Work for this time", plus any structural problem. No budget. Flag only, preview only. |
 | `PlanCommitmentEditorSheet` | D1 20 editor `55:4640` | Summary rows. "Edit time, repeat and alarm" opens the existing `ScheduleEditorView`. On/Off toggle, sleep actions, loosening table (windows only). |
 | `PlanSkipRestSheet` | D1 22 skip/rest `55:4779` | Skip today or tomorrow, or make it a rest day. See "Skip and rest" below. |
 | list fallback | 1h pattern | Shown at accessibility text sizes or when VoiceOver is on (`DialListModel.prefersList`). Ordered rows. The adjustable action moves a row ±5 min (staged), and a double tap opens it. |
@@ -23,7 +23,7 @@ File `UbA3K4rpzwdduaT1AcSQWE`. Page 06 is Direction 2. Page 05 is Direction 1; t
 The pure logic lives in `Shared/Core/D2/`:
 - `PlanModel.swift`: types, the feature gate, the builder, week rows and the list model.
 - `PlanPrecedence.swift`: the ladder and conflicts.
-- `PlanNesting.swift`: A2 nesting, budget and edit timing.
+- `PlanNesting.swift`: A2 nesting (structure only, no budget), scoped deltas and edit timing.
 - `PlanExceptions.swift`: skip and rest rules, the log and the filter.
 - `PlanEdit.swift`: gesture or draft → engine call, the confirm summary and the drawing helpers.
 
@@ -84,7 +84,14 @@ Which overlaps count as conflicts:
 - Parent/child pairs never conflict.
 - Back-to-back blocks never conflict.
 
-Nested exceptions are one level deep. Only a Creator window can nest, and only inside a Focus or Custom window. The Committed budget (20 % of the parent, 2 windows) comes from the design and **needs owner confirmation**.
+Nested exceptions are one level deep. Only a Creator window can nest, and only inside a Focus or Custom window. Still behind `UIFlags.creatorWindows` (OFF).
+
+**No budget (owner decision, 5 Dec 2026).** The earlier "20 % of the parent in at most 2 windows" is removed. People set their own windows in advance: any number, any length that fits; the app enforces that plan and imposes no productivity rules. `PlanNesting.issues` checks structure only:
+- inside the parent (it may be as long as the parent);
+- no overlap with another window of the same parent (back to back is fine);
+- at least 15 min (`PlanNesting.minimumWindowMinutes`). This is a platform limit, not a rule: each window is a DeviceActivity interval, `DeviceActivityCenter` refuses intervals that are too short (`MonitoringError.intervalTooShort`), and the minimum is reported as about 15 min (ARCHITECTURE A2 › Limits; confirm in PoC "DA-L").
+
+**Scoped deltas (A2).** A window lifts only the restrictions it names (`PlanNestedWindow.lifts`; a Creator window lifts Instagram and TikTok) while it is active. `PlanNesting.effectiveRestrictions` = parent's blocked set − lifts of the windows active at that minute, so an unrelated restriction of the parent (Messages, YouTube, news) stays on, adjacent windows hand off cleanly, and removing a window restores the parent's full set. A name the parent doesn't block changes nothing (`liftsWithoutEffect`). Tests: `D2PlanTests` (structure only, unrelated restriction remains, two windows, adjacent windows, window removal restores).
 
 With the flags OFF, Sleep is the only block that can conflict, so the conflict panel is mostly dormant in v1.2. The logic is fully tested.
 
