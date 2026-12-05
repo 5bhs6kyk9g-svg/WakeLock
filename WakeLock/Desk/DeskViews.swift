@@ -305,10 +305,12 @@ struct AttendanceView: View {
         case .override: return "Overridden"
         case .missed: return "Missed"
         case .unverified: return "Not verified"
+        case .skipped: return "Skipped · not counted"
+        case .rest: return "Rest day · not counted"
         }
     }
 
     private func color(_ r: AttendanceRecord) -> Color {
-        switch r.outcome { case .atDesk: .statusArmed; case .override: .statusWarning; case .missed: .statusCritical; case .unverified: .textSecondary }
+        switch r.outcome { case .atDesk: .statusArmed; case .override: .statusWarning; case .missed: .statusCritical; case .unverified, .skipped, .rest: .textSecondary }
     }
 }

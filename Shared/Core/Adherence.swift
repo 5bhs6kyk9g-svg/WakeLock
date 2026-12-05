@@ -23,12 +23,22 @@
 //    on it is resolved yet, neither extend nor break it. Today counts as soon as its recorded
 //    commitments are all kept (and breaks it if one is missed or overridden).
 //  - A bedtime belongs to the evening it starts (00:10 counts for the evening before).
+//  - D2 planned exceptions (`UIFlags.oneDaySkips`): SKIPPED (one occurrence skipped before it
+//    started) and REST (paused by a planned rest day) records are NEUTRAL. They are left out
+//    before a day's status is worked out, so they are never kept, never missed and never counted
+//    in the adherence ratio. A day whose only records are planned exceptions is a REST or
+//    SKIPPED day: it neither extends nor breaks the streak (the streak continues across it).
+//    Commitments that stay on during a rest day (Wake, Sleep) still count as usual.
 import Foundation
 
 // AdherenceCategory lives in DeskLock.swift (next to AttendanceRecord, which the Mac app also compiles).
 
 public enum DayStatus: String, Codable, Hashable, Sendable {
     case success, missed, overridden, unverified
+    /// Only planned rest-day records (D2). Neutral.
+    case rest
+    /// Only planned skips (D2). Neutral.
+    case skipped
     case pending        // today, nothing resolved yet
     case unscheduled
     case future
@@ -65,6 +75,12 @@ public enum Adherence {
     public static func status(of records: [AttendanceRecord], day: DayStamp, today: DayStamp) -> DayStatus {
         if day > today { return .future }
         if records.isEmpty { return day == today ? .pending : .unscheduled }
+        let planned = records.filter { $0.outcome.isPlannedException }
+        if !planned.isEmpty {
+            let counted = records.filter { !$0.outcome.isPlannedException }
+            if counted.isEmpty { return planned.contains { $0.outcome == .rest } ? .rest : .skipped }
+            return status(of: counted, day: day, today: today)
+        }
         if records.contains(where: { $0.outcome == .missed }) { return .missed }
         if records.contains(where: { $0.outcome == .override }) { return .overridden }
         if records.contains(where: { $0.outcome == .unverified }) { return .unverified }
@@ -112,7 +128,7 @@ public enum Adherence {
             switch status(of: byDay[stamp] ?? [], day: stamp, today: today) {
             case .success: run += 1; longest = max(longest, run)
             case .missed, .overridden: run = 0
-            case .unverified, .pending, .unscheduled, .future: break
+            case .unverified, .rest, .skipped, .pending, .unscheduled, .future: break
             }
             guard let next = calendar.date(byAdding: .day, value: 1, to: d) else { break }
             d = next

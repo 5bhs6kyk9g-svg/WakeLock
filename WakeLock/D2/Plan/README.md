@@ -88,29 +88,23 @@ Nested exceptions are one level deep. Only a Creator window can nest, and only i
 
 With the flags OFF, Sleep is the only block that can conflict, so the conflict panel is mostly dormant in v1.2. The logic is fully tested.
 
-## Skip and rest (needs owner attention)
+## Skip and rest (approved 5 Dec 2026; flag OFF until device tests)
 
-The audit found no per-day exception for a repeating schedule in the engine.
-- **One-off commitment:** "Skip" works today. It uses the existing `setEnabled(id, false)`, and the copy says so ("It won't ring and isn't counted as missed").
-- **Repeating commitment, and rest days:** shown, explained and **disabled**. They are behind `PlanFlags.oneDaySkips`, which is OFF.
+The owner approved one-day skips and rest days **subject to comprehensive engine testing**. The additive engine change is implemented and unit-tested; `UIFlags.oneDaySkips` stays **OFF** until the device tests (docs/D2_IMPLEMENTATION.md §9, S1–S10) pass. With the flag OFF the engine reads an empty log, so every path is exactly v1.2.
 
-The pure parts are ready:
-- `PlanExceptionLog`;
-- `PlanSkipRules`: Committed 2 skips a week before the start; Locked In only the evening before; a rest day pauses Desk, Work, Focus and Creator but keeps Sleep and Wake;
-- `PlanSkipFilter.apply`: drops an occurrence only when every schedule merged into it is skipped.
+- **One-off commitment:** "Skip" uses the existing `setEnabled(id, false)` (unchanged, works with the flag OFF).
+- **Repeating commitment, and rest days** (flag ON): saved through `AlarmEngine.applyPlanException(_:)`.
 
-To turn this on, all of the following are needed:
-1. Owner approval of the additive engine change (ARCHITECTURE §3.2).
-2. In `WakeLock/AlarmEngine.swift` › `reconcile` (currently line 496: `planned = Planner.occurrences(for: armedSchedules, …)`), wrap the result behind the flag:
-   ```swift
-   planned = PlanSkipFilter.apply(Planner.occurrences(for: armedSchedules, settings: settings, now: now, calendar: calendar,
-                                                      days: max(8, settings.armAhead + 2)),
-                                  log: PlanExceptionStore.load(), schedules: schedules, calendar: calendar)
-   ```
-   Then call `reconcile(reason: "plan exception")` after each save. `PlanExceptionStore.save` writes only while the flag is ON.
-3. Adherence must record `skipped` (neutral). The missed-session paths that call `Planner.occurrences` (e.g. `recordPausedCommitments`, the missed-session recorder) must skip the same occurrences, so a skip is never recorded as missed or overridden.
-4. Move `PlanFlags.oneDaySkips` into `UIFlags` as `static let oneDaySkips = false`. Then make `PlanFlags.oneDaySkips` return `UIFlags.oneDaySkips`.
-5. Device tests: skip tomorrow's repeating wake, and check it doesn't ring while the next day still does. Repeat across midnight and with a merged sequence.
+How the engine does it (`WakeLock/AlarmEngine.swift`, pure parts in `Shared/Core/D2/PlanExceptions.swift`):
+1. **Plan filter.** In `reconcileOnce`, `planned = PlanSkipFilter.apply(Planner.occurrences(…), log: planExceptions, schedules:, calendar:, protecting: PlanSkipLock.protectedKeys(…))`. An occurrence leaves the plan only when every schedule merged into it is skipped (or rest-paused) on its start day. The unchanged Reconciler then cancels its alarms; removing the skip puts it back in the plan and the next reconcile re-arms it. Tracked sequences that are ringing, running or start within the 60-s lead are protected and never dropped.
+2. **Guard.** `PlanSkipLock.refusal` refuses adding a skip / rest day for a sequence that is ringing, running or starts within 60 s ("A skip is made before that. To end it now, use I'M UP or Emergency."). Removing is allowed while an affected sequence hasn't started.
+3. **Recorders.** `recordPausedCommitments` (Emergency pause) and `recordMissedSessions` leave skipped sequences out, so a skip is never recorded as overridden or missed. `recordPlannedExceptions` writes a neutral `skipped` / `rest` attendance record once the start has passed (look-back 7 days; a sequence that still ran gets its own record).
+4. **Adherence.** `AttendanceRecord.Outcome.skipped` / `.rest` are neutral: `Adherence.status` leaves them out, a day with only those is `DayStatus.rest` / `.skipped` (not counted, streak continues across it), and Progress leaves them out of marks, kept / resolved and the adherence ratio ("Rest day" / "Skipped" on the day). Wake and Sleep stay on rest days and still count.
+5. **Persistence.** `PlanExceptionStore` (`d2.plan.exceptions.v1`, JSON, pruned to 14 days), written only while the flag is ON. An upgrade has no value → empty log → nothing changes and nothing re-arms.
+
+Rules kept from the pure layer: `PlanSkipRules` (Committed 2 skips a week before the start; Locked In only the evening before; a rest day pauses Desk, Work, Focus and Creator but keeps Sleep and Wake). Bedtime blocking and bedtime records are not affected by a skip (known limitation).
+
+Tests: `Tests/WakeLockCoreTests/D2SkipEngineTests.swift` (12 tests: skip while armed / unskip, 60-s lock, protected sequences, rest day across DST, skip + Emergency, merged morning, 720 cap, persistence, upgrade, recorders, streaks, adherence ratio) plus the filter tests in `D2PlanTests.swift`.
 
 ## Integration (exact)
 
@@ -155,7 +149,7 @@ No SwiftUI code in this area has been type-checked; Linux has no iOS SDK. Every 
 4. **Draw a 9 h arc.** The create sheet opens with type Sleep. Commit creates a Wake with your own bedtime. Draw a 1 h arc: you get Wake at its start.
 5. **Create a Desk Lock** with no Mac paired. The warning shows. Commit, and it is armed as before.
 6. **"More alarm options"** opens the existing editor. Saving there closes the Plan flow.
-7. **Skip a one-off.** It turns off, and no missed record appears. On a repeating commitment the option is disabled, with the reason. "Make tomorrow a rest day" is disabled, with the reason.
+7. **Skip a one-off.** It turns off, and no missed record appears. With `oneDaySkips` OFF, the repeating skip and "Make tomorrow a rest day" are disabled, with the reason. With it ON, see S1–S10 in docs/D2_IMPLEMENTATION.md §9.
 8. **Week.** The seven rows match the alarms. Tapping Today or Tomorrow switches the segment, and another day opens its dial with "Week" back.
 9. **Accessibility.**
    - At AX5 text or with VoiceOver, the ordered list replaces the dial.

@@ -493,8 +493,16 @@ final class AlarmEngine: ObservableObject {
         ledger.pruneDismissed(now: now)
         // DECISIONS #4: the consented five-minute fallback is applied here, at arming time, never
         // stored into a schedule (armedSchedules returns the stored schedules without consent).
-        planned = Planner.occurrences(for: armedSchedules, settings: settings, now: now, calendar: calendar,
-                                      days: max(8, settings.armAhead + 2))
+        // D2 one-day skips / rest days (ARCHITECTURE §3.2, `UIFlags.oneDaySkips`, OFF): fully
+        // skipped occurrences leave the plan, so the Reconciler cancels their alarms and re-arms
+        // them if the skip is removed. Ringing / running / imminent tracked sequences are
+        // protected. With the flag OFF the log is empty and `apply` returns the planner output.
+        planned = PlanSkipFilter.apply(Planner.occurrences(for: armedSchedules, settings: settings, now: now, calendar: calendar,
+                                                           days: max(8, settings.armAhead + 2)),
+                                       log: planExceptions, schedules: schedules, calendar: calendar,
+                                       protecting: PlanSkipLock.protectedKeys(ledger: ledger,
+                                                                              alerting: Set(systemAlarms.filter(\.isAlerting).map(\.id)),
+                                                                              now: now))
 
         if authorization == .notDetermined, !enabledSchedules.isEmpty {
             do { authorization = try await manager.requestAuthorization() } catch {
@@ -554,6 +562,7 @@ final class AlarmEngine: ObservableObject {
         for id in plan.cancel { cancelQuietly(id) }
         recordMissedSessions(now: now, dropping: Array(plan.dropKeys))
         for key in plan.dropKeys { ledger.occurrences[key] = nil }
+        recordPlannedExceptions(now: now)
         if !plan.forget.isEmpty {
             for key in ledger.occurrences.keys {
                 ledger.occurrences[key]?.alarms = ledger.occurrences[key]?.alarms.filter { !plan.forget.contains($0.key) } ?? [:]
@@ -1149,7 +1158,10 @@ final class AlarmEngine: ObservableObject {
         let since = (defaults.object(forKey: Key.pausedSince) as? Date) ?? now
         guard now > since else { return }
         let days = Int(now.timeIntervalSince(since) / 86_400) + 2
-        let missed = Planner.occurrences(for: armedSchedules, settings: settings, now: since, calendar: calendar, days: days)
+        // A planned skip / rest day is not an override (it is recorded as neutral instead).
+        let missed = PlanSkipFilter.apply(Planner.occurrences(for: armedSchedules, settings: settings, now: since,
+                                                              calendar: calendar, days: days),
+                                          log: planExceptions, schedules: schedules, calendar: calendar)
             .filter { $0.start > since && $0.start <= now }
         let known = Set(attendance.map(\.sessionKey))
         for occ in missed where !known.contains(occ.key) && !ledger.isDismissed(occ) {
@@ -1158,6 +1170,53 @@ final class AlarmEngine: ObservableObject {
             recordAttendance(armed, outcome: .override, method: nil, at: occ.start)
         }
         defaults.set(now, forKey: Key.pausedSince)
+    }
+
+    // MARK: - One-day skips and rest days (D2, ARCHITECTURE §3.2; `UIFlags.oneDaySkips`, OFF)
+
+    /// The skip / rest-day log the engine plans with. Always empty while the flag is OFF, so
+    /// every path is exactly v1.2. An install upgrading from v1.2 has no log (empty).
+    var planExceptions: PlanExceptionLog {
+        UIFlags.oneDaySkips ? PlanExceptionStore.load() : PlanExceptionLog()
+    }
+
+    /// Adds or removes a one-day skip or a rest day, then re-arms. Returns why it was refused
+    /// (nothing saved), or nil when saved. Refused while the flag is OFF, and for a sequence that
+    /// is ringing, running or starts within the 60-s lead (`PlanSkipLock`).
+    @discardableResult
+    func applyPlanException(_ change: PlanSkipLock.Change) -> String? {
+        guard UIFlags.oneDaySkips else { return "Skipping one day isn't available in this version." }
+        guard ensureStateLoaded() else { return "Not saved: unlock your iPhone and try again." }
+        let now = Date()
+        let raw = Planner.occurrences(for: armedSchedules, settings: settings, now: now, calendar: calendar,
+                                      days: max(8, settings.armAhead + 2))
+        if let reason = PlanSkipLock.refusal(change, planned: raw, ledger: ledger,
+                                             alerting: Set(systemAlarms.filter(\.isAlerting).map(\.id)),
+                                             schedules: schedules, calendar: calendar, now: now) {
+            log.log("Plan exception refused (\(change.day)): \(reason)")
+            return reason
+        }
+        PlanExceptionStore.save(PlanSkipLock.applying(change, to: PlanExceptionStore.load(), now: now))
+        log.log("Plan exception saved: \(change)")
+        Task { await reconcile(reason: "plan exception") }
+        return nil
+    }
+
+    /// Writes neutral "skipped" / "rest" records for skipped sequences whose start has passed
+    /// (look-back 7 days). Sequences still tracked in the ledger, or already recorded, are left
+    /// to their own kept / missed / overridden record.
+    private func recordPlannedExceptions(now: Date) {
+        let exceptions = planExceptions
+        guard !exceptions.entries.isEmpty else { return }
+        let since = now.addingTimeInterval(-7 * 86_400)
+        let past = Planner.occurrences(for: armedSchedules, settings: settings, now: since, calendar: calendar, days: 9)
+        let known = Set(attendance.map(\.sessionKey)).union(ledger.occurrences.keys)
+        let records = PlanSkipFilter.plannedRecords(occurrences: past, log: exceptions, schedules: schedules, calendar: calendar,
+                                                    now: now, knownKeys: known, label: { sessionLabel($0) })
+        guard !records.isEmpty else { return }
+        attendance = (attendance + records).sorted { $0.scheduledStart > $1.scheduledStart }
+        AttendanceStore.save(attendance)
+        log.log("\(records.count) planned skip / rest-day record(s) saved (neutral)")
     }
 
     // MARK: - AlarmKit state

@@ -40,9 +40,11 @@ enum UIFlags {
     /// Onboarding paywall's one-time exit offer (PW-X). Pricing undecided; also needs the paywall
     /// (subscriptions) to be on.
     static let exitOffer = false
-    /// Plan: skip one day of a REPEATING alarm, and rest days. Needs the additive engine change in
-    /// ARCHITECTURE §3.2 (the engine must read `PlanExceptionStore` through `PlanSkipFilter`);
-    /// turning this on alone would show skips that don't happen. See WakeLock/D2/Plan/README.md.
+    /// Plan: skip one day of a REPEATING alarm, and rest days. Owner APPROVED the additive engine
+    /// change (ARCHITECTURE §3.2) on 5 Dec 2026, subject to engine testing. It is implemented: the
+    /// engine reads `PlanExceptionStore` through `PlanSkipFilter` only while this is ON
+    /// (`AlarmEngine.planExceptions`), so OFF is exactly v1.2. Stays OFF until the device tests in
+    /// docs/D2_IMPLEMENTATION.md §9 (S1–S10) pass. See WakeLock/D2/Plan/README.md.
     static let oneDaySkips = false
     /// Onboarding reveal + paywall. Subscriptions stay OFF (`SubscriptionStore.isEnabled == false`).
     @MainActor static var paywall: Bool { SubscriptionStore.isEnabled }

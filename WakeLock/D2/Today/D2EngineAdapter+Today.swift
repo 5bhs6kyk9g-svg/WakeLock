@@ -29,6 +29,7 @@ extension D2EngineAdapter {
             case .atDesk: out.status = .kept
             case .missed: out.status = .missed
             case .override: out.status = .skipped     // emergency exit: never framed as a failure
+            case .skipped, .rest: out.status = .skipped   // planned: neutral
             case .unverified: break
             }
             return out
@@ -56,7 +57,7 @@ extension D2EngineAdapter {
     static func keptToday(_ engine: AlarmEngine, now: Date) -> TodayKeptCount? {
         let cal = Calendar.autoupdatingCurrent
         let today = engine.attendance.filter {
-            $0.category != .bedtime && $0.outcome != .unverified && cal.isDate($0.scheduledStart, inSameDayAs: now)
+            $0.category != .bedtime && $0.outcome != .unverified && !$0.outcome.isPlannedException && cal.isDate($0.scheduledStart, inSameDayAs: now)
         }
         guard !today.isEmpty else { return nil }
         return TodayKeptCount(kept: today.filter(\.isCompleted).count, total: today.count)

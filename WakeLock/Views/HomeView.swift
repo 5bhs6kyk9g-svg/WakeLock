@@ -1047,6 +1047,8 @@ struct WakeUpSuccessView: View {
                 CheckRow(status: .warn, title: "Bedtime last night", subtitle: "Blocking overridden", value: nil)
             case .unverified:
                 CheckRow(status: .pending, title: "Bedtime last night", subtitle: "Not verified · no Apple Health data", value: nil)
+            case .skipped, .rest:
+                CheckRow(status: .pending, title: "Bedtime last night", subtitle: "Planned rest · not counted", value: nil)
             }
         } else if engine.lastNightPlannedBedtime(now: now) != nil {
             CheckRow(status: .pending, title: "Bedtime last night",

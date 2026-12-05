@@ -299,6 +299,14 @@ public struct AttendanceRecord: Codable, Hashable, Sendable, Identifiable {
         case override        // emergency override / emergency unlock
         case missed          // sequence ran out, or bedtime verifiably late
         case unverified      // bedtime with no check-in and no Health data: not counted either way
+        /// D2 one-day skip (PlanSkipFilter, `UIFlags.oneDaySkips`): the occurrence was skipped
+        /// before it started. Neutral: neither kept nor missed, never breaks a streak.
+        case skipped
+        /// D2 rest day: the commitment was paused by a rest day the person planned. Neutral.
+        case rest
+
+        /// Planned exceptions (skip, rest day): left out of every adherence count and streak.
+        public var isPlannedException: Bool { self == .skipped || self == .rest }
     }
     public enum Method: String, Codable, Sendable {
         case qr, code, lan, intent     // Mac proof
@@ -350,10 +358,11 @@ public struct AttendanceRecord: Codable, Hashable, Sendable, Identifiable {
 
 public enum Attendance {
     /// Consecutive Desk Lock / work sessions proved at the desk, newest first. Overrides and
-    /// misses break it. (Per-day streaks across all commitments: `Adherence`.)
+    /// misses break it; planned skips and rest days are passed over (neutral). (Per-day streaks across all commitments: `Adherence`.)
     public static func streak(_ records: [AttendanceRecord]) -> Int {
         var n = 0
         for r in records.filter({ $0.category == .work }).sorted(by: { $0.scheduledStart > $1.scheduledStart }) {
+            if r.outcome.isPlannedException { continue }   // a planned skip / rest day is neutral
             guard r.outcome == .atDesk else { break }
             n += 1
         }

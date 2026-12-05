@@ -11,6 +11,7 @@ extension DayStatus {
         case .missed: return .statusCritical
         case .overridden: return .statusWarning
         case .unverified: return .textTertiary
+        case .rest, .skipped: return .textQuaternary
         case .pending: return .textQuaternary
         case .unscheduled, .future: return .clear
         }
@@ -21,6 +22,8 @@ extension DayStatus {
         case .missed: return "Missed"
         case .overridden: return "Overridden"
         case .unverified: return "Not verified"
+        case .rest: return "Rest day"
+        case .skipped: return "Skipped"
         case .pending: return "Today"
         case .unscheduled: return "Nothing scheduled"
         case .future: return "Upcoming"

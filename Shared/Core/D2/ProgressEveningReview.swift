@@ -156,6 +156,8 @@ public struct EveningReviewBook: Codable, Equatable, Sendable {
             case .missed: return "\(name) missed"
             case .override: return "\(name) · emergency"
             case .unverified: return "\(name) not verified"
+            case .skipped: return "\(name) skipped"
+            case .rest: return "\(name) · rest day"
             }
         }.joined(separator: D2Format.separator)
     }

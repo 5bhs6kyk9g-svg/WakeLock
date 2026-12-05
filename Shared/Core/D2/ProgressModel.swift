@@ -282,6 +282,12 @@ public enum ProgressModel {
 
     // MARK: Evidence of one record
 
+    /// Records that count: planned skips and rest days (D2, `UIFlags.oneDaySkips`) are neutral,
+    /// so they are left out of marks, kept / resolved counts and the adherence ratio.
+    public static func countable(_ rs: [AttendanceRecord]) -> [AttendanceRecord] {
+        rs.filter { !$0.outcome.isPlannedException }
+    }
+
     public static func evidence(of r: AttendanceRecord) -> ProgressEvidence {
         if r.outcome == .unverified { return .notVerified }
         if r.category == .bedtime && r.method == .checkIn { return .userConfirmed }
@@ -293,7 +299,9 @@ public enum ProgressModel {
         case .atDesk: return evidence(of: r) == .userConfirmed ? .confirmed : .kept
         case .missed: return .missed
         case .override: return .emergency
-        case .unverified: return .notVerified
+        // Planned skips / rest days are filtered out before marks are drawn (`countable`); this
+        // case only keeps the switch exhaustive.
+        case .unverified, .skipped, .rest: return .notVerified
         }
     }
 
@@ -310,6 +318,8 @@ public enum ProgressModel {
 
     public static func day(_ stamp: DayStamp, records: [AttendanceRecord], allRecords: [AttendanceRecord],
                            today: DayStamp, calendar: Calendar, style clock: D2Format.ClockStyle) -> ProgressDay {
+        let planned = records.filter { $0.outcome.isPlannedException }
+        let records = countable(records)
         let sorted = records.sorted { ($0.scheduledStart, $0.sessionKey) < ($1.scheduledStart, $1.sessionKey) }
         let marks = sorted.map { mark(for: $0, calendar: calendar, style: clock) }
         let kept = marks.filter { $0.style == .kept || $0.style == .confirmed }.count
@@ -322,7 +332,9 @@ public enum ProgressModel {
         let count: String
         var secondary: String?
         if resolved == 0 {
-            count = notVerified > 0 ? "Not verified" : (isToday ? "Nothing yet" : "Nothing recorded")
+            if notVerified > 0 { count = "Not verified" }
+            else if !planned.isEmpty { count = planned.contains { $0.outcome == .rest } ? "Rest day" : "Skipped" }
+            else { count = isToday ? "Nothing yet" : "Nothing recorded" }
         } else {
             count = "\(kept) of \(resolved) " + (isToday ? "so far" : "kept")
             if notVerified > 0 { secondary = "+\(notVerified) not verified" }
@@ -398,7 +410,7 @@ public enum ProgressModel {
         }
         let byDay = Dictionary(grouping: records, by: { Adherence.day(of: $0, calendar: calendar) })
         let days = stamps.map { day($0, records: byDay[$0] ?? [], allRecords: records, today: today, calendar: calendar, style: clock) }
-        let inWeek = days.flatMap { d in (byDay[d.day] ?? []) }
+        let inWeek = countable(days.flatMap { d in (byDay[d.day] ?? []) })
         let rows = metricRows(inWeek, context: context, perPeriod: "week", slashed: true)
         let kept = days.reduce(0) { $0 + $1.kept }
         let resolved = days.reduce(0) { $0 + $1.resolved }
@@ -522,7 +534,8 @@ public enum ProgressModel {
         }
         var inMonth: [AttendanceRecord] = []
         for (i, s) in stamps.enumerated() {
-            let rs = byDay[s] ?? []
+            let all = byDay[s] ?? []
+            let rs = countable(all)
             inMonth += rs
             let kept = rs.filter { $0.outcome == .atDesk }.count
             let resolved = rs.filter { $0.outcome != .unverified }.count
@@ -532,7 +545,10 @@ public enum ProgressModel {
             var a11y = longTitle(s, calendar: calendar) + ". "
             if future { a11y += "Upcoming." }
             else if resolved > 0 { a11y += "\(kept) of \(resolved) kept." + (exc ? " Includes a missed commitment or emergency." : "") }
-            else { a11y += rs.isEmpty ? "Nothing recorded." : "Not verified." }
+            else if !rs.isEmpty { a11y += "Not verified." }
+            else if all.contains(where: { $0.outcome == .rest }) { a11y += "Rest day." }
+            else if !all.isEmpty { a11y += "Skipped." }
+            else { a11y += "Nothing recorded." }
             if s == today { a11y = "Today, " + a11y }
             cells.append(ProgressMonthCell(day: s, index: lead + i, level: level, hasException: exc && !future,
                                            isToday: s == today, isFuture: future, accessibilityLabel: a11y))

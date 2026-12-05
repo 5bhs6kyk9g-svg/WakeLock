@@ -554,6 +554,7 @@ struct DayDot: View {
             case .missed: Circle().strokeBorder(Color.statusWarning, lineWidth: 1.5)
             case .overridden: Circle().fill(Color.textTertiary)
             case .unverified: Circle().strokeBorder(Color.textSecondary, lineWidth: 1.2)
+            case .rest, .skipped: Circle().strokeBorder(Color.lineStrong, style: StrokeStyle(lineWidth: 1, dash: [2, 2]))
             case .pending: Circle().strokeBorder(isToday ? Color.ember : Color.lineStrong, lineWidth: 1.5)
             case .unscheduled, .future: Circle().fill(Color.lineStrong)
             }

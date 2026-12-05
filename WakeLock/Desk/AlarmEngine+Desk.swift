@@ -263,8 +263,14 @@ extension AlarmEngine {
     /// Sequences (wake-ups and work sessions) that ran out without being completed are recorded
     /// as missed. Called with the keys reconcile is about to drop, before they leave the ledger.
     func recordMissedSessions(now: Date, dropping: [String]) {
+        // A sequence the person skipped (D2 skip / rest day) that still ran out, e.g. because the
+        // cancel couldn't reach AlarmKit, is never recorded as missed: it is recorded as neutral.
+        let exceptions = planExceptions
+        let byID = Dictionary(schedules.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         let finished = dropping.compactMap { ledger.occurrences[$0] }.filter {
             !$0.isTest && $0.end < now && ledger.dismissed[$0.key] == nil
+                && !PlanSkipFilter.isFullySkipped(start: $0.start, scheduleIDs: $0.scheduleIDs, log: exceptions,
+                                                  schedules: byID, calendar: calendar)
         }
         guard !finished.isEmpty else { return }
         var updated = attendance

@@ -50,7 +50,7 @@ public enum MoreDesk {
             return .confirmed(start: r.scheduledStart, at: at, late: isLate(start: r.scheduledStart, confirmedAt: at))
         case .override: return .overridden(start: r.scheduledStart)
         case .missed: return .missed(start: r.scheduledStart)
-        case .unverified: return nil
+        case .unverified, .skipped, .rest: return nil
         }
     }
 

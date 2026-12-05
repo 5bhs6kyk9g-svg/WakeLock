@@ -4,9 +4,12 @@
 //
 // What works in v1.2 (audit in Shared/Core/D2/PlanExceptions.swift):
 //  - Skipping a ONE-OFF alarm = turning it off with the existing `AlarmEngine.setEnabled(id, false)`.
-//  - Skipping one day of a REPEATING alarm and rest days need an additive engine API. Until the
-//    owner approves it (`PlanFlags.oneDaySkips`, OFF) those options are shown, explained and
-//    disabled: nothing pretends a repeating alarm was skipped while it would still ring.
+//  - Skipping one day of a REPEATING alarm and rest days use the additive engine API approved on
+//    5 Dec 2026 (`AlarmEngine.applyPlanException`, ARCHITECTURE §3.2). It stays behind
+//    `PlanFlags.oneDaySkips` (= `UIFlags.oneDaySkips`, OFF) until the device tests pass; while OFF
+//    those options are shown, explained and disabled: nothing pretends a repeating alarm was
+//    skipped while it would still ring. The engine refuses a skip of a ringing / running
+//    sequence or one starting within 60 s, and the refusal is shown here.
 import SwiftUI
 
 struct PlanSkipRestSheet: View {
@@ -18,6 +21,7 @@ struct PlanSkipRestSheet: View {
 
     @EnvironmentObject private var engine: AlarmEngine
     @State private var choice: Choice?
+    @State private var refusal: String?
 
     enum Choice: Hashable { case skip, rest }
 
@@ -42,6 +46,9 @@ struct PlanSkipRestSheet: View {
         guard let c = commitment else { return nil }
         if c.isLocked { return .unavailable(reason: "It's running. A skip is made before it starts.") }
         let start = cal.date(byAdding: .minute, value: c.startMinute, to: cal.startOfDay(for: dayDate)) ?? dayDate
+        if PlanFlags.oneDaySkips, let id = c.scheduleID, exceptions.isSkipped(id.uuidString, on: day) {
+            return .available(note: "Skipped. Undo it to arm this day again.", oneOff: false)
+        }
         switch PlanSkipRules.v12Path(for: c) {
         case .turnOffOneOff:
             guard now < start else { return .unavailable(reason: "It has already started.") }
@@ -84,10 +91,16 @@ struct PlanSkipRestSheet: View {
                     }
                 }
                 option(.rest, title: "Rest day \(dayWord)", detail: restDetail, enabled: restAvailable)
-                Text(restAvailable ? "Recorded as skipped: neither kept nor missed. A rest day is part of the plan."
+                Text(restAvailable ? "Recorded as skipped or rest: neither kept nor missed, and streaks carry on. A rest day is part of the plan."
                      : "A rest day is part of the plan. Sleep and Wake stay on rest days.")
                     .liFont(.caption).foregroundStyle(LI.Colors.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
+                if let refusal {
+                    Text(refusal)
+                        .liFont(.caption).foregroundStyle(LI.Colors.warning)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityAddTraits(.isStaticText)
+                }
             }
         } footer: {
             LIButton(footerTitle, variant: .primary, action: apply)
@@ -102,14 +115,18 @@ struct PlanSkipRestSheet: View {
         let names = paused.map(\.title)
         let what = names.isEmpty ? "Desk, Focus and Creator pause." : "Pauses \(ListFormatter.localizedString(byJoining: names))."
         guard restAvailable else {
-            return what + " Sleep and Wake stay. Rest days need an alarm engine update and aren't available yet."
+            return what + " Sleep and Wake stay. Rest days aren't available yet."
         }
         return what + " Sleep and Wake stay."
     }
 
     private var footerTitle: String {
         switch choice {
-        case .skip?: return "Skip \(commitment?.title ?? "") \(dayWord)"
+        case .skip?:
+            if PlanFlags.oneDaySkips, let id = commitment?.scheduleID, exceptions.isSkipped(id.uuidString, on: day) {
+                return "Undo skip"
+            }
+            return "Skip \(commitment?.title ?? "") \(dayWord)"
         case .rest?: return exceptions.isRestDay(day) ? "Undo rest day" : "Make it a rest day"
         case nil: return "Choose an option"
         }
@@ -142,6 +159,17 @@ struct PlanSkipRestSheet: View {
         .accessibilityAddTraits(on ? .isSelected : [])
     }
 
+    /// Saves through the engine (which re-arms). On a refusal the sheet stays open with the reason.
+    private func save(_ change: PlanSkipLock.Change) -> Bool {
+        if let reason = engine.applyPlanException(change) {
+            refusal = reason
+            return false
+        }
+        refusal = nil
+        exceptions = PlanExceptionStore.load()
+        return true
+    }
+
     private func apply() {
         switch choice {
         case .skip?:
@@ -149,14 +177,13 @@ struct PlanSkipRestSheet: View {
             if oneOff {
                 engine.setEnabled(id, false)          // existing, validated path
             } else if PlanFlags.oneDaySkips {
-                exceptions.add(PlanException(kind: .skip(commitmentID: id.uuidString), day: day, createdAt: now))
-                PlanExceptionStore.save(exceptions)
+                let kind = PlanException.Kind.skip(commitmentID: id.uuidString)
+                let change: PlanSkipLock.Change = exceptions.isSkipped(id.uuidString, on: day) ? .remove(kind, day) : .add(kind, day)
+                guard save(change) else { return }
             }
         case .rest?:
             guard PlanFlags.oneDaySkips else { return }
-            if exceptions.isRestDay(day) { exceptions.remove(kind: .restDay, day: day) }
-            else { exceptions.add(PlanException(kind: .restDay, day: day, createdAt: now)) }
-            PlanExceptionStore.save(exceptions)
+            guard save(exceptions.isRestDay(day) ? .remove(.restDay, day) : .add(.restDay, day)) else { return }
         case nil:
             return
         }

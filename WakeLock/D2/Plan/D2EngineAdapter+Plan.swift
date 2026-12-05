@@ -4,12 +4,12 @@
 // arms or cancels alarms itself; every write re-arms through the engine's own reconcile.
 import SwiftUI
 
-/// Plan-only switches. `oneDaySkips` needs an additive engine change (ARCHITECTURE §3.2); see
-/// Shared/Core/D2/PlanExceptions.swift and WakeLock/D2/Plan/README.md. The value lives in
-/// `UIFlags.oneDaySkips` (OFF).
+/// Plan-only switches. `oneDaySkips` uses the additive engine change (ARCHITECTURE §3.2, approved
+/// 5 Dec 2026; `AlarmEngine.applyPlanException`); see Shared/Core/D2/PlanExceptions.swift and
+/// WakeLock/D2/Plan/README.md. The value lives in `UIFlags.oneDaySkips` (OFF until device tests).
 enum PlanFlags {
-    /// Skip one day of a REPEATING alarm / rest days. OFF: the engine doesn't read the exception
-    /// log yet, so turning this on alone would show skips that don't happen.
+    /// Skip one day of a REPEATING alarm / rest days. The engine reads the exception log only
+    /// while this is ON, so the UI and the engine switch together.
     static var oneDaySkips: Bool { UIFlags.oneDaySkips }
 }
 
@@ -62,9 +62,9 @@ extension D2EngineAdapter {
     }
 }
 
-/// The skip / rest-day record (UserDefaults JSON). Only written while `PlanFlags.oneDaySkips` is ON,
-/// and that flag may only be turned on together with the engine reading the same key through
-/// `PlanSkipFilter.apply` (README › Integration).
+/// The skip / rest-day record (UserDefaults JSON). Only written while `PlanFlags.oneDaySkips` is ON
+/// (through `AlarmEngine.applyPlanException`, which checks the 60-s lock first), and read by the
+/// engine through `PlanSkipFilter.apply` only while it is ON. Missing / unreadable = empty log.
 enum PlanExceptionStore {
     static let key = "d2.plan.exceptions.v1"
 
