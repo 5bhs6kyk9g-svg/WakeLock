@@ -289,3 +289,17 @@ All dates and prices come from StoreKit. Every state shows **Restore Purchases**
 - AU listing currencies are presumed A$.
 - How 4.10 is enforced for self-control apps.
 - Australian Consumer Law implications of "lifetime".
+
+## 7. Owner decisions — 5 Dec 2026 (provisional)
+
+| # | Decision |
+|---|---|
+| L1 | Membership architecture approved: monthly + annual (3-day trial) on onboarding; lifetime only as an in-app upgrade from Settings. |
+| L2 | Transparent billing safeguards approved (pre-purchase disclosure, acknowledgement for active subscribers, dedicated "Cancel annual renewal" step, persistent Settings warning while a subscription still renews). |
+| L3 | Remove all wording implying a physical card or invented scarcity. Member numbers, if used, are issued sequentially at purchase and never imply limited supply. |
+| L4 | **A$149.99 is a provisional modelling price only**, not a final commitment. |
+| L5 | Explore a Founding Lifetime offer about three months after launch, **subject to** engagement, retention and financial modelling. Any time limit must be genuine. |
+| L6 | No invented scarcity, no artificial discounts or reference ("was") prices. |
+| L7 | Purchasing is **not** to be implemented yet. |
+| L8 | Lifetime visual identity: the everyday app stays monochrome; lifetime is a deliberate, visually extraordinary exception. Three card animation directions under exploration (blue/cyan liquid beneath dark glass — preferred, original design; liquid chrome; machined sweep), plus a blue-liquid lifetime icon and a swipeable benefits showcase. |
+| L9 | Membership design work is secondary to the physical-device build and reliability testing. |
