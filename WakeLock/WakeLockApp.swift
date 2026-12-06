@@ -13,7 +13,7 @@ struct WakeLockApp: App {
         }
     }
 
-    /// DEBUG only: WL_PREVIEW_SCREEN=winddown|blocking|unlock|settings opens that screen directly,
+    /// DEBUG only: WL_PREVIEW_SCREEN=winddown|blocking|unlock|settings|editor opens that screen directly,
     /// for simulator screenshots. Release builds always open Home.
     @ViewBuilder private var root: some View {
         #if DEBUG
@@ -22,6 +22,7 @@ struct WakeLockApp: App {
         case "blocking": NavigationStack { BlockingView() }
         case "unlock": UnlockSheet(until: Date().addingTimeInterval(7 * 3600)) {}
         case "settings": SettingsView()
+        case "editor": ScheduleEditorView(schedule: .newDefault(), isNew: true)
         default: HomeView()
         }
         #else

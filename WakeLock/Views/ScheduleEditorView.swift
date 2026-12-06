@@ -7,7 +7,6 @@ struct ScheduleEditorView: View {
     let isNew: Bool
     @State private var draft: WakeSchedule
     @State private var time: Date
-    @State private var mode: RepeatMode
     @State private var confirmDelete = false
     @State private var useSleepSchedule: Bool
     @State private var bedClock: ClockTime
@@ -26,13 +25,22 @@ struct ScheduleEditorView: View {
             default: self = .custom
             }
         }
+
+        var summary: String {
+            switch self {
+            case .once: return "Once"
+            case .daily: return "Every day"
+            case .weekdays: return "Weekdays"
+            case .weekends: return "Weekends"
+            case .custom: return "Selected days"
+            }
+        }
     }
 
     init(schedule: WakeSchedule, isNew: Bool) {
         self.isNew = isNew
         _draft = State(initialValue: schedule)
         _time = State(initialValue: WakeSchedule.referenceDate(hour: schedule.hour, minute: schedule.minute))
-        _mode = State(initialValue: RepeatMode(schedule.days))
         _useSleepSchedule = State(initialValue: schedule.bedtime != nil)
         _bedClock = State(initialValue: schedule.bedtime ?? ClockTime(minutes: schedule.hour * 60 + schedule.minute - 8 * 60))
     }
@@ -51,14 +59,25 @@ struct ScheduleEditorView: View {
         NavigationStack {
             Form {
                 Section {
-                    Picker("Type", selection: $draft.kind) {
-                        Label("Wake", systemImage: "sun.max.fill").tag(CommitmentKind.wake)
-                        Label("Work Lock", systemImage: "laptopcomputer").tag(CommitmentKind.work)
+                    // SETTINGS_AUDIT.md E1+E4: the type decides where it's dismissed.
+                    // Wake ends on iPhone (I'M UP); Work Lock ends at the Mac.
+                    Picker("Type", selection: Binding(get: { draft.kind }, set: { k in
+                        draft.kind = k
+                        draft.endMode = k == .work ? .desk : .wake
+                    })) {
+                        Label("Wake · iPhone", systemImage: "sun.max.fill").tag(CommitmentKind.wake)
+                        Label("Work Lock · Mac", systemImage: "laptopcomputer").tag(CommitmentKind.work)
                     }
                     .pickerStyle(.segmented)
                     .disabled(locked)
                     .listRowBackground(Color.clear)
                     .listRowInsets(EdgeInsets())
+                } footer: {
+                    Text(draft.isDesk
+                         ? (engine.pairings.isEmpty
+                            ? "Ends only at your Mac. No Mac is paired yet: pair one in Settings → Desk Lock."
+                            : "Ends only when you scan or type the code on your Mac, or your Mac confirms you're there. Emergency override is always available.")
+                         : "Ends when you press \(draft.kind == .work ? "I'M HERE" : "I'M UP") in WakeLock on your iPhone.")
                 }
 
                 if draft.kind == .wake && useSleepSchedule {
@@ -90,33 +109,30 @@ struct ScheduleEditorView: View {
                 }
 
                 Section {
-                    Picker("Repeat", selection: $mode) {
-                        ForEach(RepeatMode.allCases) { Text($0.rawValue).tag($0) }
-                    }
-                    .pickerStyle(.segmented)
-                    .listRowBackground(Color.clear)
-                    .listRowInsets(EdgeInsets())
-
-                    if mode == .custom {
-                        HStack(spacing: 6) {
-                            ForEach(Weekday.mondayFirst) { day in
-                                let on = draft.days.contains(day)
-                                Button {
-                                    if on { draft.days.remove(day) } else { draft.days.insert(day) }
-                                } label: {
-                                    Text(day.initial)
-                                        .font(.subheadline.weight(.semibold))
-                                        .frame(maxWidth: .infinity, minHeight: 40)
-                                        .foregroundStyle(on ? Color.white : Color.primary)
-                                        .background(Circle().fill(on ? Color.orange : Color(.tertiarySystemFill)))
-                                }
-                                .buttonStyle(.plain)
-                                .accessibilityLabel(day.shortName)
-                                .accessibilityAddTraits(on ? .isSelected : [])
+                    // SETTINGS_AUDIT.md E5: day chips only. No days = rings once.
+                    HStack(spacing: 6) {
+                        ForEach(Weekday.mondayFirst) { day in
+                            let on = draft.days.contains(day)
+                            Button {
+                                if on { draft.days.remove(day) } else { draft.days.insert(day) }
+                            } label: {
+                                Text(day.initial)
+                                    .font(.subheadline.weight(.semibold))
+                                    .frame(maxWidth: .infinity, minHeight: 40)
+                                    .foregroundStyle(on ? Color.black : Color.primary)
+                                    .background(Circle().fill(on ? WL.accent : Color(.tertiarySystemFill)))
                             }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(day.shortName)
+                            .accessibilityAddTraits(on ? .isSelected : [])
                         }
-                        .padding(.vertical, 4)
                     }
+                    .padding(.vertical, 4)
+                    Button(draft.days == Weekday.everyDay ? "Clear days (ring once)" : "Every day") {
+                        draft.days = draft.days == Weekday.everyDay ? [] : Weekday.everyDay
+                    }
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(WL.accent)
                 } header: {
                     Text("Repeat")
                 } footer: {
@@ -125,25 +141,6 @@ struct ScheduleEditorView: View {
 
                 Section {
                     TextField(draft.kind == .work ? "Name, e.g. Morning deep work" : "Label (optional)", text: $draft.label)
-                }
-
-                Section {
-                    Picker("Dismiss on", selection: $draft.endMode) {
-                        Label("iPhone", systemImage: "iphone").tag(WakeSchedule.EndMode.wake)
-                        Label("Mac", systemImage: "desktopcomputer").tag(WakeSchedule.EndMode.desk)
-                    }
-                    .pickerStyle(.segmented)
-                    .disabled(locked)
-                    .listRowBackground(Color.clear)
-                    .listRowInsets(EdgeInsets())
-                } header: {
-                    Text("Dismiss on")
-                } footer: {
-                    Text(draft.isDesk
-                         ? (engine.pairings.isEmpty
-                            ? "Ends only at your Mac. No Mac is paired yet: pair one in Settings → Desk Lock."
-                            : "Ends only when you scan or type the code on your Mac, or your Mac confirms you're there. Emergency override is always available.")
-                         : "Ends when you press \(draft.kind == .work ? "I'M HERE" : "I'M UP") in WakeLock on your iPhone.")
                 }
 
                 Section {
@@ -190,7 +187,7 @@ struct ScheduleEditorView: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Save", action: save).disabled(mode == .custom && draft.days.isEmpty)
+                    Button("Save", action: save)
                 }
             }
             .alert(item: $pendingMode) { m in
@@ -203,15 +200,6 @@ struct ScheduleEditorView: View {
             }
             .confirmationDialog("Delete this alarm?", isPresented: $confirmDelete, titleVisibility: .visible) {
                 Button("Delete", role: .destructive) { engine.delete(draft.id); dismiss() }
-            }
-            .onChange(of: mode) { _, m in
-                switch m {
-                case .once: draft.days = []
-                case .daily: draft.days = Weekday.everyDay
-                case .weekdays: draft.days = Weekday.weekdays
-                case .weekends: draft.days = Weekday.weekend
-                case .custom: if draft.days.isEmpty || RepeatMode(draft.days) != .custom { draft.days = [] }
-                }
             }
         }
     }
@@ -235,14 +223,14 @@ struct ScheduleEditorView: View {
     private var footer: String {
         let s = engine.settings
         let base = "\(s.alarmCount) silent alarms, one every \(s.intervalSeconds) s for \(s.durationMinutes) min."
-        switch mode {
+        switch RepeatMode(draft.days) {
         case .once:
             let c = Calendar.autoupdatingCurrent.dateComponents([.hour, .minute], from: time)
             let day = WakeSchedule.nextOneOffDay(hour: c.hour ?? 0, minute: c.minute ?? 0, now: Date(), calendar: .autoupdatingCurrent)
             let isToday = day == DayStamp(Date(), calendar: .autoupdatingCurrent)
             return "Rings once, \(isToday ? "today" : "tomorrow"). " + base
         default:
-            return base
+            return "\(RepeatMode(draft.days).summary). " + base
         }
     }
 
