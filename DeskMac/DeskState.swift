@@ -69,6 +69,8 @@ final class DeskState: ObservableObject {
 
     private var timer: Timer?
     private var shownFor: Set<Date> = []
+    /// Set by wake / unlock / user-switch events so the code window comes back on screen.
+    private var reshowPending = false
     private let sessionsURL = DeskIdentity.dir.appendingPathComponent("sessions.json")
     let log = DeskMacLog()
 
@@ -84,7 +86,11 @@ final class DeskState: ObservableObject {
         let ws = NSWorkspace.shared.notificationCenter
         for name in [NSWorkspace.didWakeNotification, NSWorkspace.screensDidWakeNotification, NSWorkspace.sessionDidBecomeActiveNotification] {
             ws.addObserver(forName: name, object: nil, queue: .main) { n in
-                Task { @MainActor in DeskState.shared.log.log("event \(n.name.rawValue)"); DeskState.shared.tick() }
+                Task { @MainActor in
+                    DeskState.shared.log.log("event \(n.name.rawValue)")
+                    DeskState.shared.reshowPending = true
+                    DeskState.shared.tick()
+                }
             }
         }
         #if DEBUG
@@ -99,13 +105,20 @@ final class DeskState: ObservableObject {
     func tick() {
         now = Date()
         idle = Presence.idleSeconds
+        let wasLocked = locked
         locked = Presence.screenLocked
+        if wasLocked && !locked { reshowPending = true }      // just logged back in
         sessions.removeAll { $0.end < now.addingTimeInterval(-300) }
-        // Put the code on screen when a session is running (once per session).
-        if !locked, let s = activeSession, !shownFor.contains(s.start) {
+        // Put the code on screen when a session is running: first when it starts, and again every
+        // time you unlock or wake the Mac while it's still running, so you can scan straight away.
+        if !locked, let s = activeSession, !shownFor.contains(s.start) || reshowPending {
+            let again = shownFor.contains(s.start)
             shownFor.insert(s.start)
-            log.log("session \(s.label) running: showing code window")
+            reshowPending = false
+            log.log("session \(s.label) running: showing code window\(again ? " (after unlock/wake)" : "")")
             WindowController.shared.showCode()
+        } else if !locked {
+            reshowPending = false
         }
     }
 
