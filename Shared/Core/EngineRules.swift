@@ -94,6 +94,9 @@ public enum EmergencyDisarmRules {
         var l = Ledger()
         l.dismissed = ledger.dismissed
         l.dismissedWindows = ledger.dismissedWindows
+        // Tombstones too (fix/dismissal-lifecycle): a pulse of a stopped session that surfaces
+        // after the disarm is still recognised, stopped and logged as a post-dismissal alert.
+        l.tombstones = ledger.tombstones
         return l
     }
 }

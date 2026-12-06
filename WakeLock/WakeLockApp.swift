@@ -14,6 +14,11 @@ struct WakeLockApp: App {
         DeskIntentBridge.handler = { alarmID in
             await AlarmEngine.shared.handleDeskIntent(alarmID: alarmID)
         }
+        // Post-dismissal diagnostics (fix/dismissal-lifecycle): a system Stop on a pulse of a
+        // session already ended is logged and that session is re-swept. Nothing else changes.
+        StopIntentBridge.handler = { alarmID in
+            await AlarmEngine.shared.handleStopIntent(alarmID: alarmID)
+        }
     }
 
     var body: some Scene {

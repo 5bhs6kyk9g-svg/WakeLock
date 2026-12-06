@@ -7,6 +7,13 @@
 import AppIntents
 import AlarmKit
 
+/// Set by the app at launch; nil inside the widget extension. Lets the engine recognise a Stop
+/// on a pulse of an already-dismissed session (post-dismissal alert, fix/dismissal-lifecycle).
+/// Diagnostics + re-sweep of that dismissed session only: a Stop never ends a running sequence.
+enum StopIntentBridge {
+    nonisolated(unsafe) static var handler: (@Sendable (String) async -> Void)?
+}
+
 struct StopWakeAlarmIntent: LiveActivityIntent {
     static let title: LocalizedStringResource = "Stop this WakeLock alarm"
     static let description = IntentDescription("Stops only the alarm that is currently ringing.")
@@ -32,6 +39,7 @@ struct StopWakeAlarmIntent: LiveActivityIntent {
                 DiagnosticLog.shared.log("stopIntent: stop(\(alarmID.prefix(8))) error: \(error)")
             }
         }
+        if let handler = StopIntentBridge.handler { await handler(alarmID) }
         return .result()
     }
 }

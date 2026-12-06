@@ -18,6 +18,11 @@ public struct ArmedOccurrence: Codable, Hashable, Sendable {
     public var scheduleIDs: [UUID]
     /// Alarm behaviour the sequence was armed with.
     public var profile: SequenceProfile
+    /// IDs this sequence armed that AlarmKit no longer lists (fired, stopped, or hidden while
+    /// another alarm is presented), with their fire dates. Kept until the sequence is dropped so
+    /// that ending the morning can still stop/cancel them (fix/dismissal-lifecycle): an alarm that
+    /// came due behind a Clock alarm may surface later. Never armed again, never counted as present.
+    public var departed: [UUID: Date] = [:]
 
     public init(key: String, start: Date, end: Date, alarms: [UUID: Date] = [:], isTest: Bool = false,
                 deskLock: Bool = false, label: String = "", scheduleIDs: [UUID] = [], profile: SequenceProfile? = nil) {
@@ -26,7 +31,7 @@ public struct ArmedOccurrence: Codable, Hashable, Sendable {
         self.profile = profile ?? SequenceProfile(kind: deskLock ? .work : .wake, deskLock: deskLock)
     }
 
-    private enum CodingKeys: String, CodingKey { case key, start, end, alarms, isTest, deskLock, label, scheduleIDs, profile }
+    private enum CodingKeys: String, CodingKey { case key, start, end, alarms, isTest, deskLock, label, scheduleIDs, profile, departed }
 
     public var kind: CommitmentKind { profile.kind }
     /// Running at `now` (started, not past its last alarm).
@@ -48,7 +53,11 @@ public struct ArmedOccurrence: Codable, Hashable, Sendable {
         scheduleIDs = try c.decodeIfPresent([UUID].self, forKey: .scheduleIDs) ?? []
         profile = try c.decodeIfPresent(SequenceProfile.self, forKey: .profile)
             ?? SequenceProfile(kind: deskLock ? .work : .wake, deskLock: deskLock)
+        departed = try c.decodeIfPresent([UUID: Date].self, forKey: .departed) ?? [:]
     }
+
+    /// Every ID this sequence ever armed that may still exist in AlarmKit: live plus departed.
+    public var everyID: [UUID: Date] { departed.merging(alarms) { _, live in live } }
 
     /// True if `other` is (a copy of) the same commitment: they share a schedule, or one of them
     /// has no schedule IDs (v1.0/v1.1 record) and they end the same way (iPhone vs Mac).
@@ -88,6 +97,11 @@ public struct Ledger: Codable, Equatable, Sendable {
     /// Occurrences ended with I'M UP (key → end date). Never re-armed.
     public var dismissed: [String: Date] = [:]
     public var dismissedWindows: [DismissedWindow] = []
+    /// Sessions ended by I'M UP / override / emergency, with every pulse ID they owned
+    /// (fix/dismissal-lifecycle, DismissalLifecycle.swift). Persisted BEFORE any cancel is issued.
+    /// Reconcile never re-arms them and stops/cancels any of their IDs still in AlarmKit, even
+    /// ringing or imminent ones. Pruned a day after the session's end.
+    public var tombstones: [String: SessionTombstone] = [:]
 
     public init() {}
 
@@ -96,6 +110,7 @@ public struct Ledger: Codable, Equatable, Sendable {
         occurrences = try c.decodeIfPresent([String: ArmedOccurrence].self, forKey: .occurrences) ?? [:]
         dismissed = try c.decodeIfPresent([String: Date].self, forKey: .dismissed) ?? [:]
         dismissedWindows = try c.decodeIfPresent([DismissedWindow].self, forKey: .dismissedWindows) ?? []
+        tombstones = try c.decodeIfPresent([String: SessionTombstone].self, forKey: .tombstones) ?? [:]
     }
 
     /// Records that the morning covering `start...end` was ended with I'M UP.
@@ -116,7 +131,7 @@ public struct Ledger: Codable, Equatable, Sendable {
     /// `scheduleIDs`. A record with no schedule IDs (v1.0/v1.1, not yet adopted) is ended by any
     /// overlapping window, as on the release candidate.
     public func isDismissed(key: String, start: Date, end: Date, scheduleIDs: [UUID] = []) -> Bool {
-        if dismissed[key] != nil { return true }
+        if dismissed[key] != nil { return true }   // tombstones act on IDs only (never change re-arm rules)
         let overlapping = dismissedWindows.filter { start <= $0.end && end >= $0.start }
         if overlapping.isEmpty { return false }
         if scheduleIDs.isEmpty || overlapping.contains(where: { $0.scheduleIDs.isEmpty }) { return true }
@@ -134,6 +149,29 @@ public struct Ledger: Codable, Equatable, Sendable {
     public mutating func pruneDismissed(now: Date) {
         dismissed = dismissed.filter { $0.value > now.addingTimeInterval(-86_400) }
         dismissedWindows = dismissedWindows.filter { $0.end > now.addingTimeInterval(-86_400) }
+        tombstones = tombstones.filter { $0.value.end > now.addingTimeInterval(-86_400) }
+    }
+
+    /// Every pulse ID of every tombstoned (dismissed) session.
+    public var tombstonedIDs: Set<UUID> { Set(tombstones.values.flatMap { $0.ids.keys }) }
+
+    /// The dismissed session an ID belonged to, if any.
+    public func tombstone(for id: UUID) -> SessionTombstone? {
+        tombstones.values.first { $0.ids[id] != nil }
+    }
+
+    /// Ledger IDs AlarmKit no longer lists: removed from `alarms` (so they are never counted as
+    /// present or re-armed differently than before) but remembered in `departed`, so ending the
+    /// morning can still stop and cancel them if they were only hidden.
+    public mutating func forget(_ ids: Set<UUID>) {
+        guard !ids.isEmpty else { return }
+        for key in occurrences.keys {
+            guard let occ = occurrences[key] else { continue }
+            let gone = occ.alarms.filter { ids.contains($0.key) }
+            if gone.isEmpty { continue }
+            occurrences[key]?.alarms = occ.alarms.filter { !ids.contains($0.key) }
+            occurrences[key]?.departed.merge(gone) { a, _ in a }
+        }
     }
 }
 
@@ -156,6 +194,14 @@ public struct ScheduleRequest: Equatable, Sendable {
 public struct ReconcilePlan: Equatable, Sendable {
     /// AlarmKit IDs to cancel (orphans, unwanted or out-of-budget occurrences).
     public var cancel: Set<UUID> = []
+    /// IDs of dismissed (tombstoned) sessions still in AlarmKit: stopped (if alerting) and
+    /// cancelled whatever their state (fix/dismissal-lifecycle). Also contained in `cancel`.
+    public var tombstoned: Set<UUID> = []
+    /// Of `tombstoned`, those alerting now (stop, then cancel).
+    public var stop: Set<UUID> = []
+    /// Keys of wanted occurrences left out because they were ended (dismissed / tombstoned)
+    /// and are still running or upcoming today: diagnostics only.
+    public var skippedDismissed: [String] = []
     /// Ledger occurrences to forget entirely.
     public var dropKeys: Set<String> = []
     /// Ledger IDs that AlarmKit no longer has (fired, stopped or removed): forget them.
@@ -167,7 +213,7 @@ public struct ReconcilePlan: Equatable, Sendable {
     /// Wanted, but beyond the alarm budget. Armed on a later reconcile.
     public var beyondBudget: [Occurrence] = []
 
-    public var isNoOp: Bool { cancel.isEmpty && dropKeys.isEmpty && toSchedule.isEmpty }
+    public var isNoOp: Bool { cancel.isEmpty && stop.isEmpty && dropKeys.isEmpty && toSchedule.isEmpty }
 }
 
 public struct OccurrenceHealth: Equatable, Sendable, Identifiable {
@@ -201,12 +247,25 @@ public enum Reconciler {
         let known = ledger.allIDs
         let cutoff = now.addingTimeInterval(lead)
 
+        // 0. Dismissed sessions (fix/dismissal-lifecycle): any of their pulses still in AlarmKit
+        //    is stopped and cancelled, ringing or imminent included. The person ended that
+        //    morning; without this, a pulse whose cancel failed (or that was hidden behind another
+        //    alarm) became an untracked "orphan", which step 1 protects while anything rings or
+        //    when it is due within `lead`, so it rang. IDs are unique per pulse, so no other
+        //    morning can be affected.
+        let tombstonedIDs = ledger.tombstonedIDs.subtracting(known)
+        for alarm in system where tombstonedIDs.contains(alarm.id) {
+            plan.tombstoned.insert(alarm.id)
+            plan.cancel.insert(alarm.id)
+            if alarm.isAlerting { plan.stop.insert(alarm.id) }
+        }
+
         // 1. Orphans: AlarmKit alarms WakeLock has no record of (e.g. after a crash mid-arm).
         //    Future ones are cancelled and re-created under the ledger. Ringing or imminent ones
         //    are left alone, and while anything is ringing no orphan is touched at all: never
         //    silence a wake-up because of bookkeeping.
-        let anyRinging = system.contains { $0.isAlerting }
-        for alarm in system where !known.contains(alarm.id) && !anyRinging {
+        let anyRinging = system.contains { $0.isAlerting && !tombstonedIDs.contains($0.id) }
+        for alarm in system where !known.contains(alarm.id) && !tombstonedIDs.contains(alarm.id) && !anyRinging {
             if alarm.isAlerting { continue }
             if let fire = alarm.fireDate, fire <= cutoff { continue }
             plan.cancel.insert(alarm.id)
@@ -225,7 +284,11 @@ public enum Reconciler {
         // A sequence that has already started is never replaced by an edited twin: changing a
         // commitment's time, mode or dismissal device while it runs can't be used to escape it.
         let runningArmed = ledger.occurrences.values.filter { !$0.isTest && $0.start <= cutoff && $0.end >= now }
-        for occ in desired where occ.end >= now && !ledger.isDismissed(occ) {
+        for occ in desired where occ.end >= now {
+            if ledger.isDismissed(occ) {
+                if occ.start <= now.addingTimeInterval(lead) { plan.skippedDismissed.append(occ.key) }
+                continue
+            }
             if runningArmed.contains(where: { $0.key != occ.key && $0.start <= occ.end && $0.end >= occ.start
                 && !Set($0.scheduleIDs).isDisjoint(with: occ.scheduleIDs) }) {
                 continue
@@ -374,7 +437,9 @@ public enum Reconciler {
             !known.contains($0.id)
                 && ($0.isAlerting || ($0.fireDate.map { $0 >= windowStart && $0 <= windowEnd.addingTimeInterval(60) } ?? false))
         }.map(\.id) : []
-        plan.cancel = Set(target.map { Array($0.alarms.keys) } ?? []).union(orphans)
+        // Departed IDs (no longer listed, possibly hidden behind another alarm) are cancelled too:
+        // cancelling an ID that is really gone is a harmless no-op (fix/dismissal-lifecycle).
+        plan.cancel = Set(target.map { Array($0.everyID.keys) } ?? []).union(orphans)
         // Any other tracked copy of the SAME commitment (re-keyed mid-sequence by a settings,
         // schedule or time-zone change) ends with it, instead of pulsing until the next
         // reconcile. Other commitments overlapping it are untouched.
@@ -382,10 +447,22 @@ public enum Reconciler {
             for other in ledger.occurrences.values
             where !other.isTest && other.key != target.key && other.start <= target.end && other.end >= target.start
                 && target.isSameCommitment(as: other) {
-                plan.cancel.formUnion(other.alarms.keys)
+                plan.cancel.formUnion(other.everyID.keys)
             }
         }
         plan.stop = Set(alerting.map(\.id)).intersection(plan.cancel)
+        // Pulses already due (fire date passed, or within 5 s) that AlarmKit does not report as
+        // alerting: reported to sit hidden in `.alerting` behind another alarm (e.g. Clock) or
+        // to be published late. They get stop() as well as cancel() (fix/dismissal-lifecycle).
+        let systemFire = Dictionary(system.map { ($0.id, $0.fireDate) }, uniquingKeysWith: { a, _ in a })
+        var fireOf: [UUID: Date] = [:]
+        for occ in ledger.occurrences.values { fireOf.merge(occ.everyID) { a, _ in a } }
+        let dueBy = now.addingTimeInterval(5)
+        plan.stopDue = Set(plan.cancel.filter { id in
+            guard !plan.stop.contains(id) else { return false }
+            let fire = (systemFire[id] ?? nil) ?? fireOf[id]
+            return fire.map { $0 <= dueBy } ?? false
+        })
         if let target {
             // A Quick Test is just removed: recording its window would suppress any real
             // morning that overlaps it.
@@ -427,8 +504,11 @@ public struct EndPlan: Equatable, Sendable {
     public var target: ArmedOccurrence?
     /// Alarms ringing now: stopped.
     public var stop: Set<UUID> = []
-    /// Alarms to cancel: the target's, plus untracked ones in its window.
+    /// Alarms to cancel: the target's (live and departed), plus untracked ones in its window.
     public var cancel: Set<UUID> = []
+    /// Alarms in `cancel` that are already due but not reported alerting: stop() them too
+    /// (they may be hidden behind another alarm). Disjoint from `stop`.
+    public var stopDue: Set<UUID> = []
     /// Ledger key recorded as dismissed (nil for a Quick Test or untracked alarms).
     public var dismissKey: String?
     /// Time window recorded as dismissed (never re-armed). Nil for a Quick Test or a no-op.
