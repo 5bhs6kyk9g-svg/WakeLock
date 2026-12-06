@@ -24,11 +24,11 @@ struct SleepWheel: View {
             ZStack {
                 Circle().stroke(WL.surface2, lineWidth: ring)
                     .frame(width: radius * 2, height: radius * 2)
-                Circle().fill(Color(.systemBackground))
+                Circle().fill(WL.bg)
                     .frame(width: radius * 2 - ring, height: radius * 2 - ring)
                 dial(radius: radius - ring / 2)
                 ArcShape(start: angle(bedtime), end: angle(wake))
-                    .stroke(LinearGradient(colors: [WL.accent, Color(light: 0xFFB340, dark: 0xFFB340)], startPoint: .top, endPoint: .bottom),
+                    .stroke(LinearGradient(colors: [WL.accentHi, WL.accent], startPoint: .top, endPoint: .bottom),
                             style: StrokeStyle(lineWidth: ring - 6, lineCap: .round))
                     .brightness(dragging == .arc ? 0.08 : 0)
                     .frame(width: radius * 2, height: radius * 2)
@@ -107,7 +107,7 @@ struct SleepWheel: View {
             .font(.system(size: size * 0.45, weight: .semibold))
             .foregroundStyle(WL.accent)
             .frame(width: size, height: size)
-            .background(Circle().fill(Color(.secondarySystemBackground)))
+            .background(Circle().fill(WL.surface2))
             .shadow(color: .black.opacity(0.25), radius: 3, y: 1)
             .scaleEffect(active ? 1.15 : 1)
             .animation(.snappy(duration: 0.15), value: active)

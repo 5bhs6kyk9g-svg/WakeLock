@@ -127,8 +127,8 @@ struct AdherenceView: View {
                 Card(padding: 14) { calendarGrid(sums, today: today) }
 
                 HStack(spacing: 10) {
-                    tile("\(stats.currentStreak)", "Current streak")
-                    tile("\(stats.longestStreak)", "Longest")
+                    tile("\(stats.currentStreak)", "Streak")
+                    tile("\(stats.longestStreak)", "Best")
                     tile(stats.monthRate.map { "\(Int(($0 * 100).rounded()))%" } ?? "–", "This month")
                 }
 
@@ -166,11 +166,12 @@ struct AdherenceView: View {
                     }
                     .padding(.horizontal, 18).padding(.vertical, 14)
                     .background(RoundedRectangle(cornerRadius: WL.cardRadius, style: .continuous).fill(WL.surface))
+                    .overlay(RoundedRectangle(cornerRadius: WL.cardRadius, style: .continuous).strokeBorder(WL.hairline, lineWidth: 1))
                 }
                 .buttonStyle(.plain)
 
                 Text("A day counts when every commitment on it was completed. Bedtime counts only from a check-in or Apple Health in-bed data, never from your phone being locked. Days with nothing scheduled, and unverified bedtimes, don't break a streak.")
-                    .font(.footnote).foregroundStyle(.secondary)
+                    .font(.footnote).foregroundStyle(WL.ink3)
             }
             .padding(.horizontal, 16)
             .padding(.bottom, 32)
@@ -184,8 +185,8 @@ struct AdherenceView: View {
 
     private var header: some View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
-            Text(month.formatted(.dateTime.month(.wide))).font(.system(size: 30, weight: .bold))
-            Text(month.formatted(.dateTime.year())).font(.title3).foregroundStyle(.secondary)
+            Text(month.formatted(.dateTime.month(.wide))).font(WL.serif(34)).foregroundStyle(WL.ink)
+            Text(month.formatted(.dateTime.year())).font(WL.serif(20)).foregroundStyle(WL.ink3)
             Spacer()
             Button { shift(-1) } label: { Image(systemName: "chevron.left").frame(width: 32, height: 32) }
                 .accessibilityLabel("Previous month")
@@ -222,19 +223,20 @@ struct AdherenceView: View {
 
     private func tile(_ value: String, _ label: String) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(value).font(.system(size: 28, weight: .light)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6)
-            Text(label).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            Text(value).font(WL.serif(30)).monospacedDigit().foregroundStyle(WL.ink).lineLimit(1).minimumScaleFactor(0.6)
+            Text(label.uppercased()).font(.system(size: 10, weight: .semibold)).tracking(1.2).foregroundStyle(WL.ink3).lineLimit(1)
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: WL.cardRadius, style: .continuous).fill(WL.surface))
+        .overlay(RoundedRectangle(cornerRadius: WL.cardRadius, style: .continuous).strokeBorder(WL.hairline, lineWidth: 1))
     }
 
     private func count(_ n: Int, _ label: String, _ status: DayStatus) -> some View {
         VStack(spacing: 4) {
             HStack(spacing: 6) {
                 DayDot(status: status, size: 8)
-                Text("\(n)").font(.system(size: 24, weight: .light)).monospacedDigit()
+                Text("\(n)").font(WL.serif(24)).monospacedDigit().foregroundStyle(WL.ink)
             }
             Text(label).font(.caption).foregroundStyle(.secondary)
         }

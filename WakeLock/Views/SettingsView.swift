@@ -18,6 +18,8 @@ struct SettingsView: View {
                 safety
                 advanced
             }
+            .scrollContentBackground(.hidden)
+            .background(WL.bg.ignoresSafeArea())
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

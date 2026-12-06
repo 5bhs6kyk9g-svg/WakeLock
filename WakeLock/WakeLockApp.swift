@@ -11,9 +11,33 @@ struct WakeLockApp: App {
         DeskIntentBridge.handler = { alarmID in
             await AlarmEngine.shared.handleDeskIntent(alarmID: alarmID)
         }
+        Self.applyObsidianAppearance()
     }
 
-    /// DEBUG only: WL_PREVIEW_SCREEN=winddown|blocking|unlock|settings|editor opens that screen directly,
+    /// v1.3 Obsidian: serif navigation titles and gold segmented controls everywhere.
+    static func applyObsidianAppearance() {
+        func serif(_ size: CGFloat, _ weight: UIFont.Weight) -> UIFont {
+            let base = UIFont.systemFont(ofSize: size, weight: weight)
+            return base.fontDescriptor.withDesign(.serif).map { UIFont(descriptor: $0, size: size) } ?? base
+        }
+        let ink = UIColor(WL.ink)
+        let nav = UINavigationBarAppearance()
+        nav.configureWithTransparentBackground()
+        nav.backgroundColor = .black
+        nav.titleTextAttributes = [.font: serif(18, .semibold), .foregroundColor: ink]
+        nav.largeTitleTextAttributes = [.font: serif(32, .regular), .foregroundColor: ink]
+        UINavigationBar.appearance().standardAppearance = nav
+        UINavigationBar.appearance().scrollEdgeAppearance = nav
+        UINavigationBar.appearance().compactAppearance = nav
+
+        let seg = UISegmentedControl.appearance()
+        seg.selectedSegmentTintColor = UIColor(WL.accent)
+        seg.backgroundColor = UIColor(WL.surface2)
+        seg.setTitleTextAttributes([.foregroundColor: UIColor.black, .font: UIFont.systemFont(ofSize: 13, weight: .semibold)], for: .selected)
+        seg.setTitleTextAttributes([.foregroundColor: UIColor(WL.ink2), .font: UIFont.systemFont(ofSize: 13, weight: .medium)], for: .normal)
+    }
+
+    /// DEBUG only: WL_PREVIEW_SCREEN=winddown|blocking|unlock|settings|history|editor opens that screen directly,
     /// for simulator screenshots. Release builds always open Home.
     @ViewBuilder private var root: some View {
         #if DEBUG
@@ -22,6 +46,7 @@ struct WakeLockApp: App {
         case "blocking": NavigationStack { BlockingView() }
         case "unlock": UnlockSheet(until: Date().addingTimeInterval(7 * 3600)) {}
         case "settings": SettingsView()
+        case "history": NavigationStack { AdherenceView() }
         case "editor": ScheduleEditorView(schedule: .newDefault(), isNew: true)
         case "editorsleep": ScheduleEditorView(schedule: { var s = WakeSchedule.newDefault(); s.hour = 4; s.minute = 30; s.bedtime = ClockTime(minutes: 20 * 60 + 10); return s }(), isNew: true)
         default: HomeView()

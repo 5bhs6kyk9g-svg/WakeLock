@@ -103,7 +103,7 @@ struct ScheduleEditorView: View {
                         Toggle("Sleep schedule", isOn: $useSleepSchedule.animation())
                     } footer: {
                         Text(useSleepSchedule
-                             ? "Drag the moon or sun to change one end, or drag the orange band to move both and keep the same sleep. Bedtime drives wind-down reminders, bedtime check-in and distraction blocking."
+                             ? "Drag the moon or sun to change one end, or drag the gold band to move both and keep the same sleep. Bedtime drives wind-down reminders, bedtime check-in and distraction blocking."
                              : "Add a planned bedtime to this wake-up.")
                     }
                 }
@@ -119,8 +119,9 @@ struct ScheduleEditorView: View {
                                 Text(day.initial)
                                     .font(.subheadline.weight(.semibold))
                                     .frame(maxWidth: .infinity, minHeight: 40)
-                                    .foregroundStyle(on ? Color.black : Color.primary)
-                                    .background(Circle().fill(on ? WL.accent : Color(.tertiarySystemFill)))
+                                    .foregroundStyle(on ? Color.black : WL.ink2)
+                                    .background(Circle().fill(on ? WL.accent : WL.surface2))
+                                    .overlay(Circle().strokeBorder(on ? Color.clear : WL.hairline, lineWidth: 1))
                             }
                             .buttonStyle(.plain)
                             .accessibilityLabel(day.shortName)
@@ -177,12 +178,14 @@ struct ScheduleEditorView: View {
 
                 if !isNew {
                     Section {
-                        Button("Delete Alarm", role: .destructive) { confirmDelete = true }
+                        Button("Delete alarm", role: .destructive) { confirmDelete = true }
                             .frame(maxWidth: .infinity)
                     }
                 }
             }
-            .navigationTitle(isNew ? "New Commitment" : "Edit Commitment")
+            .scrollContentBackground(.hidden)
+            .background(WL.bg.ignoresSafeArea())
+            .navigationTitle(isNew ? "New alarm" : "Edit alarm")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
