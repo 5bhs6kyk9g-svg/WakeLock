@@ -23,6 +23,7 @@ struct WakeLockApp: App {
         case "unlock": UnlockSheet(until: Date().addingTimeInterval(7 * 3600)) {}
         case "settings": SettingsView()
         case "editor": ScheduleEditorView(schedule: .newDefault(), isNew: true)
+        case "editorsleep": ScheduleEditorView(schedule: { var s = WakeSchedule.newDefault(); s.hour = 4; s.minute = 30; s.bedtime = ClockTime(minutes: 20 * 60 + 10); return s }(), isNew: true)
         default: HomeView()
         }
         #else

@@ -31,12 +31,16 @@ struct SleepWheel: View {
                     .position(point(bedtime, radius: radius, center: center))
                 handle(system: "sun.max.fill", active: dragging == .wake, size: ring - 12)
                     .position(point(wake, radius: radius, center: center))
+                // Keep the duration inside the hour labels (6PM / 6AM sit on the horizontal axis).
+                let labelR = radius - ring / 2 - 26
                 VStack(spacing: 2) {
                     Text(SleepPlan.describe(minutes: SleepPlan.durationMinutes(bedtime: bedtime, wake: wake)))
-                        .font(.system(size: size * 0.12, weight: .light)).monospacedDigit()
+                        .font(.system(size: size * 0.085, weight: .light)).monospacedDigit()
+                        .lineLimit(1).minimumScaleFactor(0.6)
                         .contentTransition(.numericText())
                     Text("of sleep").font(.footnote).foregroundStyle(.secondary)
                 }
+                .frame(maxWidth: max(0, (labelR - 30) * 2))
             }
             .contentShape(Rectangle())
             .gesture(DragGesture(minimumDistance: 0)
