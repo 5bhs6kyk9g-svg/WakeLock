@@ -35,7 +35,8 @@ struct WakeLockApp: App {
         WindowGroup {
             root
                 .environmentObject(engine)
-                .tint(.orange)
+                .tint(WL.accent)
+                .preferredColorScheme(.dark)
                 .task { engine.start() }
                 .onOpenURL { engine.handle(url: $0) }
                 .onChange(of: scenePhase) { _, phase in

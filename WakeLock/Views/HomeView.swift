@@ -34,7 +34,7 @@ struct HomeView: View {
                 .frame(maxWidth: 560)
                 .frame(maxWidth: .infinity)
             }
-            .background(Color(.systemGroupedBackground).ignoresSafeArea())
+            .background(WL.bg.ignoresSafeArea())
             .task { await engine.deskPollLoop() }
             .toolbar(.hidden, for: .navigationBar)
             .sheet(item: $editing) { ScheduleEditorView(schedule: $0, isNew: false) }
@@ -57,23 +57,41 @@ struct HomeView: View {
         }
     }
 
-    // MARK: Header (02A)
+    // MARK: Header (v1.3 Obsidian)
 
     private var header: some View {
-        HStack {
-            Text("WakeLock").font(.system(size: 34, weight: .bold))
-            Spacer()
-            circleButton("plus", label: "Add alarm") { creating = true }
-            circleButton("gearshape", label: "Settings") { showSettings = true }
+        VStack(alignment: .leading, spacing: 18) {
+            HStack(alignment: .center) {
+                Text("WAKELOCK").font(.system(size: 12, weight: .semibold)).tracking(3).foregroundStyle(WL.ink3)
+                Spacer()
+                circleButton("plus", label: "Add alarm") { creating = true }
+                circleButton("gearshape", label: "Settings") { showSettings = true }
+            }
+            VStack(alignment: .leading, spacing: 4) {
+                Text(Date().formatted(.dateTime.weekday(.wide).day().month(.wide)).uppercased())
+                    .font(.system(size: 12, weight: .medium)).tracking(1.6).foregroundStyle(WL.ink2)
+                Text(Self.greeting(Date())).font(WL.serif(34, .regular)).foregroundStyle(WL.ink)
+            }
+            QuoteBlock(quote: Stoic.today(engine.isRinging ? .morning : .any))
         }
-        .padding(.top, 8)
+        .padding(.top, 8).padding(.bottom, 6)
+    }
+
+    static func greeting(_ d: Date) -> String {
+        switch Calendar.autoupdatingCurrent.component(.hour, from: d) {
+        case 4..<12: return "Good morning."
+        case 12..<17: return "Good afternoon."
+        case 17..<21: return "Good evening."
+        default: return "Rest well."
+        }
     }
 
     private func circleButton(_ icon: String, label: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Image(systemName: icon).font(.system(size: 17, weight: .semibold)).foregroundStyle(.primary)
+            Image(systemName: icon).font(.system(size: 16, weight: .regular)).foregroundStyle(WL.ink)
                 .frame(width: 40, height: 40)
                 .background(Circle().fill(WL.surface))
+                .overlay(Circle().strokeBorder(WL.hairline, lineWidth: 1))
         }
         .buttonStyle(.plain)
         .accessibilityLabel(label)
@@ -99,19 +117,19 @@ struct HomeView: View {
             if early { confirmEarly = true } else { Task { await engine.imUp() } }
         } label: {
             VStack(spacing: 4) {
-                Label(active?.kind == .work ? "I'M HERE" : "I'M UP", systemImage: "checkmark")
-                    .font(.system(size: 30, weight: .heavy, design: .rounded))
-                    .tracking(1)
+                Text(active?.kind == .work ? "I'M HERE" : "I'M UP")
+                    .font(WL.serif(32, .semibold))
+                    .tracking(2)
                 Text(engine.isRinging && active == nil ? "End the ringing alarms" : imUpCaption(active: active, early: early))
                     .font(.footnote.weight(.medium))
                     .opacity(0.85)
             }
             .frame(maxWidth: .infinity, minHeight: 108)
-            .foregroundStyle(enabled ? Color.white : Color.secondary)
+            .foregroundStyle(enabled ? Color.black : WL.ink3)
             .background(
                 RoundedRectangle(cornerRadius: 28, style: .continuous)
-                    .fill(enabled ? AnyShapeStyle(LinearGradient(colors: [Color(light: 0xFFB340, dark: 0xFFB340), WL.accent], startPoint: .top, endPoint: .bottom))
-                                  : AnyShapeStyle(Color(.tertiarySystemFill)))
+                    .fill(enabled ? AnyShapeStyle(LinearGradient(colors: [WL.accentHi, WL.accent], startPoint: .top, endPoint: .bottom))
+                                  : AnyShapeStyle(WL.surface2))
             )
         }
         .buttonStyle(PressableStyle())
@@ -143,7 +161,7 @@ struct HomeView: View {
         if let b = engine.checkInTarget(now: now), !engine.hasCheckedIn(b), now < b.bedtime.addingTimeInterval(BedtimeVerifier.resolveAfter) {
             Button { engine.checkInForBed() } label: {
                 HStack {
-                    Image(systemName: "moon.zzz.fill").font(.title2)
+                    Image(systemName: "moon.zzz.fill").font(.title2).foregroundStyle(WL.accent)
                     VStack(alignment: .leading, spacing: 2) {
                         Text("I'm in bed").font(.headline)
                         Text("Bedtime \(b.bedtime.formatted(date: .omitted, time: .shortened)) · wake \(b.wake.formatted(date: .omitted, time: .shortened))")
@@ -152,8 +170,9 @@ struct HomeView: View {
                     Spacer()
                 }
                 .padding(18)
-                .foregroundStyle(.white)
-                .background(RoundedRectangle(cornerRadius: WL.cardRadius, style: .continuous).fill(Color.indigo.gradient))
+                .foregroundStyle(WL.ink)
+                .background(RoundedRectangle(cornerRadius: WL.cardRadius, style: .continuous).fill(WL.surface2))
+                .overlay(RoundedRectangle(cornerRadius: WL.cardRadius, style: .continuous).strokeBorder(WL.accent.opacity(0.35), lineWidth: 1))
             }
             .buttonStyle(PressableStyle())
         }
@@ -186,7 +205,7 @@ struct HomeView: View {
 
     private func bigStat(_ value: String, _ label: String) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(value).font(.system(size: 40, weight: .light)).monospacedDigit()
+            Text(value).font(.system(size: 40, weight: .ultraLight)).monospacedDigit().foregroundStyle(WL.ink)
             Text(label).font(.footnote).foregroundStyle(.secondary)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -237,7 +256,7 @@ struct HomeView: View {
     private var alarmsSection: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text("Alarms").font(.title3.weight(.semibold))
+                Eyebrow(text: "Alarms", color: WL.ink2)
             }
             .padding(.top, 8)
 
@@ -273,7 +292,7 @@ private struct HeroCard: View {
                         .font(.system(size: 44, weight: .light))
                         .foregroundStyle(.secondary)
                     Text("No alarm set").font(.title2.weight(.semibold))
-                    Button("Add Alarm", action: onAdd).buttonStyle(.borderedProminent).tint(WL.accent)
+                    Button("Add Alarm", action: onAdd).buttonStyle(.borderedProminent).tint(WL.accent).foregroundStyle(.black)
                 }
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 12)
@@ -296,16 +315,17 @@ private struct HeroCard: View {
                         UIApplication.shared.open(url)
                     }
                 }
-                .buttonStyle(.borderedProminent).tint(WL.accent)
+                .buttonStyle(.borderedProminent).tint(WL.accent).foregroundStyle(.black)
             }
             if case .paused = status {
                 Button("Resume Arming") { Task { await engine.resumeArming() } }
-                    .buttonStyle(.borderedProminent).tint(WL.accent)
+                    .buttonStyle(.borderedProminent).tint(WL.accent).foregroundStyle(.black)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(20)
         .background(RoundedRectangle(cornerRadius: 28, style: .continuous).fill(WL.surface))
+        .overlay(RoundedRectangle(cornerRadius: 28, style: .continuous).strokeBorder(WL.hairline, lineWidth: 1))
     }
 
     /// 02A-R1 / 02A-R2: what's ringing, for how long, and how it sounds.
@@ -323,7 +343,7 @@ private struct HeroCard: View {
             Text(occ.map { $0.isTest ? "Test" : (work ? ($0.label.isEmpty ? "Work Lock" : $0.label) : ($0.deskLock ? "Mac" : "iPhone")) } ?? "")
                 .font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
         }
-        Text(desk || work ? "Get to your desk" : "Good morning").font(.system(size: 28, weight: .bold))
+        Text(desk || work ? "Get to your desk." : "Rise.").font(WL.serif(34, .medium)).foregroundStyle(WL.ink)
         HStack(alignment: .lastTextBaseline, spacing: 10) {
             Text(occ.map { elapsed(since: $0.start) } ?? "–")
                 .font(.system(size: 84, weight: .ultraLight)).monospacedDigit()
@@ -369,7 +389,7 @@ private struct HeroCard: View {
             // The commitment's own name when it has one ("GET UP NOW"), else its type.
             let name = engine.sessionLabel(next)
             Text(["Desk Lock", "Wake up"].contains(name) ? (isWork ? "Work Lock" : "Wake") : name)
-                .font(.title2.weight(.semibold))
+                .font(WL.serif(24, .medium)).foregroundStyle(WL.ink)
             Text("\(dayWord(next.start)) · \(countdown(to: next.start))")
                 .font(.subheadline.monospacedDigit())
                 .foregroundStyle(.secondary)
@@ -451,14 +471,14 @@ private struct StatusPill: View {
 
     private var info: (String, String, Color) {
         switch status {
-        case .noAlarms: return ("Disarmed", "moon.zzz.fill", .secondary)
-        case .needsPermission: return ("Alarms not allowed", "exclamationmark.octagon.fill", .red)
-        case .paused: return ("Paused", "pause.circle.fill", .secondary)
-        case .arming: return ("Arming…", "hourglass", .orange)
-        case .ringing: return ("Ringing", "alarm.waves.left.and.right.fill", .orange)
-        case .armed: return ("Armed", "lock.fill", .green)
-        case .incomplete: return ("Incomplete", "exclamationmark.triangle.fill", .red)
-        case .notArmed: return ("Not armed", "exclamationmark.octagon.fill", .red)
+        case .noAlarms: return ("Disarmed", "moon.zzz.fill", WL.ink2)
+        case .needsPermission: return ("Alarms not allowed", "exclamationmark.octagon.fill", WL.missed)
+        case .paused: return ("Paused", "pause.circle.fill", WL.ink2)
+        case .arming: return ("Arming…", "hourglass", WL.accent)
+        case .ringing: return ("Ringing", "alarm.waves.left.and.right.fill", WL.accent)
+        case .armed: return ("Armed", "lock.fill", WL.success)
+        case .incomplete: return ("Incomplete", "exclamationmark.triangle.fill", WL.missed)
+        case .notArmed: return ("Not armed", "exclamationmark.octagon.fill", WL.missed)
         }
     }
 }
@@ -467,7 +487,7 @@ private struct WarningCard: View {
     let warning: EngineWarning
 
     var body: some View {
-        let color: Color = warning.severity == .critical ? .red : .orange
+        let color: Color = warning.severity == .critical ? WL.missed : WL.accent
         HStack(alignment: .top, spacing: 12) {
             Image(systemName: warning.severity == .critical ? "exclamationmark.octagon.fill" : "exclamationmark.triangle.fill")
                 .foregroundStyle(color)
@@ -500,7 +520,7 @@ private struct ScheduleRow: View {
                         if schedule.alarmMode == .escalate { Label("Sound after \(schedule.escalateAfterMinutes)m", systemImage: "speaker.wave.1.fill") }
                     }
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(schedule.isDesk ? .orange : .secondary)
+                    .foregroundStyle(schedule.isDesk ? WL.accent : WL.ink2)
                     .labelStyle(.titleAndIcon)
                     if let bed = schedule.bedtime {
                         Text("Bed \(WakeSchedule.referenceDate(hour: bed.hour, minute: bed.minute).formatted(date: .omitted, time: .shortened)) · \(SleepPlan.describe(minutes: SleepPlan.durationMinutes(bedtime: bed, wake: schedule.time)))")
@@ -517,10 +537,11 @@ private struct ScheduleRow: View {
             Toggle("Enabled", isOn: Binding(get: { schedule.isEnabled },
                                             set: { engine.setEnabled(schedule.id, $0) }))
                 .labelsHidden()
-                .tint(.green)
+                .tint(WL.success)
         }
         .padding(.horizontal, 18).padding(.vertical, 12)
-        .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(Color(.secondarySystemGroupedBackground)))
+        .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(WL.surface))
+        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(WL.hairline, lineWidth: 1))
         .opacity(schedule.isEnabled ? 1 : 0.55)
         .accessibilityElement(children: .combine)
     }
@@ -665,5 +686,68 @@ struct ClockText: View {
     private static let formatter = DateFormatter()
     private static var uses12Hour: Bool {
         (DateFormatter.dateFormat(fromTemplate: "j", options: 0, locale: .current) ?? "").contains("a")
+    }
+}
+
+// MARK: - Stoic quotes (v1.3)
+
+/// Short passages from Marcus Aurelius, Seneca and Epictetus in public-domain translations:
+/// Meditations tr. George Long (1862), Moral Letters tr. Richard M. Gummere (1917–25),
+/// Epictetus tr. George Long (1877) / T. W. Higginson (1865).
+struct Stoic: Identifiable, Hashable {
+    enum Mood { case any, morning }
+    let text: String
+    let author: String
+    let source: String
+    var morning = false
+    var id: String { text }
+
+    static let all: [Stoic] = [
+        Stoic(text: "In the morning when thou risest unwillingly, let this thought be present: I am rising to the work of a human being.",
+              author: "Marcus Aurelius", source: "Meditations V.1", morning: true),
+        Stoic(text: "When thou art roused from sleep with difficulty, remember that it is according to thy constitution and according to human nature to perform social acts.",
+              author: "Marcus Aurelius", source: "Meditations VIII.12", morning: true),
+        Stoic(text: "Hold every hour in your grasp.", author: "Seneca", source: "Letters I", morning: true),
+        Stoic(text: "While we are postponing, life speeds by.", author: "Seneca", source: "Letters I", morning: true),
+        Stoic(text: "Begin at once to live, and count each separate day as a separate life.", author: "Seneca", source: "Letters CI", morning: true),
+        Stoic(text: "No longer talk at all about the kind of man that a good man ought to be, but be such.",
+              author: "Marcus Aurelius", source: "Meditations X.16"),
+        Stoic(text: "The universe is transformation: life is opinion.", author: "Marcus Aurelius", source: "Meditations IV.3"),
+        Stoic(text: "If thou art pained by any external thing, it is not this thing that disturbs thee, but thy own judgement about it.",
+              author: "Marcus Aurelius", source: "Meditations VIII.47"),
+        Stoic(text: "The perfection of moral character consists in this, in passing every day as the last.",
+              author: "Marcus Aurelius", source: "Meditations VII.69"),
+        Stoic(text: "We are more often frightened than hurt; and we suffer more from imagination than from reality.",
+              author: "Seneca", source: "Letters XIII"),
+        Stoic(text: "It is not the man who has too little, but the man who craves more, that is poor.", author: "Seneca", source: "Letters II"),
+        Stoic(text: "Men are disturbed not by things, but by the views which they take of things.", author: "Epictetus", source: "Enchiridion 5"),
+        Stoic(text: "First say to yourself what you would be; and then do what you have to do.", author: "Epictetus", source: "Discourses III.23"),
+    ]
+
+    /// One quote per day (stable for the whole day); morning quotes while an alarm rings.
+    static func today(_ mood: Mood, date: Date = Date()) -> Stoic {
+        let pool = mood == .morning ? all.filter(\.morning) : all
+        let day = Calendar.autoupdatingCurrent.ordinality(of: .day, in: .era, for: date) ?? 0
+        return pool[day % pool.count]
+    }
+}
+
+struct QuoteBlock: View {
+    let quote: Stoic
+    var body: some View {
+        HStack(alignment: .top, spacing: 14) {
+            Rectangle().fill(WL.accent).frame(width: 2)
+            VStack(alignment: .leading, spacing: 10) {
+                Text("\u{201C}\(quote.text)\u{201D}")
+                    .font(WL.serif(19).italic())
+                    .foregroundStyle(WL.ink)
+                    .lineSpacing(3)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text("\(quote.author.uppercased()) · \(quote.source.uppercased())")
+                    .font(.system(size: 11, weight: .semibold)).tracking(1.4).foregroundStyle(WL.ink3)
+            }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .accessibilityElement(children: .combine)
     }
 }

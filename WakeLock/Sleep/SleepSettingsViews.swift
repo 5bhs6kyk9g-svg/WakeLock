@@ -159,7 +159,7 @@ struct PermissionsView: View {
             }
             .padding(20)
         }
-        .background(Color(.systemGroupedBackground).ignoresSafeArea())
+        .background(WL.bg.ignoresSafeArea())
         .task { await refresh() }
         .onChange(of: phase) { _, p in if p == .active { Task { await refresh() } } }
         .onDisappear { UserDefaults.standard.set(true, forKey: Self.seenKey) }
@@ -198,7 +198,7 @@ struct PermissionsView: View {
             case .ask, .settings, .choose:
                 Button(state == .ask ? "Allow" : state == .choose ? "Choose apps" : "Settings", action: action)
                     .font(.subheadline.weight(.semibold))
-                    .buttonStyle(.borderedProminent).tint(WL.accent).buttonBorderShape(.capsule)
+                    .buttonStyle(.borderedProminent).tint(WL.accent).foregroundStyle(.black).buttonBorderShape(.capsule)
             case .unavailable:
                 Text("Setup needed").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
             }
@@ -288,7 +288,7 @@ struct SleepScreen<Content: View>: View {
             .frame(maxWidth: 560)
             .frame(maxWidth: .infinity)
         }
-        .background(Color(.systemGroupedBackground).ignoresSafeArea())
+        .background(WL.bg.ignoresSafeArea())
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.large)
         .tint(WL.accent)

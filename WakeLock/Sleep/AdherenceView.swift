@@ -2,15 +2,25 @@
 // tiles, outcome counts and average time to complete. Rules: Shared/Core/Adherence.swift.
 import SwiftUI
 
-/// Design tokens from the Figma "01 · Design system strip" (dark / light adapt via system colors).
+/// Design tokens. v1.3 "Obsidian": always dark, warm ivory ink, muted gold accent, serif headings.
+/// (Light values kept equal to dark: the app forces dark appearance.)
 enum WL {
-    static let success = Color(light: 0x34C759, dark: 0x30D158)
-    static let missed = Color(light: 0xFF3B30, dark: 0xFF453A)
-    static let overridden = Color(light: 0xE0A800, dark: 0xFFD60A)
-    static let accent = Color(light: 0xFF9500, dark: 0xFF9F0A)
-    static let surface = Color(.secondarySystemGroupedBackground)
-    static let surface2 = Color(.tertiarySystemGroupedBackground)
+    static let bg = Color(light: 0x000000, dark: 0x000000)
+    static let surface = Color(light: 0x0E0E0D, dark: 0x0E0E0D)
+    static let surface2 = Color(light: 0x1A1917, dark: 0x1A1917)
+    static let hairline = Color(light: 0xFFFFFF, dark: 0xFFFFFF).opacity(0.07)
+    static let ink = Color(light: 0xECE6DA, dark: 0xECE6DA)
+    static let ink2 = Color(light: 0x8E877B, dark: 0x8E877B)
+    static let ink3 = Color(light: 0x5A554D, dark: 0x5A554D)
+    static let accent = Color(light: 0xC9A25E, dark: 0xC9A25E)      // muted gold
+    static let accentHi = Color(light: 0xE2C287, dark: 0xE2C287)
+    static let success = Color(light: 0x86AE8A, dark: 0x86AE8A)     // sage
+    static let missed = Color(light: 0xC0584A, dark: 0xC0584A)      // oxblood
+    static let overridden = Color(light: 0x9C8FC4, dark: 0x9C8FC4)  // muted violet
     static let cardRadius: CGFloat = 22
+
+    /// Serif display face (New York) for headings and quotes.
+    static func serif(_ size: CGFloat, _ weight: Font.Weight = .regular) -> Font { .system(size: size, weight: weight, design: .serif) }
 }
 
 extension Color {
@@ -30,6 +40,7 @@ struct Card<Content: View>: View {
             .padding(padding)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(RoundedRectangle(cornerRadius: WL.cardRadius, style: .continuous).fill(WL.surface))
+            .overlay(RoundedRectangle(cornerRadius: WL.cardRadius, style: .continuous).strokeBorder(WL.hairline, lineWidth: 1))
     }
 }
 
@@ -37,7 +48,7 @@ struct Eyebrow: View {
     let text: String
     var color: Color = .secondary
     var body: some View {
-        Text(text.uppercased()).font(.system(size: 13, weight: .semibold)).tracking(0.4).foregroundStyle(color)
+        Text(text.uppercased()).font(.system(size: 12, weight: .semibold)).tracking(1.6).foregroundStyle(color)
     }
 }
 
@@ -166,7 +177,7 @@ struct AdherenceView: View {
             .frame(maxWidth: 560)
             .frame(maxWidth: .infinity)
         }
-        .background(Color(.systemGroupedBackground).ignoresSafeArea())
+        .background(WL.bg.ignoresSafeArea())
         .navigationTitle("Consistency")
         .navigationBarTitleDisplayMode(.inline)
     }

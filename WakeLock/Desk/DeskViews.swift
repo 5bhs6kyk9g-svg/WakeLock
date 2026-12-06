@@ -177,7 +177,7 @@ struct OverrideSheet: View {
     var body: some View {
         VStack(spacing: 22) {
             Capsule().fill(Color(.tertiaryLabel)).frame(width: 40, height: 5).padding(.top, 8)
-            Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 40)).foregroundStyle(.orange)
+            Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 40)).foregroundStyle(WL.accent)
             Text("Emergency override").font(.title2.weight(.bold))
             Text("Ends this session without your Mac. It's recorded in your attendance and breaks your streak. Use it if your Mac is unavailable or you're not able to get to your desk.")
                 .font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
