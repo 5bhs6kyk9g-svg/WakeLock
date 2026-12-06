@@ -63,6 +63,10 @@ final class DeskState: ObservableObject {
     @Published private(set) var locked = false
     @Published private(set) var confirmedAt: Date?
     @Published private(set) var lastContact: Date?
+    /// An iPhone has talked to this Mac since the last pairing reset (survives relaunch).
+    /// A sessions file from an earlier contact counts too, for Macs paired before this flag existed.
+    @Published private(set) var everPaired = UserDefaults.standard.bool(forKey: "iphoneEverSeen")
+        || FileManager.default.fileExists(atPath: DeskIdentity.dir.appendingPathComponent("sessions.json").path)
     @Published private(set) var sessions: [DeskSession] = []
     @Published var launchAtLogin = SMAppService.mainApp.status == .enabled
     @Published private(set) var serverStatus = "starting"
@@ -147,6 +151,7 @@ final class DeskState: ObservableObject {
     /// Called by the server for every valid request from the paired iPhone.
     func received(sessions new: [DeskSession]) {
         lastContact = Date()
+        if !everPaired { everPaired = true; UserDefaults.standard.set(true, forKey: "iphoneEverSeen") }
         guard new != sessions else { return }
         sessions = new
         let enc = JSONEncoder(); enc.dateEncodingStrategy = .secondsSince1970
@@ -160,6 +165,9 @@ final class DeskState: ObservableObject {
     func resetPairing() {
         identity = DeskIdentity(macID: identity.macID, secret: DeskLock.newSecret(), createdAt: Date())
         identity.save()
+        everPaired = false
+        UserDefaults.standard.set(false, forKey: "iphoneEverSeen")
+        try? FileManager.default.removeItem(at: sessionsURL)
         log.log("pairing reset; iPhones must pair again")
     }
 

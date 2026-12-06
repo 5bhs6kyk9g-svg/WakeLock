@@ -221,8 +221,27 @@ struct DeskSettingsSection: View {
             }
             // Pushed, not a sheet: a sheet presented from a Form row inside the Settings sheet made
             // iOS dismiss Settings itself (6 Dec 2026).
-            NavigationLink(engine.pairings.isEmpty ? "Pair a Mac" : "Pair another Mac") { PairSheet(pushed: true) }
-                .foregroundStyle(WL.accent)
+            // Big, obvious button. The hidden NavigationLink does the push (no list chevron).
+            ZStack {
+                NavigationLink { PairSheet(pushed: true) } label: { EmptyView() }.opacity(0)
+                Label(engine.pairings.isEmpty ? "Pair a Mac" : "Pair another Mac", systemImage: "qrcode.viewfinder")
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(engine.pairings.isEmpty ? Color.black : WL.accent)
+                    .frame(maxWidth: .infinity, minHeight: 54)
+                    .background(
+                        RoundedRectangle(cornerRadius: 16, style: .continuous)
+                            .fill(engine.pairings.isEmpty
+                                  ? AnyShapeStyle(LinearGradient(colors: [WL.accentHi, WL.accent], startPoint: .top, endPoint: .bottom))
+                                  : AnyShapeStyle(WL.surface2))
+                    )
+                    .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .strokeBorder(engine.pairings.isEmpty ? Color.clear : WL.accent.opacity(0.6), lineWidth: 1.5))
+                    .allowsHitTesting(false)
+            }
+            .listRowBackground(Color.clear)
+            .listRowInsets(EdgeInsets(top: 8, leading: 0, bottom: 8, trailing: 0))
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isButton)
         } header: {
             Text("Desk Lock")
         } footer: {
@@ -232,7 +251,7 @@ struct DeskSettingsSection: View {
 
     @ViewBuilder private var linkBadge: some View {
         switch engine.deskLink {
-        case .present: Text("at desk").foregroundStyle(.green)
+        case .present: Text("at desk").foregroundStyle(WL.success)
         case .notPresent: Text("reachable").foregroundStyle(.secondary)
         case .unreachable: Text("not on network").foregroundStyle(.secondary)
         case .checking: ProgressView().controlSize(.small)

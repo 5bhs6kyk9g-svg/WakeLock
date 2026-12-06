@@ -1,42 +1,113 @@
 import SwiftUI
 
+/// v1.3 "Obsidian" tokens for the Mac app (mirrors WL on iPhone): black, warm ivory ink, muted gold, serif headings.
+enum DK {
+    static let bg = Color(hex: 0x000000)
+    static let surface = Color(hex: 0x0E0E0D)
+    static let surface2 = Color(hex: 0x1A1917)
+    static let hairline = Color.white.opacity(0.08)
+    static let ink = Color(hex: 0xECE6DA)
+    static let ink2 = Color(hex: 0x8E877B)
+    static let ink3 = Color(hex: 0x5A554D)
+    static let accent = Color(hex: 0xC9A25E)
+    static let accentHi = Color(hex: 0xE2C287)
+    static let success = Color(hex: 0x86AE8A)
+    static let missed = Color(hex: 0xC0584A)
+    static func serif(_ size: CGFloat, _ weight: Font.Weight = .regular) -> Font { .system(size: size, weight: weight, design: .serif) }
+}
+
+extension Color {
+    init(hex: UInt32) {
+        self.init(red: Double((hex >> 16) & 0xFF) / 255, green: Double((hex >> 8) & 0xFF) / 255, blue: Double(hex & 0xFF) / 255)
+    }
+}
+
+/// Big full-width button. `filled` = solid gold with black text; otherwise gold outline.
+struct DeskButton: View {
+    let title: String
+    let icon: String
+    var filled = true
+    var height: CGFloat = 44
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Label(title, systemImage: icon)
+                .font(.system(size: 15, weight: .semibold))
+                .frame(maxWidth: .infinity, minHeight: height)
+                .foregroundStyle(filled ? Color.black : DK.accent)
+                .background(
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .fill(filled ? AnyShapeStyle(LinearGradient(colors: [DK.accentHi, DK.accent], startPoint: .top, endPoint: .bottom))
+                                     : AnyShapeStyle(DK.surface2))
+                )
+                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(filled ? Color.clear : DK.accent.opacity(0.6), lineWidth: 1.5))
+                .contentShape(RoundedRectangle(cornerRadius: 12))
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+private struct Eyebrow: View {
+    let text: String
+    var color: Color = DK.ink3
+    var body: some View { Text(text.uppercased()).font(.system(size: 10, weight: .semibold)).tracking(2.2).foregroundStyle(color) }
+}
+
 struct MenuPanel: View {
     @EnvironmentObject private var s: DeskState
 
+    /// Never heard from an iPhone: pairing is the first thing to do, so it leads.
+    private var needsPairing: Bool { !s.everPaired }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            HStack {
-                Text("WakeLock Desk").font(.headline)
+            HStack(alignment: .firstTextBaseline) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Eyebrow(text: "WakeLock")
+                    Text("Desk").font(DK.serif(24)).foregroundStyle(DK.ink)
+                }
                 Spacer()
                 PresenceBadge()
             }
-            CodeBlock(size: 150)
-            Button {
-                s.confirmPresence()
-            } label: {
-                Label("I'm at my desk", systemImage: "hand.raised.fill").frame(maxWidth: .infinity)
+
+            if needsPairing {
+                DeskButton(title: "Pair iPhone", icon: "qrcode.viewfinder", filled: true, height: 52) { WindowController.shared.showPairing() }
+                Text("Pair once so WakeLock on your iPhone can end Desk Lock alarms here.")
+                    .font(.caption).foregroundStyle(DK.ink2)
             }
-            .buttonStyle(.borderedProminent).tint(.orange).controlSize(.large)
+
+            CodeBlock(size: 150)
+            DeskButton(title: "I'm at my desk", icon: "hand.raised.fill", filled: !needsPairing) { s.confirmPresence() }
             sessionLine
-            Divider()
-            Button("Open large code") { WindowController.shared.showCode() }
-            Button("Pair iPhone…") { WindowController.shared.showPairing() }
-            Toggle("Launch at login", isOn: Binding(get: { s.launchAtLogin }, set: { s.setLaunchAtLogin($0) }))
-            Text(statusLine).font(.caption).foregroundStyle(.secondary)
-            Divider()
-            Button("Quit WakeLock Desk") { NSApp.terminate(nil) }
+
+            Rectangle().fill(DK.hairline).frame(height: 1)
+
+            if !needsPairing {
+                DeskButton(title: "Pair iPhone", icon: "qrcode.viewfinder", filled: false) { WindowController.shared.showPairing() }
+            }
+            Button("Open large code") { WindowController.shared.showCode() }.buttonStyle(.plain).font(.callout).foregroundStyle(DK.ink)
+            Toggle(isOn: Binding(get: { s.launchAtLogin }, set: { s.setLaunchAtLogin($0) })) {
+                Text("Launch at login").font(.callout).foregroundStyle(DK.ink)
+            }
+            .toggleStyle(.switch).controlSize(.small).tint(DK.accent)
+            Text(statusLine).font(.caption).foregroundStyle(DK.ink3)
+            Rectangle().fill(DK.hairline).frame(height: 1)
+            Button("Quit WakeLock Desk") { NSApp.terminate(nil) }.buttonStyle(.plain).font(.callout).foregroundStyle(DK.ink2)
         }
-        .padding(16)
-        .frame(width: 320)
+        .padding(18)
+        .frame(width: 330)
+        .background(DK.bg)
+        .preferredColorScheme(.dark)
     }
 
     @ViewBuilder private var sessionLine: some View {
         if let a = s.activeSession {
             Label("\(a.label) is running. Scan the code with WakeLock.", systemImage: "alarm.waves.left.and.right.fill")
-                .font(.callout).foregroundStyle(.orange)
+                .font(.callout).foregroundStyle(DK.accent)
         } else if let n = s.nextSession {
             Label("Next: \(n.label) · \(n.start.formatted(.dateTime.weekday(.abbreviated).hour().minute()))", systemImage: "calendar")
-                .font(.callout).foregroundStyle(.secondary)
+                .font(.callout).foregroundStyle(DK.ink2)
         }
     }
 
@@ -50,10 +121,14 @@ struct PresenceBadge: View {
     @EnvironmentObject private var s: DeskState
     var body: some View {
         let present = PresencePolicy.isPresent(screenLocked: s.locked, idleSeconds: s.idle, confirmedSecondsAgo: s.confirmedSecondsAgo)
-        Label(present ? "Active · \(s.idle) s" : "Idle \(s.idle) s", systemImage: "circle.fill")
-            .font(.caption.weight(.medium))
-            .foregroundStyle(present ? .green : .secondary)
-            .labelStyle(.titleAndIcon)
+        HStack(spacing: 6) {
+            Circle().fill(present ? DK.success : DK.ink3).frame(width: 7, height: 7)
+            Text(present ? "Active · \(s.idle) s" : "Idle \(s.idle) s")
+        }
+        .font(.caption.weight(.medium))
+        .foregroundStyle(present ? DK.success : DK.ink2)
+        .padding(.horizontal, 10).padding(.vertical, 5)
+        .background(Capsule().fill(DK.surface2))
     }
 }
 
@@ -63,68 +138,87 @@ struct CodeBlock: View {
     let size: CGFloat
 
     var body: some View {
-        VStack(spacing: 10) {
+        VStack(spacing: 12) {
             Image(nsImage: QR.image(s.codeLink.url.absoluteString, size: size * 2))
                 .interpolation(.none).resizable().frame(width: size, height: size)
-                .padding(10).background(RoundedRectangle(cornerRadius: 14).fill(.white))
-            HStack(spacing: 10) {
+                .padding(10).background(RoundedRectangle(cornerRadius: 14).fill(DK.ink))
+            HStack(spacing: 12) {
                 Text(s.code.prefix(3) + " " + s.code.suffix(3))
-                    .font(.system(size: size * 0.26, weight: .semibold, design: .rounded).monospacedDigit())
+                    .font(.system(size: size * 0.24, weight: .light, design: .serif).monospacedDigit())
+                    .foregroundStyle(DK.ink)
                     .textSelection(.enabled)
                 ZStack {
-                    Circle().stroke(.quaternary, lineWidth: 3)
+                    Circle().stroke(DK.surface2, lineWidth: 3)
                     Circle().trim(from: 0, to: CGFloat(s.secondsLeft) / CGFloat(DeskLock.codeStep))
-                        .stroke(.orange, style: StrokeStyle(lineWidth: 3, lineCap: .round)).rotationEffect(.degrees(-90))
-                    Text("\(s.secondsLeft)").font(.caption2.monospacedDigit())
+                        .stroke(DK.accent, style: StrokeStyle(lineWidth: 3, lineCap: .round)).rotationEffect(.degrees(-90))
+                    Text("\(s.secondsLeft)").font(.caption2.monospacedDigit()).foregroundStyle(DK.ink2)
                 }
                 .frame(width: 26, height: 26)
             }
         }
         .frame(maxWidth: .infinity)
+        .padding(.vertical, 16)
+        .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(DK.surface))
+        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(DK.hairline, lineWidth: 1))
     }
 }
 
 struct CodeWindow: View {
     @EnvironmentObject private var s: DeskState
     var body: some View {
-        VStack(spacing: 22) {
-            Text(s.activeSession?.label ?? "Desk Lock").font(.title2.weight(.semibold)).foregroundStyle(.secondary)
-            CodeBlock(size: 300)
-            Text("Scan with WakeLock to end your alarm").font(.title3)
-            Button("I'm at my desk") { s.confirmPresence() }
-                .buttonStyle(.borderedProminent).tint(.orange).controlSize(.large)
+        VStack(spacing: 20) {
+            VStack(spacing: 6) {
+                Eyebrow(text: s.activeSession == nil ? "Desk Lock" : "Running now", color: DK.accent)
+                Text(s.activeSession?.label ?? "Get to your desk.").font(DK.serif(30)).foregroundStyle(DK.ink)
+            }
+            CodeBlock(size: 240)
+            Text("Scan with WakeLock to end your alarm").font(DK.serif(18).italic()).foregroundStyle(DK.ink)
+            DeskButton(title: "I'm at my desk", icon: "hand.raised.fill", filled: true, height: 50) { s.confirmPresence() }
+                .frame(maxWidth: 320)
             Text("If WakeLock is open on the same Wi-Fi, using this Mac or pressing the button ends it automatically.")
-                .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center)
-            Button("Pair iPhone…") { WindowController.shared.showPairing() }
-                .buttonStyle(.link)
+                .font(.callout).foregroundStyle(DK.ink2).multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true).frame(maxWidth: 400)
+            DeskButton(title: "Pair iPhone", icon: "qrcode.viewfinder", filled: false, height: 44) { WindowController.shared.showPairing() }
+                .frame(maxWidth: 320)
         }
         .padding(36)
-        .frame(minWidth: 520, minHeight: 640)
+        .frame(minWidth: 520, minHeight: 700)
+        .background(DK.bg)
+        .preferredColorScheme(.dark)
     }
 }
 
 struct PairingWindow: View {
     @EnvironmentObject private var s: DeskState
     @State private var confirmReset = false
+    @State private var copied = false
 
     var body: some View {
         VStack(spacing: 18) {
-            Text("Pair your iPhone").font(.title2.weight(.semibold))
-            Text("In WakeLock on your iPhone: Settings → Desk Lock → Pair a Mac, then scan this. Or scan it with the Camera app.")
-                .multilineTextAlignment(.center).foregroundStyle(.secondary)
-            Image(nsImage: QR.image(s.identity.pairing.pairingURL.absoluteString, size: 520))
-                .interpolation(.none).resizable().frame(width: 340, height: 340)
-                .padding(12).background(RoundedRectangle(cornerRadius: 16).fill(.white))
-            Text("This code contains your pairing secret. Don't share it.").font(.caption).foregroundStyle(.orange)
-            HStack {
-                Button("Copy pairing link") {
-                    NSPasteboard.general.clearContents()
-                    NSPasteboard.general.setString(s.identity.pairing.pairingURL.absoluteString, forType: .string)
-                }
-                Button("Reset pairing…", role: .destructive) { confirmReset = true }
+            VStack(spacing: 6) {
+                Eyebrow(text: "One-time setup", color: DK.accent)
+                Text("Pair your iPhone").font(DK.serif(30)).foregroundStyle(DK.ink)
             }
+            Text("On your iPhone open WakeLock → Settings → Pair a Mac, then scan this code. The iPhone Camera works too.")
+                .multilineTextAlignment(.center).foregroundStyle(DK.ink2).frame(maxWidth: 400)
+            Image(nsImage: QR.image(s.identity.pairing.pairingURL.absoluteString, size: 520))
+                .interpolation(.none).resizable().frame(width: 320, height: 320)
+                .padding(14).background(RoundedRectangle(cornerRadius: 18).fill(DK.ink))
+            Label("This code contains your pairing secret. Don't share it.", systemImage: "lock.fill")
+                .font(.caption).foregroundStyle(DK.accent)
+            DeskButton(title: copied ? "Copied" : "Copy pairing link", icon: copied ? "checkmark" : "link", filled: false) {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(s.identity.pairing.pairingURL.absoluteString, forType: .string)
+                copied = true
+            }
+            .frame(maxWidth: 320)
+            Button("Reset pairing…") { confirmReset = true }
+                .buttonStyle(.plain).font(.caption).foregroundStyle(DK.missed)
         }
-        .padding(30)
+        .padding(32)
+        .frame(minWidth: 520, minHeight: 700)
+        .background(DK.bg)
+        .preferredColorScheme(.dark)
         .confirmationDialog("Reset pairing? Every paired iPhone will need to pair again.", isPresented: $confirmReset) {
             Button("Reset", role: .destructive) { s.resetPairing() }
         }
