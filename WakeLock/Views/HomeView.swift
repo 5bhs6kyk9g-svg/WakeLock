@@ -72,7 +72,8 @@ struct HomeView: View {
                     .font(.system(size: 12, weight: .medium)).tracking(1.6).foregroundStyle(WL.ink2)
                 Text(Self.greeting(Date())).font(WL.serif(34, .regular)).foregroundStyle(WL.ink)
             }
-            QuoteBlock(quote: Stoic.today(engine.isRinging ? .morning : .any))
+            RotatingQuote(mood: engine.isRinging ? .morning : .any)
+                .padding(.vertical, 18)
         }
         .padding(.top, 8).padding(.bottom, 6)
     }
@@ -189,9 +190,11 @@ struct HomeView: View {
             Card {
                 VStack(alignment: .leading, spacing: 14) {
                     Eyebrow(text: "Consistency")
-                    HStack(alignment: .top) {
+                    HStack(alignment: .firstTextBaseline, spacing: 18) {
                         bigStat("\(st.currentStreak)", "day streak")
                         bigStat(st.monthRate.map { "\(Int(($0 * 100).rounded()))%" } ?? "–", "this month")
+                        Spacer(minLength: 0)
+                        Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(WL.ink3)
                     }
                     HStack(spacing: 0) {
                         ForEach(sums) { d in DayDot(status: d.overall, size: 12).frame(maxWidth: .infinity) }
@@ -205,34 +208,19 @@ struct HomeView: View {
 
     private func bigStat(_ value: String, _ label: String) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(value).font(.system(size: 40, weight: .ultraLight)).monospacedDigit().foregroundStyle(WL.ink)
-            Text(label).font(.footnote).foregroundStyle(.secondary)
+            Text(value).font(WL.serif(30)).monospacedDigit().foregroundStyle(WL.ink)
+            Text(label).font(.caption).foregroundStyle(WL.ink2)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    /// Bedtime and month rows (02A).
+    /// Bedtime row only (the month summary lives in the consistency card).
     @ViewBuilder
     private func linksCard(now: Date) -> some View {
-        let cal = Calendar.autoupdatingCurrent
-        let c = cal.dateComponents([.year, .month], from: now)
-        let today = DayStamp(now, calendar: cal)
-        let st = Adherence.stats(engine.attendance, category: nil, year: c.year!, month: c.month!, today: today, calendar: cal)
-        let bed = engine.nextBedtime(now: now)
-        let bedSchedule = bed.flatMap { b in engine.schedules.first { $0.id == b.scheduleID } }
-        Card(padding: 0) {
-            VStack(spacing: 0) {
-                if let bed {
-                    Button { editing = bedSchedule } label: {
-                        linkRow(icon: "moon.fill", title: "Bedtime", value: bed.bedtime.formatted(date: .omitted, time: .shortened))
-                    }
-                    .buttonStyle(.plain)
-                    Divider().padding(.leading, 18)
-                }
-                NavigationLink { AdherenceView() } label: {
-                    let counted = st.successDays + st.missedDays + st.overriddenDays
-                    linkRow(icon: "calendar", title: now.formatted(.dateTime.month(.wide)),
-                            value: counted == 0 ? "No days yet" : "\(st.successDays) of \(counted)")
+        if let bed = engine.nextBedtime(now: now) {
+            let bedSchedule = engine.schedules.first { $0.id == bed.scheduleID }
+            Card(padding: 0) {
+                Button { editing = bedSchedule } label: {
+                    linkRow(icon: "moon", title: "Bedtime", value: bed.bedtime.formatted(date: .omitted, time: .shortened))
                 }
                 .buttonStyle(.plain)
             }
@@ -702,51 +690,99 @@ struct Stoic: Identifiable, Hashable {
     var morning = false
     var id: String { text }
 
+    private static func m(_ t: String, _ src: String, morning: Bool = false) -> Stoic { Stoic(text: t, author: "Marcus Aurelius", source: "Meditations " + src, morning: morning) }
+    private static func s(_ t: String, _ src: String, morning: Bool = false) -> Stoic { Stoic(text: t, author: "Seneca", source: src, morning: morning) }
+    private static func e(_ t: String, _ src: String, morning: Bool = false) -> Stoic { Stoic(text: t, author: "Epictetus", source: src, morning: morning) }
+
+    /// Public-domain translations (Long, Gummere, Higginson), trimmed. Ordered so authors alternate.
     static let all: [Stoic] = [
-        Stoic(text: "In the morning when thou risest unwillingly, let this thought be present: I am rising to the work of a human being.",
-              author: "Marcus Aurelius", source: "Meditations V.1", morning: true),
-        Stoic(text: "When thou art roused from sleep with difficulty, remember that it is according to thy constitution and according to human nature to perform social acts.",
-              author: "Marcus Aurelius", source: "Meditations VIII.12", morning: true),
-        Stoic(text: "Hold every hour in your grasp.", author: "Seneca", source: "Letters I", morning: true),
-        Stoic(text: "While we are postponing, life speeds by.", author: "Seneca", source: "Letters I", morning: true),
-        Stoic(text: "Begin at once to live, and count each separate day as a separate life.", author: "Seneca", source: "Letters CI", morning: true),
-        Stoic(text: "No longer talk at all about the kind of man that a good man ought to be, but be such.",
-              author: "Marcus Aurelius", source: "Meditations X.16"),
-        Stoic(text: "The universe is transformation: life is opinion.", author: "Marcus Aurelius", source: "Meditations IV.3"),
-        Stoic(text: "If thou art pained by any external thing, it is not this thing that disturbs thee, but thy own judgement about it.",
-              author: "Marcus Aurelius", source: "Meditations VIII.47"),
-        Stoic(text: "The perfection of moral character consists in this, in passing every day as the last.",
-              author: "Marcus Aurelius", source: "Meditations VII.69"),
-        Stoic(text: "We are more often frightened than hurt; and we suffer more from imagination than from reality.",
-              author: "Seneca", source: "Letters XIII"),
-        Stoic(text: "It is not the man who has too little, but the man who craves more, that is poor.", author: "Seneca", source: "Letters II"),
-        Stoic(text: "Men are disturbed not by things, but by the views which they take of things.", author: "Epictetus", source: "Enchiridion 5"),
-        Stoic(text: "First say to yourself what you would be; and then do what you have to do.", author: "Epictetus", source: "Discourses III.23"),
+        m("In the morning when thou risest unwillingly, let this thought be present: I am rising to the work of a human being.", "V.1", morning: true),
+        s("Toil summons the best of men.", "Letters XXXI"),
+        e("No great thing is created suddenly, any more than a bunch of grapes or a fig.", "Discourses I.15"),
+        m("Look within. Within is the fountain of good, and it will ever bubble up, if thou wilt ever dig.", "VII.59"),
+        s("Nothing is ours, except time.", "Letters I", morning: true),
+        e("How long, then, will you put off thinking yourself worthy of the highest improvements?", "Enchiridion 51", morning: true),
+        m("Have I been made for this, to lie in the bed-clothes and keep myself warm?", "V.1", morning: true),
+        s("It is a rough road that leads to the heights of greatness.", "Letters LXXXIV"),
+        e("First say to yourself what you would be; and then do what you have to do.", "Discourses III.23"),
+        m("No longer talk at all about the kind of man that a good man ought to be, but be such.", "X.16"),
+        s("Hold every hour in your grasp.", "Letters I", morning: true),
+        e("Every habit and faculty is preserved and increased by correspondent actions.", "Discourses II.18"),
+        m("That which is an obstacle on the road helps us on this road.", "V.20"),
+        s("Fire tests gold, misfortune brave men.", "On Providence V"),
+        e("If you would be a good reader, read; if a writer, write.", "Discourses II.18"),
+        m("Do not act as if thou wert going to live ten thousand years. While thou livest, while it is in thy power, be good.", "IV.17"),
+        s("While we are postponing, life speeds by.", "Letters I", morning: true),
+        e("Difficulties are things that show what men are.", "Discourses I.24"),
+        m("Such as are thy habitual thoughts, such also will be the character of thy mind; for the soul is dyed by the thoughts.", "V.16"),
+        s("No man was ever wise by chance.", "Letters LXXVI"),
+        e("No man is free who is not master of himself.", "Fragments"),
+        m("Every moment think steadily to do what thou hast in hand with perfect and simple dignity.", "II.5", morning: true),
+        s("Begin at once to live, and count each separate day as a separate life.", "Letters CI", morning: true),
+        e("It is impossible for a man to learn what he thinks he already knows.", "Discourses II.17"),
+        m("Be like the promontory against which the waves continually break; it stands firm.", "IV.49"),
+        s("If one does not know to which port one is sailing, no wind is favourable.", "Letters LXXI"),
+        e("Make the best use of what is in our power, and take the rest as it naturally happens.", "Discourses I.1"),
+        m("Thou lovest not thyself, for if thou didst, thou wouldst also love thy nature and her will.", "V.1"),
+        s("What progress have I made? I have begun to be a friend to myself.", "Letters VI"),
+        e("Men are disturbed not by things, but by the views which they take of things.", "Enchiridion 5"),
+        m("How much time he gains who does not look to see what his neighbour says or does, but only to what he does himself.", "IV.18"),
+        s("Associate with those who will make a better man of you.", "Letters VII"),
+        m("Never value anything as profitable to thyself which shall compel thee to break thy promise or to lose thy self-respect.", "III.7"),
+        s("It is not that we have a short time to live, but that we waste much of it.", "On the Shortness of Life I"),
+        m("If it is not right, do not do it; if it is not true, do not say it.", "XII.17"),
+        s("He who is everywhere is nowhere.", "Letters II"),
+        m("Labour not as one who is wretched, nor as one who would be pitied or admired.", "IX.12"),
+        s("We are more often frightened than hurt; and we suffer more from imagination than from reality.", "Letters XIII"),
+        m("Confine thyself to the present.", "VII.29", morning: true),
+        m("Very little indeed is necessary for living a happy life.", "VII.67"),
+        m("Do every act of thy life as if it were the last.", "II.5", morning: true),
     ]
 
-    /// One quote per day (stable for the whole day); morning quotes while an alarm rings.
-    static func today(_ mood: Mood, date: Date = Date()) -> Stoic {
+    /// How long each quote stays on Home before the next one fades in.
+    static let rotation: TimeInterval = 20 * 60
+
+    /// The quote for a time slot; `skip` advances manually (tap). Morning pool while ringing.
+    static func current(_ mood: Mood, date: Date = Date(), skip: Int = 0) -> Stoic {
         let pool = mood == .morning ? all.filter(\.morning) : all
-        let day = Calendar.autoupdatingCurrent.ordinality(of: .day, in: .era, for: date) ?? 0
-        return pool[day % pool.count]
+        let slot = Int(date.timeIntervalSince1970 / rotation) + skip
+        return pool[((slot % pool.count) + pool.count) % pool.count]
+    }
+}
+
+/// Rotating Stoic quote: changes every `Stoic.rotation`, tap for the next one.
+struct RotatingQuote: View {
+    let mood: Stoic.Mood
+    @State private var skip = 0
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 30)) { ctx in
+            let q = Stoic.current(mood, date: ctx.date, skip: skip)
+            QuoteBlock(quote: q)
+                .id(q.id)
+                .transition(.opacity)
+                .animation(.easeInOut(duration: 0.8), value: q.id)
+        }
+        .contentShape(Rectangle())
+        .onTapGesture { withAnimation(.easeInOut(duration: 0.6)) { skip += 1 } }
+        .accessibilityHint("Tap for another quote")
     }
 }
 
 struct QuoteBlock: View {
     let quote: Stoic
     var body: some View {
-        HStack(alignment: .top, spacing: 14) {
-            Rectangle().fill(WL.accent).frame(width: 2)
-            VStack(alignment: .leading, spacing: 10) {
-                Text("\u{201C}\(quote.text)\u{201D}")
-                    .font(WL.serif(19).italic())
-                    .foregroundStyle(WL.ink)
-                    .lineSpacing(3)
-                    .fixedSize(horizontal: false, vertical: true)
-                Text("\(quote.author.uppercased()) · \(quote.source.uppercased())")
-                    .font(.system(size: 11, weight: .semibold)).tracking(1.4).foregroundStyle(WL.ink3)
-            }
+        VStack(alignment: .leading, spacing: 16) {
+            Rectangle().fill(WL.accent).frame(width: 28, height: 1.5)
+            Text(quote.text)
+                .font(WL.serif(24).italic())
+                .foregroundStyle(WL.ink)
+                .lineSpacing(5)
+                .fixedSize(horizontal: false, vertical: true)
+            Text("\(quote.author.uppercased())  ·  \(quote.source.uppercased())")
+                .font(.system(size: 11, weight: .semibold)).tracking(1.6).foregroundStyle(WL.ink3)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .fixedSize(horizontal: false, vertical: true)
         .accessibilityElement(children: .combine)
     }
