@@ -209,8 +209,6 @@ struct OverrideSheet: View {
 
 struct DeskSettingsSection: View {
     @EnvironmentObject private var engine: AlarmEngine
-    @State private var pairing = false
-
     var body: some View {
         Section {
             ForEach(engine.pairings) { p in
@@ -221,13 +219,15 @@ struct DeskSettingsSection: View {
                 }
                 .swipeActions { Button("Unpair", role: .destructive) { engine.unpair(p.macID) } }
             }
-            Button(engine.pairings.isEmpty ? "Pair a Mac" : "Pair another Mac") { pairing = true }
+            // Pushed, not a sheet: a sheet presented from a Form row inside the Settings sheet made
+            // iOS dismiss Settings itself (6 Dec 2026).
+            NavigationLink(engine.pairings.isEmpty ? "Pair a Mac" : "Pair another Mac") { PairSheet(pushed: true) }
+                .foregroundStyle(WL.accent)
         } header: {
             Text("Desk Lock")
         } footer: {
             Text("Desk Lock sessions end only when you're at your Mac: scan or type the code from the WakeLock Desk menu-bar app, or keep WakeLock open on the same Wi-Fi and use your Mac. Swipe a Mac to unpair it.")
         }
-        .sheet(isPresented: $pairing) { PairSheet() }
     }
 
     @ViewBuilder private var linkBadge: some View {
@@ -245,11 +245,15 @@ struct PairSheet: View {
     @EnvironmentObject private var engine: AlarmEngine
     @Environment(\.dismiss) private var dismiss
     @State private var pasted = ""
+    var pushed = false
 
     private var canScan: Bool { DataScannerViewController.isSupported && DataScannerViewController.isAvailable }
 
     var body: some View {
-        NavigationStack {
+        if pushed { form } else { NavigationStack { form.toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } } } } }
+    }
+
+    private var form: some View {
             Form {
                 Section {
                     if canScan {
@@ -268,8 +272,6 @@ struct PairSheet: View {
             }
             .navigationTitle("Pair a Mac")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } } }
-        }
     }
 
     private func tryPair(_ text: String) {

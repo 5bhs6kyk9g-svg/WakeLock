@@ -337,7 +337,7 @@ final class AlarmEngine: ObservableObject {
         }
         if paused && hasSchedules {
             w.append(.init(id: "paused", severity: .caution, title: "Arming is paused",
-                           detail: "Emergency disarm is on. Resume arming in Settings."))
+                           detail: "Emergency disarm is on. Tap Resume Arming to turn alarms back on."))
         }
         return w
     }
