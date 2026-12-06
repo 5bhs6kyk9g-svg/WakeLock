@@ -8,8 +8,12 @@ struct SleepWheel: View {
     @Binding var wake: ClockTime
     var step = 5
 
-    private enum Handle { case bed, wake }
+    private enum Handle { case bed, wake, arc }
     @State private var dragging: Handle?
+    /// For an arc drag: bedtime, wake and the touch's clock time when the drag began.
+    @State private var arcStart: (bed: ClockTime, wake: ClockTime, touch: ClockTime)?
+    /// Total minutes moved so far in an arc drag (accumulated, so it can go round more than half the dial).
+    @State private var arcMoved = 0
 
     var body: some View {
         GeometryReader { geo in
@@ -26,6 +30,7 @@ struct SleepWheel: View {
                 ArcShape(start: angle(bedtime), end: angle(wake))
                     .stroke(LinearGradient(colors: [WL.accent, Color(light: 0xFFB340, dark: 0xFFB340)], startPoint: .top, endPoint: .bottom),
                             style: StrokeStyle(lineWidth: ring - 6, lineCap: .round))
+                    .brightness(dragging == .arc ? 0.08 : 0)
                     .frame(width: radius * 2, height: radius * 2)
                 handle(system: "moon.fill", active: dragging == .bed, size: ring - 12)
                     .position(point(bedtime, radius: radius, center: center))
@@ -47,18 +52,47 @@ struct SleepWheel: View {
                 .onChanged { g in
                     let t = time(at: g.location, center: center)
                     if dragging == nil {
-                        // Grab the handle nearest the touch.
+                        // Like Apple's Clock: grab the moon or sun to move that end; grab the
+                        // orange band between them to slide both and keep the same sleep length.
+                        let start = g.startLocation
                         let pb = point(bedtime, radius: radius, center: center), pw = point(wake, radius: radius, center: center)
-                        dragging = dist(g.location, pb) <= dist(g.location, pw) ? .bed : .wake
+                        let db = dist(start, pb), dw = dist(start, pw)
+                        let grab = ring * 0.75
+                        let fromCentre = dist(start, center)
+                        let onRing = abs(fromCentre - radius) <= ring * 0.75
+                        let startTime = time(at: start, center: center)
+                        let onArc = onRing && bedtime.minutes(until: startTime) < bedtime.minutes(until: wake)
+                        if min(db, dw) <= grab {
+                            dragging = db <= dw ? .bed : .wake
+                        } else if onArc {
+                            dragging = .arc
+                            arcStart = (bedtime, wake, startTime); arcMoved = 0
+                        } else {
+                            dragging = db <= dw ? .bed : .wake
+                        }
                     }
-                    let snapped = t.rounded(to: step)
                     switch dragging {
-                    case .bed: if snapped != bedtime { bedtime = snapped; tick() }
-                    case .wake: if snapped != wake { wake = snapped; tick() }
+                    case .bed:
+                        let snapped = t.rounded(to: step)
+                        if snapped != bedtime { bedtime = snapped; tick() }
+                    case .wake:
+                        let snapped = t.rounded(to: step)
+                        if snapped != wake { wake = snapped; tick() }
+                    case .arc:
+                        guard let a = arcStart else { break }
+                        // Add this movement's signed shift (short way round) to the running total.
+                        var d = a.touch.minutes(until: t)
+                        if d > 720 { d -= 1440 }
+                        arcMoved += d
+                        arcStart = (a.bed, a.wake, t)
+                        let delta = Int((Double(arcMoved) / Double(step)).rounded()) * step
+                        let nb = ClockTime(minutes: ((a.bed.minutes + delta) % 1440 + 1440) % 1440)
+                        let nw = ClockTime(minutes: ((a.wake.minutes + delta) % 1440 + 1440) % 1440)
+                        if nb != bedtime || nw != wake { bedtime = nb; wake = nw; tick() }
                     case nil: break
                     }
                 }
-                .onEnded { _ in dragging = nil })
+                .onEnded { _ in dragging = nil; arcStart = nil; arcMoved = 0 })
         }
         .aspectRatio(1, contentMode: .fit)
         .accessibilityElement(children: .ignore)

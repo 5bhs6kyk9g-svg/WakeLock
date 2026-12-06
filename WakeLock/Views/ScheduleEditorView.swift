@@ -103,7 +103,7 @@ struct ScheduleEditorView: View {
                         Toggle("Sleep schedule", isOn: $useSleepSchedule.animation())
                     } footer: {
                         Text(useSleepSchedule
-                             ? "Drag the moon and sun to set bedtime and wake-up. Bedtime drives wind-down reminders, bedtime check-in and distraction blocking."
+                             ? "Drag the moon or sun to change one end, or drag the orange band to move both and keep the same sleep. Bedtime drives wind-down reminders, bedtime check-in and distraction blocking."
                              : "Add a planned bedtime to this wake-up.")
                     }
                 }
