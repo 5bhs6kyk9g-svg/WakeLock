@@ -127,6 +127,10 @@ final class AlarmEngine: ObservableObject {
         let bundle = Bundle.main
         log.log("Launch: WakeLock \(bundle.shortVersion) (\(bundle.buildNumber)), iOS \(UIDevice.current.systemVersion), "
                 + "\(schedules.count) schedules, ledger \(ledger.allIDs.count) alarms, low power \(ProcessInfo.processInfo.isLowPowerModeEnabled)")
+        // v1.2.1: vibration spacing, length, arm-ahead and the silent sound are no longer editable
+        // (SETTINGS_AUDIT.md step 2). Bring any older custom values back to the fixed ones.
+        if settings != SequenceSettings() { updateSettings(SequenceSettings()) }
+        if sound != .default { setSound(.default) }
         refreshSystem(reason: "launch")
 
         Task { [weak self] in

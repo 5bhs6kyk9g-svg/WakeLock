@@ -12,11 +12,9 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack {
             Form {
-                vibration
                 upcoming
                 sleep
                 DeskSettingsSection()
-                permissions
                 safety
                 advanced
             }
@@ -69,21 +67,6 @@ struct SettingsView: View {
         .padding(.vertical, 2)
     }
 
-    private var vibration: some View {
-        Section {
-            Picker("Every", selection: settingBinding(\.intervalSeconds)) {
-                ForEach(SequenceSettings.intervalOptions, id: \.self) { Text(Self.seconds($0)).tag($0) }
-            }
-            Picker("For", selection: settingBinding(\.durationMinutes)) {
-                ForEach(SequenceSettings.durationOptions, id: \.self) { Text("\($0) minutes").tag($0) }
-            }
-        } header: {
-            Text("Vibration")
-        } footer: {
-            Text("\(engine.settings.alarmCount) silent alarms per wake-up. At 5 seconds they stack on Apple Watch into one continuous vibration, so stopping them there or on the lock screen doesn't end it. Only I'M UP does.")
-        }
-    }
-
     private var upcoming: some View {
         Section {
             let now = Date()
@@ -112,42 +95,15 @@ struct SettingsView: View {
                 }
                 .font(.subheadline)
             }
-            Picker("Keep armed ahead", selection: settingBinding(\.armAhead)) {
-                ForEach(SequenceSettings.armAheadOptions, id: \.self) { Text($0 == 1 ? "1 morning" : "\($0) mornings").tag($0) }
-            }
         } header: {
             Text("Upcoming")
         } footer: {
-            Text("WakeLock keeps the next mornings fully armed in iOS. Every I'M UP tops them up, so you don't need to open it in the evening. If something isn't armed, you'll get a silent reminder the evening before.")
-        }
-    }
-
-    private var permissions: some View {
-        Section("Permissions") {
-            HStack {
-                Label("Alarms", systemImage: "alarm")
-                Spacer()
-                permissionText(engine.authorization == .authorized, AlarmEngine.name(engine.authorization))
-            }
-            HStack {
-                Label("Reminders", systemImage: "bell.badge")
-                Spacer()
-                let ok = engine.notificationStatus == .authorized || engine.notificationStatus == .provisional
-                permissionText(ok, ok ? "allowed" : (engine.notificationStatus == .denied ? "off" : "not asked yet"))
-            }
-            if engine.authorization != .authorized || engine.notificationStatus == .denied {
-                Button("Open iOS Settings") {
-                    if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
-                }
-            }
+            Text("Each wake-up is \(engine.settings.alarmCount) silent alarms, one every 5 seconds for 30 minutes. They stack on Apple Watch into one continuous vibration, so only I'M UP ends it. WakeLock keeps the next 3 mornings fully armed in iOS. Every I'M UP tops them up, so you don't need to open it in the evening. If something isn't armed, you'll get a silent reminder the evening before.")
         }
     }
 
     private var safety: some View {
         Section {
-            if engine.paused {
-                Button("Resume Arming") { Task { await engine.resumeArming() } }
-            }
             Button("Emergency Disarm", role: .destructive) { confirmDisarm = true }
                 .confirmationDialog("Remove every WakeLock alarm and pause arming?", isPresented: $confirmDisarm,
                                     titleVisibility: .visible) {
@@ -160,71 +116,40 @@ struct SettingsView: View {
         }
     }
 
+    /// SETTINGS_AUDIT.md step 3: every test in one menu; Diagnostics last.
     private var advanced: some View {
-        Section("Advanced") {
-            NavigationLink {
-                SoundPicker()
+        Section("Developer") {
+            Menu {
+                Button("Quick test", systemImage: "alarm") { Task { await engine.runQuickTest() } }
+                Button("Escalation test (sound after 1 min)", systemImage: "speaker.wave.2") { confirmEscalationTest = true }
+                Button("Desk Lock test", systemImage: "laptopcomputer") { Task { await engine.runQuickTest(desk: true) } }
+                Button("Overlap test (wake + Desk Lock)", systemImage: "square.on.square") {
+                    guard !overlapStarting else { return }
+                    overlapStarting = true
+                    Task {
+                        defer { overlapStarting = false }
+                        await engine.runQuickTest(desk: true, startIn: 25)
+                        await engine.runQuickTest(startIn: 15)
+                    }
+                }
             } label: {
-                LabeledContent("Silent sound", value: engine.sound.label)
+                Label("Test alarm", systemImage: "play.circle")
             }
-            Button("Run Quick Test") { Task { await engine.runQuickTest() } }
-            Button("Run Escalation Test (sound after 1 min)") { confirmEscalationTest = true }
-                .confirmationDialog("This test plays an audible tone from 1 minute in until you press I'M UP.",
-                                    isPresented: $confirmEscalationTest, titleVisibility: .visible) {
-                    Button("Start escalation test") { Task { await engine.runQuickTest(audibleAfter: 60) } }
-                }
-            Button("Run Overlap Test (wake + Desk Lock)") {
-                guard !overlapStarting else { return }
-                overlapStarting = true
-                Task {
-                    defer { overlapStarting = false }
-                    await engine.runQuickTest(desk: true, startIn: 25)
-                    await engine.runQuickTest(startIn: 15)
-                }
+            .confirmationDialog("This test plays an audible tone from 1 minute in until you press I'M UP.",
+                                isPresented: $confirmEscalationTest, titleVisibility: .visible) {
+                Button("Start escalation test") { Task { await engine.runQuickTest(audibleAfter: 60) } }
             }
-            Button("Verify Alarms Now") { Task { await engine.verifyNow() } }
             NavigationLink("Diagnostics") { DiagnosticsView() }
         }
     }
 
     // MARK: Helpers
 
-    private func settingBinding(_ path: WritableKeyPath<SequenceSettings, Int>) -> Binding<Int> {
-        Binding(get: { engine.settings[keyPath: path] },
-                set: { var s = engine.settings; s[keyPath: path] = $0; engine.updateSettings(s) })
-    }
-
     private func permissionText(_ ok: Bool, _ text: String) -> some View {
         Text(text).foregroundStyle(ok ? Color.secondary : Color.red)
     }
 
     static func seconds(_ s: Int) -> String { s < 60 ? "\(s) seconds" : "\(s / 60) minute" }
-}
-
-private struct SoundPicker: View {
-    @EnvironmentObject private var engine: AlarmEngine
-
-    var body: some View {
-        Form {
-            Section {
-                ForEach(SoundOption.allCases) { s in
-                    Button {
-                        engine.setSound(s)
-                    } label: {
-                        HStack {
-                            Text(s.label).foregroundStyle(Color.primary)
-                            Spacer()
-                            if s == engine.sound { Image(systemName: "checkmark").foregroundStyle(.orange) }
-                        }
-                    }
-                    .disabled(!s.isBundled)
-                }
-            } footer: {
-                Text("Every option is silent or near-silent. There is no audible option, and WakeLock refuses to arm if the file is missing rather than fall back to the loud system sound. “Silent (recommended)” is the one verified on your iPhone and Watch.")
-            }
-        }
-        .navigationTitle("Silent Sound")
-    }
 }
 
 struct DiagnosticsView: View {

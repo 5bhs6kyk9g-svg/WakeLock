@@ -148,7 +148,7 @@ struct ScheduleEditorView: View {
 
                 Section {
                     Picker("Alarm", selection: Binding(get: { draft.alarmMode }, set: { m in
-                        if m == .silent { draft.alarmMode = .silent } else { pendingMode = m }
+                        if m == .silent { draft.alarmMode = .silent } else { draft.escalateAfterMinutes = 5; pendingMode = m }
                     })) {
                         Label("Silent", systemImage: "speaker.slash.fill").tag(AlarmMode.silent)
                         Label("Audible", systemImage: "speaker.wave.2.fill").tag(AlarmMode.audible)
@@ -159,24 +159,7 @@ struct ScheduleEditorView: View {
                     .listRowBackground(Color.clear)
                     .listRowInsets(EdgeInsets())
                     if draft.alarmMode == .escalate {
-                        // 04A: escalation delay as chips.
-                        HStack(spacing: 8) {
-                            ForEach(AlarmMode.escalationOptions.filter { $0 < engine.settings.durationMinutes || $0 == draft.escalateAfterMinutes }, id: \.self) { m in
-                                let on = draft.escalateAfterMinutes == m
-                                Button { draft.escalateAfterMinutes = m } label: {
-                                    Text("\(m) min").font(.subheadline.weight(.semibold))
-                                        .foregroundStyle(on ? Color.black : Color.primary)
-                                        .frame(maxWidth: .infinity, minHeight: 38)
-                                        .background(Capsule().fill(on ? WL.accent : WL.surface2))
-                                }
-                                .buttonStyle(.plain)
-                                .accessibilityAddTraits(on ? .isSelected : [])
-                            }
-                        }
-                        .disabled(locked)
-                        .listRowBackground(Color.clear)
-                        .listRowInsets(EdgeInsets(top: 8, leading: 0, bottom: 0, trailing: 0))
-                        Label("Plays sound after \(draft.escalateAfterMinutes) min if not completed", systemImage: "speaker.wave.2.fill")
+                        Label("Plays sound after 5 min if not completed", systemImage: "speaker.wave.2.fill")
                             .font(.footnote).foregroundStyle(WL.accent)
                             .listRowBackground(Color.clear)
                             .listRowInsets(EdgeInsets(top: 4, leading: 4, bottom: 0, trailing: 0))

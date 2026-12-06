@@ -3,34 +3,6 @@
 import SwiftUI
 import FamilyControls
 
-struct WindDownSection: View {
-    @EnvironmentObject private var engine: AlarmEngine
-    var body: some View {
-        let wd = engine.windDown
-        Section {
-            Toggle("Wind-down reminders", isOn: Binding(get: { wd.enabled }, set: { var w = wd; w.enabled = $0; engine.setWindDown(w) }))
-            if wd.enabled {
-                ForEach(Array(wd.offsets.enumerated()), id: \.offset) { i, off in
-                    Picker("Reminder \(i + 1)", selection: Binding(get: { off }, set: { var w = wd; w.offsets[i] = $0; engine.setWindDown(w) })) {
-                        ForEach(WindDownSettings.offsetOptions, id: \.self) { Text("\($0) min before").tag($0) }
-                    }
-                }
-                Toggle("At bedtime", isOn: Binding(get: { wd.atBedtime }, set: { var w = wd; w.atBedtime = $0; engine.setWindDown(w) }))
-            }
-            Toggle("Bedtime Live Activity", isOn: Binding(get: { engine.bedtimeActivityEnabled },
-                                                           set: { engine.bedtimeActivityEnabled = $0; engine.objectWillChange.send() }))
-            NavigationLink("Sleep Focus") { SleepFocusHelp() }
-            NavigationLink("Permissions") { PermissionsView(showsDone: false) }
-        } header: {
-            Text("Wind-down")
-        } footer: {
-            Text(engine.hasSleepSchedule
-                 ? "Quiet notifications before each bedtime in your sleep schedule. The Live Activity shows a bedtime countdown on the Lock Screen from 90 min before; open WakeLock (e.g. tap a wind-down reminder) to start it."
-                 : "Add a sleep schedule to a wake-up alarm (edit it → Sleep schedule) to get wind-down reminders.")
-        }
-    }
-}
-
 struct SleepFocusHelp: View {
     var body: some View {
         List {
@@ -377,43 +349,25 @@ struct WindDownView: View {
             // Reminders
             GroupLabel(text: "Reminders")
             RowCard {
-                toggleRow("Wind-down reminders", isOn: wd.enabled) { var w = wd; w.enabled = $0; engine.setWindDown(w) }
-                if wd.enabled {
-                    ForEach(Array(wd.offsets.enumerated()), id: \.offset) { i, off in
-                        RowDivider()
-                        HStack {
-                            Menu {
-                                ForEach(WindDownSettings.offsetOptions, id: \.self) { o in
-                                    Button("\(o) min before") { var w = wd; w.offsets[i] = o; engine.setWindDown(w) }
-                                }
-                            } label: {
-                                HStack(spacing: 4) {
-                                    Text("\(off) min before").foregroundStyle(Color.primary)
-                                    Image(systemName: "chevron.up.chevron.down").font(.caption2).foregroundStyle(.tertiary)
-                                }
-                            }
-                            Spacer()
-                            if let b = bed { Text(timeText(b.bedtime.addingTimeInterval(-Double(off * 60)))).foregroundStyle(.secondary) }
-                            Button { var w = wd; w.offsets.remove(at: i); engine.setWindDown(w) } label: {
-                                Image(systemName: "minus.circle.fill").font(.title3).foregroundStyle(.secondary)
-                            }
-                            .buttonStyle(.plain).accessibilityLabel("Remove reminder")
-                        }
-                        .padding(.horizontal, 16).frame(minHeight: 54)
-                    }
+                // SETTINGS_AUDIT.md step 2: one switch, fixed at 30 min before and at bedtime.
+                toggleRow("Wind-down reminders", isOn: wd.enabled) { on in
+                    engine.setWindDown(WindDownSettings(enabled: on, offsets: [30], atBedtime: true))
+                }
+                if wd.enabled, let b = bed {
                     RowDivider()
-                    toggleRow("At bedtime", trailing: bed.map { timeText($0.bedtime) }, isOn: wd.atBedtime) { var w = wd; w.atBedtime = $0; engine.setWindDown(w) }
-                    if wd.offsets.count < 3 {
-                        RowDivider()
-                        Menu {
-                            ForEach(WindDownSettings.offsetOptions.filter { !wd.offsets.contains($0) }, id: \.self) { o in
-                                Button("\(o) min before") { var w = wd; w.offsets.append(o); w.offsets.sort(by: >); engine.setWindDown(w) }
-                            }
-                        } label: {
-                            Text("Add reminder").foregroundStyle(WL.accent).frame(maxWidth: .infinity, minHeight: 50, alignment: .leading)
-                        }
-                        .padding(.horizontal, 16)
+                    HStack {
+                        Text("30 min before").foregroundStyle(.secondary)
+                        Spacer()
+                        Text(timeText(b.bedtime.addingTimeInterval(-1800))).foregroundStyle(.secondary)
                     }
+                    .padding(.horizontal, 16).frame(minHeight: 46)
+                    RowDivider()
+                    HStack {
+                        Text("At bedtime").foregroundStyle(.secondary)
+                        Spacer()
+                        Text(timeText(b.bedtime)).foregroundStyle(.secondary)
+                    }
+                    .padding(.horizontal, 16).frame(minHeight: 46)
                 }
             }
             GroupNote(text: "Quiet notifications. No sound.")

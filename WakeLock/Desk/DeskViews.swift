@@ -222,13 +222,6 @@ struct DeskSettingsSection: View {
                 .swipeActions { Button("Unpair", role: .destructive) { engine.unpair(p.macID) } }
             }
             Button(engine.pairings.isEmpty ? "Pair a Mac" : "Pair another Mac") { pairing = true }
-            if !engine.pairings.isEmpty {
-                Button("Check Mac connection") { Task { await engine.checkMacs(reason: "manual", endIfPresent: false) } }
-            }
-            NavigationLink { AttendanceView() } label: {
-                LabeledContent("Attendance", value: engine.deskStreak > 0 ? "\(engine.deskStreak) in a row" : "\(engine.attendance.count) sessions")
-            }
-            Button("Run Desk Lock Test") { Task { await engine.runQuickTest(desk: true) } }
         } header: {
             Text("Desk Lock")
         } footer: {

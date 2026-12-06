@@ -1,6 +1,8 @@
 # Settings audit: what could go (4 Dec 2026)
 
-**Nothing has been removed yet.** This lists every setting and option in WakeLock v1.2 (`feature/commitments` at 18299b4), with a call on each one.
+**Update 6 Dec 2026:** steps 1–3 are done (S1–S3, S5–S10, S12, D3–D5, E7, W2–W3). The values these controls set are now fixed: 5 s, 30 min, 3 mornings, Silent, escalation after 5 min, and wind-down at 30 min before plus at bedtime. Step 4 (simplifying the alarm editor) has not been done.
+
+**Originally (4 Dec): nothing removed yet.** This lists every setting and option in WakeLock v1.2 (`feature/commitments` at 18299b4), with a call on each one.
 
 - **Remove:** overkill.
 - **Merge:** two controls that are really one decision.
