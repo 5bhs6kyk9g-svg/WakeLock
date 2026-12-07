@@ -551,7 +551,7 @@ struct TodayRevealTabsControl: View {
     var body: some View {
         VStack(spacing: LI.Space.s2) {
             Text("Plan · Progress").liFont(.headline).foregroundStyle(LI.Colors.textPrimary)
-            Text("press 1 s").liFont(.caption).foregroundStyle(LI.Colors.textTertiary)
+            Text("press 1 s").liFont(.caption).foregroundStyle(LI.Colors.textSecondary)   // 6.2:1 on surface2 (textTertiary was below 4.5:1)
         }
         .padding(.horizontal, LI.Space.s20)
         .frame(minHeight: 56)
