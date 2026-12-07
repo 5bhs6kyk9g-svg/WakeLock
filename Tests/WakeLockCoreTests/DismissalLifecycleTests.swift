@@ -93,7 +93,7 @@ final class DismissalLifecycleTests: XCTestCase {
         let p = Reconciler.plan(desired: desired, ledger: ledger, system: kit.list(now: now), now: now, budget: 720)
         p.stop.forEach(kit.stop)
         p.cancel.forEach { kit.cancel($0) }
-        for k in p.dropKeys { ledger.occurrences[k] = nil }
+        ledger.drop(p.dropKeys)                     // as AlarmEngine: departed IDs kept in `retired`
         ledger.forget(p.forget)
         for k in Array(ledger.occurrences.keys) {
             let kept = (ledger.occurrences[k]?.alarms ?? [:]).filter { !p.cancel.contains($0.key) }

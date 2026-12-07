@@ -107,7 +107,7 @@ WakeLock can't detect another app's or the Clock's alarms (DOC: `alarms` lists o
    - Tombstones **never change which mornings are re-armed**: `isDismissed` is untouched. They only act on the session's own pulse IDs.
    - Old ledgers decode (`decodeIfPresent`). Tombstones are pruned a day after the session ends.
 2. **Reconcile honours tombstones** (`Reconciler.plan` step 0): any tombstoned ID still in AlarmKit is **stopped (if alerting) and cancelled, even while it rings or is imminent**. This replaces the orphan protection that kept survivors ringing.
-   - IDs are unique per pulse, so tomorrow and other commitments can't be touched.
+   - IDs are unique per pulse, so tomorrow and other *tracked* commitments can't be touched. Correction (review m5/m7): the tombstone also holds the **untracked** orphans that were in the ended window at I'M UP (e.g. pulses of a crash mid-arm, or of an overlapping session whose arming pass hadn't saved them yet). Those are then stopped/cancelled if they come back. This is the same set I'M UP already cancelled before this fix, so no new kind of alarm is affected; the code is unchanged.
    - This also covers relaunch after a force-quit or kill.
    - Tombstoned alerting alarms no longer count as "anything ringing" for the orphan rule.
 3. **Departed IDs.** IDs that AlarmKit stops listing still leave `alarms`, exactly as before, so health, coverage and top-up are unchanged. They are now remembered in `ArmedOccurrence.departed`, and I'M UP cancels them too. Cancelling an ID that is really gone is a harmless error.
@@ -134,7 +134,7 @@ WakeLock can't detect another app's or the Clock's alarms (DOC: `alarms` lists o
 
 | Flag | Default | What it does | Why this default |
 |---|---|---|---|
-| `postDismissalGuard` | **ON** | (a) On every AlarmKit read (the `alarmUpdates` stream, refreshes, launch, reconcile verify) and on the system Stop intent: any **tombstoned** ID seen is stopped and cancelled at once, and logged. (b) Timed re-sweeps at +3, 10, 20, 30, 45, 60, 90, 120, 180 and 300 s after a dismissal, while the process lives. A UIKit background task covers the first ~30 s. | It only ever touches IDs recorded in that session's tombstone, the pulses the person just ended. It can't reach tomorrow, another commitment, or a Clock alarm. Its effect is "the dismissal is still in force", which is the owner's requirement. Speculative part: whether the process is alive when the pulses surface. If it isn't, nothing happens, and the next launch's reconcile does the same via step 0. |
+| `postDismissalGuard` | **ON** | (a) On every AlarmKit read (the `alarmUpdates` stream, refreshes, launch, reconcile verify) and on the system Stop intent: any **tombstoned** ID seen is stopped and cancelled at once, and logged. (b) Timed re-sweeps at +3, 10, 20, 30, 45, 60, 90, 120, 180 and 300 s after a dismissal, while the process lives. A UIKit background task covers the first ~30 s. | It only ever touches IDs recorded in that session's tombstone, the pulses the person just ended (plus untracked orphans that were in the ended window, which I'M UP already cancelled before; see 3.1 item 2). It can't reach tomorrow, another tracked commitment, or a Clock alarm. Its effect is "the dismissal is still in force", which is the owner's requirement. Speculative part: whether the process is alive when the pulses surface. If it isn't, nothing happens, and the next launch's reconcile does the same via step 0. |
 | `guardUntrackedInWindow` | **OFF** | Also stop **untracked** alarms that start alerting inside a dismissed window after the dismissal. | Such an alarm can't be attributed to the session with certainty (e.g. a crash-left alarm of another commitment). It is logged only. |
 
 ### 3.3 Unchanged
@@ -300,6 +300,32 @@ Then hold I'M UP and continue as in T2 step 4.
 
 **What to send back:** the shared log from each test, your notes on the times of every vibration and dismissal, and which device presented each alert (iPhone or Watch).
 
+**T8 (field report, primary). Hold I'M UP, then leave the app at once.**
+
+1. Repeat T1 steps 1-5 (or a plain WakeLock one-off without a Clock alarm, then again with one).
+2. Hold I'M UP; the moment the hold completes, press Home (or lock the iPhone with the side button).
+3. Stand by **5 minutes** without opening WakeLock. Note every vibration on the iPhone and the Watch.
+4. Then open WakeLock and share the log.
+
+Expected: **nothing rings after the hold.** In the log: `Dismissal start …` and `End verified …` (or `still present after the first pass; retrying in the background`) within a second of the hold, `Dismissal end: …` a few seconds later, and `sweep +N s` lines for at least the first ~30 s. Any `POST-DISMISSAL ALERT` must be followed at once by `stopped`.
+
+**T9. Stop intent on a surviving pulse (Watch and Lock Screen).**
+
+1. As T2, but if a pulse rings after I'M UP, stop it once with the **Watch** Stop button; next time with the **Lock Screen** slider.
+2. In the log, look for `stopIntent ran for alarm …` followed by `stopIntent: in app process; handing to the engine` (or `not in the app process`), and `POST-DISMISSAL ALERT stopped by hand … re-sweeping`.
+3. Record whether the intent ran at all for the Watch stop (open question 5).
+
+**T10-T13. Escape routes (documentation only; no feature depends on them).** For each, use a silent WakeLock one-off 3 min ahead, then do not touch the iPhone until it has rung for 1 min. Write down what the person would feel and hear, and whether the iPhone itself vibrates or plays sound:
+
+- **T10. Watch removed** (on the charger or on the table).
+- **T11. Watch on the wrist but locked** (wrist detection on, passcode not entered).
+- **T12. Watch in airplane mode** (Bluetooth and Wi-Fi off on the Watch).
+- **T13. Watch out of range or dead** (iPhone in another room, or the Watch switched off).
+
+Expected (unverified, INFERRED): with no Watch to forward to, the silent pulses fall back to the iPhone (vibration only). The results only document what a silent-pulse morning does in each case.
+
+**T-x (key device question for every test above).** Does `cancel(id:)` (or `stop(id:)`) on a pulse that is hidden behind another presented alarm take effect, or is it ignored until the pulse is presented? If it takes effect, the first pass at I'M UP is enough and the 7 Dec pulses were not hidden. If it is ignored, only the guard (process alive), the Stop intent's re-sweep, or the next foreground/launch/background-refresh sweep can end them. T2 and T8 answer it: a `POST-DISMISSAL ALERT` for a pulse that was in `Dismissal start`'s cancel set means the cancel was ignored.
+
 ## 6. Open OS-level questions (unverified)
 
 1. Do pulses that come due while another app's or a Clock alarm is presented sit in `.alerting` hidden? Are they listed in `AlarmManager.alarms`, and as which state? (T1 and T2 logs.)
@@ -308,3 +334,45 @@ Then hold I'M UP and continue as in T2 step 4.
 4. Does `alarmUpdates` deliver the surfacing `.alerting` transition promptly while WakeLock is suspended? (The guard only works while the process runs; otherwise the next launch cleans up.)
 5. Does iOS run the `stopIntent` for Watch dismissals of AlarmKit alerts? (Thread 815064 says not always.)
 6. How long can presentation lag on a locked device after a Clock clash? (The reports say 20 s to 4+ min.)
+7. **T-x:** does `cancel(id:)` work on a hidden alarm at all? This decides whether the first pass can ever be enough, or whether the process must be alive (or relaunched) when hidden pulses surface.
+8. How long does a `beginBackgroundTask` grant last after I'M UP on a locked iPhone, and does `alarmUpdates` deliver while the app runs under it? (T8.)
+
+## 7. Review fixes (independent review of 4aaf419, and the "left the app at once" field report)
+
+Branch `fix/precompile-audit`. Tests: **528, 2 failures (the 2 known `testPolicyFileNamesExist…`)**: 510 before plus 18 in `Tests/WakeLockCoreTests/ReviewAdversarialTests.swift` (the reviewer's A-E, adapted to the fixed behaviour; C and D kept as regression guards).
+
+### 7.1 Field report: I'M UP, then the app was left at once (v1.2)
+
+The owner held I'M UP and left the app immediately; the pulses kept coming on the Watch until they reopened WakeLock and kept it open.
+
+Why v1.2 failed (CONFIRMED (code) in `origin/feature/v1.2-on-rc` `AlarmEngine.endActive`; the timing is INFERRED):
+
+- **No background task.** The view starts `Task { await engine.imUp() }` after the hold; nothing asks iOS for time, so once the app leaves the foreground it is suspended within moments.
+- **Cancels before the save.** `endActive` issues one synchronous `cancel(id:)` per pulse (up to 180 for 15 min at 5 s, in unordered `Set` order, so not earliest first), and saves the dismissal only **after** the loop. Suspended mid-pass, nothing is persisted and the remaining pulses stay armed. When the app comes back to the foreground, the frozen task resumes and finishes: "only when I kept it open did they disarm". If the process is killed instead, the relaunch reconcile sees a running, un-dismissed morning, keeps it and even tops cancelled pulses up again (`testV12OrderingInterruptedBySuspensionLeavesPulsesArmed`).
+- **Hidden pulses.** Pulses behind another presented alarm are not listed, so v1.2 never cancels them (section 2).
+
+4aaf419 fixed the ordering (persist first) but still had a gap: its only background task began **after** the retry sleeps (`startPostDismissalSweeps` at the end), so a suspension during a retry left no guard running.
+
+Now (`WakeLock/AlarmEngine.swift`):
+
+1. `beginBackgroundTask` ("WakeLock dismissal") is the first thing `imUp()` and `endActive` do, before any await. It is held through the stop/cancel pass, the first verification and the retries; the sweep task is begun **before** it ends, so there is no gap.
+2. Order: persist (tombstone, key, window) → stop ringing → cancel every pulse (listed first, earliest first: `DismissalPlan.cancelOrder`) → stop due/hidden → one immediate re-read → **feedback** (the hold returns `true`; the dismissal is persisted and enforced). Retries with backoff and the final summary run afterwards (`finishDismissal`); if pulses are still present after every retry, the banner says so.
+3. Sweep first on foreground and background refresh (`sweepTombstones`: guard on a fresh read, before reconcile); launch already read AlarmKit (with the guard) first. Reconcile step 0 then also ends any survivor.
+4. The Stop intent restarts the sweeps with a fresh background task (M1), and logs whether it ran in the app process.
+
+Test: `testImUpThenSuspendedAfterFirstPassOnlyHiddenPulsesSurvive`: after the first synchronous pass, every listed pulse is gone; only OS-hidden ones can survive, and the relaunch reconcile ends them. Device tests T8-T13 above.
+
+### 7.2 Findings
+
+| Finding | Fix | Where |
+|---|---|---|
+| **M1** guard only while the process lives | Stop intent on a tombstoned pulse restarts the sweeps (fresh background task, window from the restart: `sweepActive(_:now:since:)`); background refresh and foreground run the guard first. Whether `cancel(id:)` works on a hidden alarm is the key device question (T-x) | `AlarmEngine.handleStopIntent`, `backgroundRefresh`, `foregrounded`, `sweepTombstones`; `PostDismissalGuard.sweepActive` |
+| **M2** a late I'M UP issued a call per pulse of the whole morning (stop 350 / cancel 360) before feedback | Unlisted pulses get a call only if due within the last 10 min (`DismissalScope.recentWindow`) and not seen ringing and stopped by WakeLock (`recentlyStopped`); listed ones always. The rest are tombstoned only (`EndPlan.tombstoneOnly`), so guard and reconcile still stop them. Retries run after the feedback. Persist-first is unchanged | `Reconciler.endPlan`, `DismissalScope`, `DismissalPlan.make`, `AlarmEngine.endActive` / `finishDismissal` |
+| **m1** a hidden pulse surfacing after the session ended became `untracked-…` | `endTarget` targets the sequence whose `departed` holds the alerting ID; reconcile's drops keep departed IDs in `Ledger.retired` (decodeIfPresent, pruned after a day) so they can still be attributed. Attendance of an already finished sequence is not rewritten | `Reconciler.endTarget`, `Ledger.retired` / `drop`, `AlarmEngine.reconcileOnce` |
+| **m2** re-entrancy during retries | `endInProgress` + provisional `lastImUp` set right after the persist (no await before); a press during an end is a repeat; tombstoned pulses ringing don't make a press new (`anyLiveRinging`) | `Reconciler.isRepeatPress(…inProgress:)`, `PostDismissalGuard.anyLiveRinging` |
+| **m3** Emergency paths inconsistent | Both scopes: bounded departed calls (`DismissalPlan.departedCalls`: recent → cancel, due → stop). `.currentWakeAlarm` includes them in the verification and continues with backoff retries after the feedback | `AlarmEngine.emergencyDisarm`, `emergencyStopCurrentWakeAlarm` |
+| **m4** sweeps twice for one key cross-ended tasks | Per-loop token (`SweepTokens`); a superseded loop stops and can't end the new loop's task; the new task is begun before the old one is ended | `startPostDismissalSweeps`, `endSweepTask` |
+| **m6** repeated guard lines | Written once per pulse and state (`LogOnce`); stop/cancel still run on every read | `guardDismissed` |
+| **m5, m7** | Code unchanged; the "no other morning" claims are corrected (3.1 item 2, 3.2) | doc |
+
+Unchanged: a system Stop ends one pulse; ringing/imminent protection for live sessions; Emergency scopes; re-arm rules (`isDismissed` untouched); 720 caps; v1.2 ledgers decode (`testR_D_v12LedgerDecodes`). No new flag, no private API. No new source files (the tests file is not in the Xcode project, like `DismissalLifecycleTests.swift`).

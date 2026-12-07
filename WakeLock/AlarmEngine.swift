@@ -96,6 +96,18 @@ final class AlarmEngine: ObservableObject {
     private var armingTask: UIBackgroundTaskIdentifier = .invalid
     /// Background tasks keeping post-dismissal sweeps alive briefly (fix/dismissal-lifecycle).
     private var sweepTasks: [String: UIBackgroundTaskIdentifier] = [:]
+    /// One token per sweep loop: a restart for the same key supersedes the earlier loop (m4).
+    private var sweepTokens = SweepTokens()
+    /// Background task held from the start of an end (I'M UP / Desk / override) until its
+    /// retries finish; the sweep task is begun before it ends, so there is no gap.
+    private var dismissalTask: UIBackgroundTaskIdentifier = .invalid
+    /// An end's retries/verification are still running: another I'M UP is a repeat (m2).
+    private var endInProgress = false
+    /// Pulses WakeLock saw ringing and then gone (stopped normally): a later I'M UP does not
+    /// issue stop/cancel calls for them (M2). They are still tombstoned. In memory only.
+    private var recentlyStopped: Set<UUID> = []
+    /// Guard diagnostics written once per pulse and state (m6).
+    private var guardLog = LogOnce()
     /// True when the last attempt to read AlarmKit's alarm list failed, so `systemAlarms` may be
     /// stale. Status is then not trusted (see `warnings`).
     @Published private(set) var systemReadFailed = false
@@ -251,6 +263,9 @@ final class AlarmEngine: ObservableObject {
     }
 
     func foregrounded() {
+        // Tombstone sweep FIRST (guard on a fresh read): catches pulses of a dismissed session
+        // that survived while the app was suspended, before anything else runs.
+        sweepTombstones(reason: "foreground")
         reloadDeskState()
         Task {
             await refreshNotificationStatus()
@@ -261,7 +276,15 @@ final class AlarmEngine: ObservableObject {
 
     func backgroundRefresh() async {
         log.log("Background refresh ran")
+        sweepTombstones(reason: "background refresh")      // guard first (M1), then reconcile (step 0)
         await reconcile(reason: "background refresh")
+    }
+
+    /// Reads AlarmKit and runs the post-dismissal guard on it (launch, foreground, background
+    /// refresh): any surviving pulse of a dismissed session is stopped and cancelled at once.
+    func sweepTombstones(reason: String) {
+        guard ensureStateLoaded(), !ledger.tombstones.isEmpty else { return }
+        refreshSystem(reason: reason)
     }
 
     private func observe(_ name: Notification.Name, reason: String?, also: (() -> Void)? = nil) {
@@ -574,7 +597,8 @@ final class AlarmEngine: ObservableObject {
         // Cancel first, so capacity is free before scheduling.
         for id in plan.cancel { cancelQuietly(id) }
         recordMissedSessions(now: now, dropping: Array(plan.dropKeys))
-        for key in plan.dropKeys { ledger.occurrences[key] = nil }
+        // Dropped sequences' departed IDs stay attributable for a day (`Ledger.retired`, m1).
+        ledger.drop(plan.dropKeys)
         recordPlannedExceptions(now: now)
         // IDs AlarmKit no longer lists leave `alarms` (as before) but are remembered as departed,
         // so ending the morning can still stop/cancel them if they were only hidden.
@@ -757,11 +781,13 @@ final class AlarmEngine: ObservableObject {
     /// commitment are untouched.
     @discardableResult
     func imUp() async -> Bool {
+        beginDismissalTask()      // before anything else: the app may be backgrounded right after the hold
         refreshSystem(reason: "I'M UP check")
         let now = Date()
         if activeOccurrence(now: now, matching: { !$0.deskLock }) == nil, let desk = activeDesk {
             log.log("I'M UP refused: \(desk.isTest ? "desk quick test" : Self.dayTime(desk.start, calendar: calendar)) is Desk Lock")
             banner = "This session ends at your Mac. Scan the code on your Mac to end it."
+            if !endInProgress { endDismissalTask() }
             return false
         }
         return await endActive(attendance: (.atDesk, .iphone))
@@ -776,6 +802,9 @@ final class AlarmEngine: ObservableObject {
     /// Only the target's alarms are stopped; other commitments ringing at the same time continue.
     @discardableResult
     func endActive(attendance outcome: (AttendanceRecord.Outcome, AttendanceRecord.Method?), expectKey: String? = nil) async -> Bool {
+        // No `await` anywhere before the stop/cancel pass: if iOS suspends the app right after
+        // the hold, the dismissal is persisted and every listed pulse already cancelled.
+        beginDismissalTask()
         let now = Date()
         _ = ensureStateLoaded()
         // If AlarmKit can't be read, act on the last known state rather than doing nothing, and
@@ -784,11 +813,17 @@ final class AlarmEngine: ObservableObject {
         systemAlarms = system
         let isOverride = outcome.0 == .override
         let byIPhone = outcome.1 == .iphone
-        let anyRinging = system.contains { $0.isAlerting }
-        // A second I'M UP tap right after one that ended something (nothing ringing any more) is
-        // the same press: it must not go on to end a separate backup alarm due within the hour.
-        if byIPhone && !isOverride && Reconciler.isRepeatPress(lastEnded: lastImUp, now: now, anyRinging: anyRinging) {
-            log.log("I'M UP pressed again within \(Int(Reconciler.repeatPressWindow)) s; ignored (already ended)")
+        // Pulses of an already-dismissed session ringing are the guard's job: they don't make a
+        // second press a new one (m2).
+        let anyRinging = PostDismissalGuard.anyLiveRinging(ledger: ledger, system: system)
+        // A second I'M UP tap right after one that ended something (nothing ringing any more), or
+        // while that end is still retrying, is the same press: it must not go on to end a
+        // separate backup alarm due within the hour.
+        if byIPhone && !isOverride && Reconciler.isRepeatPress(lastEnded: lastImUp, now: now, anyRinging: anyRinging,
+                                                               inProgress: endInProgress) {
+            log.log("I'M UP pressed again within \(Int(Reconciler.repeatPressWindow)) s"
+                    + (endInProgress ? " while the first is still verifying" : "") + "; ignored (already ended)")
+            if !endInProgress { endDismissalTask() }
             return true
         }
         let matching: (ArmedOccurrence) -> Bool = { occ in
@@ -809,24 +844,30 @@ final class AlarmEngine: ObservableObject {
         let end = Reconciler.endPlan(ledger: ledger, system: system, now: now,
                                      earlyWindow: Self.earlyDismissWindow, span: span,
                                      matching: matching, includeUntracked: includeUntracked,
-                                     untrackedScope: Array(Set(scope)))
+                                     untrackedScope: Array(Set(scope)), recentlyStopped: recentlyStopped)
         let target = end.target
         if !byIPhone && !isOverride && target == nil {
             log.log("Desk end refused: the active sequence is not the expected Desk Lock session")
             banner = "No Desk Lock session to end right now."
+            if !endInProgress { endDismissalTask() }
             return false
         }
         if isOverride && target == nil && expectKey != nil {
             banner = "That session has already ended."
+            if !endInProgress { endDismissalTask() }
             return false
         }
         if end.isNoOp {
             // Nothing ringing and nothing due within the hour: record nothing, so a stray press
             // can never suppress a later morning.
             log.log("End pressed with nothing ringing or due; nothing to end")
+            if !endInProgress { endDismissalTask() }
             return true
         }
-        log.log("End (\(outcome.0.rawValue)/\(outcome.1?.rawValue ?? "-")). Ending \(target.map { $0.isTest ? "quick test" : Self.dayTime($0.start, calendar: calendar) + " " + $0.label } ?? "untracked ringing alarms"); "
+        // A sequence reconcile already dropped (finished), found through a surfacing hidden
+        // pulse (m1): its outcome is already recorded, so attendance is not rewritten.
+        let alreadyFinished = target.map { ledger.occurrences[$0.key] == nil } ?? false
+        log.log("End (\(outcome.0.rawValue)/\(outcome.1?.rawValue ?? "-")). Ending \(target.map { $0.isTest ? "quick test" : Self.dayTime($0.start, calendar: calendar) + " " + $0.label + (alreadyFinished ? " (already finished; late pulse)" : "") } ?? "untracked ringing alarms"); "
                 + "stopping \(end.stop.count) ringing")
 
         // fix/dismissal-lifecycle: the dismissal (key, window and a session-wide tombstone of
@@ -837,48 +878,85 @@ final class AlarmEngine: ObservableObject {
                                            reason: target?.isTest == true ? "test" : reasonTag)
         ledger = dismissal.ledgerAfter
         saveLedger()
+        // Provisional, before any suspension point: a repeat press is treated as a repeat (m2).
+        if byIPhone { lastImUp = now }
+        endInProgress = true
         let targets = dismissal.cancel
         log.log("Dismissal start (\(reasonTag)): \(dismissal.tombstone?.key ?? "-"), stop \(end.stop.count) alerting + "
-                + "\(end.stopDue.count) due/hidden, cancel \(targets.count) (tombstone persisted first)")
+                + "\(end.stopDue.count) due/hidden, cancel \(targets.count), tombstoned only \(end.tombstoneOnly.count) "
+                + "(tombstone persisted first)")
+        // One synchronous pass, no await: ringing ones stop first, then every pulse is cancelled
+        // (listed ones first, earliest first), then due/hidden ones also get stop().
         var cancelErrors = 0
-        for id in dismissal.stop { try? manager.stop(id: id) }
-        for id in targets where !cancelLogged(id) { cancelErrors += 1 }
+        for id in end.stop { try? manager.stop(id: id) }
+        for id in dismissal.cancelOrder where !cancelLogged(id) { cancelErrors += 1 }
+        for id in end.stopDue { try? manager.stop(id: id) }
 
-        // Verify by re-reading AlarmKit; retry with backoff. A failed read is not proof of
-        // success: fall back to what was there.
-        var left = DismissalVerify.remaining(of: targets, in: readSystem() ?? system)
+        // First verification, at once. A failed read is not proof of success: fall back to what
+        // was there. Retries (with backoff) run after the feedback, inside the background task.
+        let left = DismissalVerify.remaining(of: targets, in: readSystem() ?? system)
+        if let target, !alreadyFinished { recordAttendance(target, outcome: outcome.0, method: outcome.1, at: now) }
+        refreshSystem(reason: "end")
+        if left.isEmpty {
+            log.log("End verified: \(targets.count) alarms removed, none left from this sequence")
+        } else {
+            log.log("End: \(left.count) alarms still present after the first pass; retrying in the background")
+        }
+        // The dismissal is persisted and enforced (tombstone: guard, sweeps, reconcile), so the
+        // hold gets its result now; a failure after every retry replaces the banner below.
+        if let target {
+            banner = target.isTest ? "Quick test ended."
+                : isOverride ? "Overridden. Recorded as an override, not kept."
+                : target.deskLock ? "You're at your desk. Session started."
+                : target.kind == .work ? "You're here. Session started." : "Good morning. This morning's alarm is off."
+        } else {
+            banner = "Ringing alarms stopped."
+        }
+        // Sweeps begin their own background task BEFORE the dismissal task ends: no gap.
+        if let key = dismissal.tombstone?.key { startPostDismissalSweeps(key: key) }
+        Task { @MainActor in
+            await self.finishDismissal(targets: targets, left: left, cancelErrors: cancelErrors)
+            self.endInProgress = false
+            self.endDismissalTask()
+            // Topping up the next mornings runs after (reconcile is serialised).
+            await self.reconcile(reason: "after end")
+        }
+        return true
+    }
+
+    /// Retries (0.25/0.5/1/2 s backoff) and the final verification of a dismissal, run after the
+    /// hold's feedback (M2). Only the dismissal's own (tombstoned) pulses are touched.
+    private func finishDismissal(targets: Set<UUID>, left initial: [SystemAlarm], cancelErrors: Int, label: String = "Dismissal") async {
+        var left = initial
         var attempts = 1
         for delay in DismissalVerify.retryDelays where !left.isEmpty {
-            log.log("Dismissal: \(left.count) alarms still present, retry \(attempts) in \(delay) s")
+            log.log("\(label): \(left.count) alarms still present, retry \(attempts) in \(delay) s")
             try? await Task.sleep(for: .milliseconds(Int(delay * 1000)))
             for a in left { try? manager.stop(id: a.id); _ = cancelLogged(a.id) }
             attempts += 1
             left = DismissalVerify.remaining(of: targets, in: readSystem() ?? left)
         }
-        log.log("Dismissal end: " + DismissalVerify.summary(requested: targets.count, cancelErrors: cancelErrors,
-                                                            left: left.count, attempts: attempts))
-        if let target { recordAttendance(target, outcome: outcome.0, method: outcome.1, at: now) }
-        refreshSystem(reason: "end")
-        if left.isEmpty {
-            if byIPhone { lastImUp = now }   // set before returning, so a quick second tap is a repeat
-            log.log("End verified: \(targets.count) alarms removed, none left from this sequence")
-            if let target {
-                banner = target.isTest ? "Quick test ended."
-                    : isOverride ? "Overridden. Recorded as an override, not kept."
-                    : target.deskLock ? "You're at your desk. Session started."
-                    : target.kind == .work ? "You're here. Session started." : "Good morning. This morning's alarm is off."
-            } else {
-                banner = "Ringing alarms stopped."
-            }
-        } else {
-            log.log("End: \(left.count) alarms could NOT be removed")
+        log.log("\(label) end: " + DismissalVerify.summary(requested: targets.count, cancelErrors: cancelErrors,
+                                                          left: left.count, attempts: attempts))
+        if !left.isEmpty {
+            log.log("\(label): \(left.count) alarms could NOT be removed")
             banner = "Some alarms couldn't be stopped. Use Emergency disarm to stop everything."
         }
-        if let key = dismissal.tombstone?.key { startPostDismissalSweeps(key: key) }
-        // Removal is verified above, so the caller can show the result now; topping up the next
-        // mornings runs after (reconcile is serialised, so this can't overlap another pass).
-        Task { await self.reconcile(reason: "after end") }
-        return left.isEmpty
+    }
+
+    /// Keeps the app running through an end's stop/cancel pass and first verification, if it is
+    /// backgrounded right after the hold. Handed over to the sweep task, then ended.
+    private func beginDismissalTask() {
+        guard dismissalTask == .invalid else { return }
+        dismissalTask = UIApplication.shared.beginBackgroundTask(withName: "WakeLock dismissal") { [weak self] in
+            MainActor.assumeIsolated { self?.endDismissalTask() }
+        }
+    }
+
+    private func endDismissalTask() {
+        guard dismissalTask != .invalid else { return }
+        UIApplication.shared.endBackgroundTask(dismissalTask)
+        dismissalTask = .invalid
     }
 
     /// Cancels every WakeLock alarm (two sweeps) and pauses automatic arming until resumed.
@@ -902,6 +980,10 @@ final class AlarmEngine: ObservableObject {
         let started = overriddenOccs.filter { $0.start <= now || $0.alarms.keys.contains(where: alerting.contains) }
         ledger = DismissalPlan.tombstoning(started, in: ledger, now: now, reason: "emergency")
         saveLedger()
+        // m3: their departed (unlisted, maybe hidden) pulses, bounded as I'M UP: recent ones are
+        // cancelled, due ones stopped too. The rest are tombstoned only.
+        let departed = DismissalPlan.departedCalls(started, listed: Set(systemAlarms.map(\.id)), now: now,
+                                                   recentlyStopped: recentlyStopped)
         defaults.set(now, forKey: Key.pausedSince)
         paused = true
         defaults.set(true, forKey: Key.paused)
@@ -916,6 +998,12 @@ final class AlarmEngine: ObservableObject {
                 cancelQuietly(id)
                 cleared.insert(id)
             }
+            for id in departed.cancel { cancelQuietly(id) }
+            for id in departed.stop { try? manager.stop(id: id) }
+        }
+        if !departed.cancel.isEmpty {
+            log.log("Emergency disarm: \(departed.cancel.count) departed pulse(s) of stopped sessions cancelled "
+                    + "(\(departed.stop.count) due: stopped too)")
         }
         ledger = EmergencyDisarmRules.ledgerAfterDisarm(ledger)   // keeps tombstones
         saveLedger()
@@ -971,16 +1059,26 @@ final class AlarmEngine: ObservableObject {
         after.tombstones = DismissalPlan.tombstoning(endedOccs, in: ledger, now: now, reason: "emergency-wake").tombstones
         ledger = after
         saveLedger()
-        let departed = Set(endedOccs.flatMap { $0.departed.keys })
+        // m3: same bounded logic as I'M UP: departed pulses due recently are cancelled and (if
+        // due) stopped, and they are part of the verification.
+        let departed = DismissalPlan.departedCalls(endedOccs, listed: Set(system.map(\.id)), now: now,
+                                                   recentlyStopped: recentlyStopped)
         for id in plan.stop { try? manager.stop(id: id) }
-        for id in plan.cancel.union(departed) { cancelQuietly(id) }
-        // Verify, retry once. A failed read is not proof of success.
-        let touched = plan.cancel.union(plan.stop)
-        var left = (readSystem() ?? system).filter { touched.contains($0.id) }
+        var cancelErrors = 0
+        for id in plan.cancel.union(departed.cancel) where !cancelLogged(id) { cancelErrors += 1 }
+        for id in departed.stop.subtracting(plan.stop) { try? manager.stop(id: id) }
+        // Verify at once, retry immediately once; backoff retries continue after the feedback.
+        let touched = plan.cancel.union(plan.stop).union(departed.cancel)
+        var left = DismissalVerify.remaining(of: touched, in: readSystem() ?? system)
         if !left.isEmpty {
             log.log("Emergency stop: \(left.count) alarms still present, retrying")
             for a in left { try? manager.stop(id: a.id); cancelQuietly(a.id) }
-            left = (readSystem() ?? left).filter { touched.contains($0.id) }
+            left = DismissalVerify.remaining(of: touched, in: readSystem() ?? left)
+        }
+        if !left.isEmpty {
+            Task { @MainActor in
+                await self.finishDismissal(targets: touched, left: left, cancelErrors: cancelErrors, label: "Emergency stop")
+            }
         }
         refreshSystem(reason: "emergency stop")
         log.log("Emergency stop finished: ended \(plan.endedKeys.count) wake sequence(s), cancelled \(plan.cancel.count), "
@@ -1303,6 +1401,7 @@ final class AlarmEngine: ObservableObject {
         var removedEarly = 0
         for (id, wasAlerting) in lastStates where next[id] == nil {
             if wasAlerting {
+                noteStopped(id)
                 log.log("[\(reason)] stopped \(label(id))")
             } else if let fire = ledgerDate(id), fire > now.addingTimeInterval(5) {
                 removedEarly += 1
@@ -1313,6 +1412,13 @@ final class AlarmEngine: ObservableObject {
             log.log("[\(reason)] … \(removedEarly) tracked alarms in total removed before firing")
         }
         lastStates = next
+    }
+
+    /// A pulse seen ringing and then gone (stopped normally): no stop/cancel call for it at a
+    /// later I'M UP (M2). Bounded (a day of pulses at most is useful).
+    private func noteStopped(_ id: UUID) {
+        if recentlyStopped.count > 5000 { recentlyStopped.removeAll() }
+        recentlyStopped.insert(id)
     }
 
     private func ledgerDate(_ id: UUID) -> Date? {
@@ -1355,6 +1461,8 @@ final class AlarmEngine: ObservableObject {
             if h.isAlerting { try? manager.stop(id: h.id) }
             let ok = cancelLogged(h.id)
             let when = h.fireDate.map { Self.clock($0) } ?? "?"
+            // m6: one line per pulse and state; the stop/cancel above still run on every read.
+            guard guardLog.first("\(h.id)-\(h.isAlerting ? "a" : "p")-\(ok)") else { continue }
             if h.isAlerting {
                 log.log("[\(reason)] POST-DISMISSAL ALERT: pulse #\(h.pulse ?? 0) due \(when) of \(h.sessionKey) rang "
                         + "\(Int(h.secondsSinceDismissal)) s after dismissal (+\(Int((h.lateness ?? 0).rounded())) s late); "
@@ -1369,43 +1477,55 @@ final class AlarmEngine: ObservableObject {
             if DismissalLifecycleFlags.guardUntrackedInWindow {
                 for id in untracked { try? manager.stop(id: id); cancelQuietly(id) }
             }
-            log.log("[\(reason)] \(untracked.count) untracked alarm(s) alerting inside a dismissed window "
-                    + (DismissalLifecycleFlags.guardUntrackedInWindow ? "(stopped)" : "(left alone: flag off)"))
+            let fresh = untracked.filter { guardLog.first("u-\($0)") }
+            if !fresh.isEmpty {
+                log.log("[\(reason)] \(fresh.count) untracked alarm(s) alerting inside a dismissed window "
+                        + (DismissalLifecycleFlags.guardUntrackedInWindow ? "(stopped)" : "(left alone: flag off)"))
+            }
         }
     }
 
     /// Re-reads AlarmKit at `DismissalVerify.sweepOffsets` after a dismissal (while the process
     /// lives) and re-cancels that session's tombstoned IDs; the guard runs on every read. A
-    /// UIKit background task keeps the first ~30 s alive if the app is backgrounded.
+    /// UIKit background task keeps the first ~30 s alive if the app is backgrounded. Starting
+    /// again for the same key (e.g. from the Stop intent) supersedes the earlier loop (m4).
     func startPostDismissalSweeps(key: String) {
         guard DismissalLifecycleFlags.postDismissalGuard else { return }
-        endSweepTask(key)
-        sweepTasks[key] = UIApplication.shared.beginBackgroundTask(withName: "WakeLock dismissal sweep") { [weak self] in
-            MainActor.assumeIsolated { self?.endSweepTask(key) }
+        let token = sweepTokens.begin(key)
+        let task = UIApplication.shared.beginBackgroundTask(withName: "WakeLock dismissal sweep") { [weak self] in
+            MainActor.assumeIsolated { self?.endSweepTask(key, token: token) }
         }
+        // The new task is begun before the earlier loop's is ended: no gap.
+        if let old = sweepTasks.updateValue(task, forKey: key), old != .invalid { UIApplication.shared.endBackgroundTask(old) }
+        let began = Date()
         Task { @MainActor [weak self] in
             var elapsed: TimeInterval = 0
             for offset in DismissalVerify.sweepOffsets {
                 try? await Task.sleep(for: .milliseconds(Int((offset - elapsed) * 1000)))
                 elapsed = offset
-                guard let self, let t = self.ledger.tombstones[key], PostDismissalGuard.sweepActive(t, now: Date()) else { break }
-                if offset > 30 { self.endSweepTask(key) }     // best effort after the first ~30 s
+                guard let self, self.sweepTokens.isCurrent(key, token), let t = self.ledger.tombstones[key],
+                      PostDismissalGuard.sweepActive(t, now: Date(), since: began) else { break }
+                if offset > 30 { self.endSweepTask(key, token: token) }     // best effort after the first ~30 s
                 guard let s = self.readSystem() else { continue }
                 self.systemAlarms = s
                 self.logTransitions(s, reason: "sweep +\(Int(offset)) s")
                 self.guardDismissed(s, reason: "sweep +\(Int(offset)) s")
             }
-            self?.endSweepTask(key)
+            self?.endSweepTask(key, token: token)
+            self?.sweepTokens.finish(key, token)
         }
     }
 
-    private func endSweepTask(_ key: String) {
-        guard let id = sweepTasks.removeValue(forKey: key), id != .invalid else { return }
+    /// Ends the sweep background task of `key`, only if `token`'s loop still owns it.
+    private func endSweepTask(_ key: String, token: Int) {
+        guard sweepTokens.isCurrent(key, token), let id = sweepTasks.removeValue(forKey: key), id != .invalid else { return }
         UIApplication.shared.endBackgroundTask(id)
     }
 
-    /// The system Stop control ran StopWakeAlarmIntent for `alarmID` (if iOS ran it). Logs it,
-    /// and if the pulse belongs to a dismissed session, logs a post-dismissal alert and re-sweeps.
+    /// The system Stop control ran StopWakeAlarmIntent for `alarmID` in the app process. Logs it,
+    /// and if the pulse belongs to a dismissed session, logs a post-dismissal alert and restarts
+    /// that session's sweeps with a fresh background task (M1): hidden siblings surfacing next
+    /// are caught even after the first sweeps' task ended and the app was suspended.
     /// A Stop on a pulse of a session still running ends ONLY that pulse (unchanged behaviour).
     func handleStopIntent(alarmID: String) {
         guard let id = UUID(uuidString: alarmID) else { return }
@@ -1413,8 +1533,11 @@ final class AlarmEngine: ObservableObject {
         if let t = ledger.tombstone(for: id) {
             let due = t.ids[id].map { Self.clock($0) } ?? "?"
             log.log("POST-DISMISSAL ALERT stopped by hand: pulse #\(t.pulseNumber(of: id) ?? 0) due \(due) of \(t.key), "
-                    + "\(Int(Date().timeIntervalSince(t.dismissedAt))) s after dismissal")
+                    + "\(Int(Date().timeIntervalSince(t.dismissedAt))) s after dismissal; re-sweeping")
             refreshSystem(reason: "stop intent (dismissed session)")
+            startPostDismissalSweeps(key: t.key)
+        } else {
+            noteStopped(id)
         }
     }
 

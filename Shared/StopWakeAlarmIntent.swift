@@ -39,7 +39,14 @@ struct StopWakeAlarmIntent: LiveActivityIntent {
                 DiagnosticLog.shared.log("stopIntent: stop(\(alarmID.prefix(8))) error: \(error)")
             }
         }
-        if let handler = StopIntentBridge.handler { await handler(alarmID) }
+        // Device question (DISMISSAL_LIFECYCLE.md T-stop): does iOS run this, and in the app
+        // process, for a Watch / Lock Screen dismissal? The handler is set only in the app.
+        if let handler = StopIntentBridge.handler {
+            DiagnosticLog.shared.log("stopIntent: in app process; handing to the engine")
+            await handler(alarmID)
+        } else {
+            DiagnosticLog.shared.log("stopIntent: not in the app process (no engine); single stop only")
+        }
         return .result()
     }
 }

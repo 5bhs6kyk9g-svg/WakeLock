@@ -24,7 +24,9 @@ import Foundation
 public enum DismissalLifecycleFlags {
     /// Guard + timed re-sweeps for a few minutes after a dismissal, while the app process lives.
     /// They only ever stop/cancel IDs recorded in a tombstone (the dismissed session's own
-    /// pulses, unique UUIDs), so no other morning can be touched. ON (narrow fix for 7 Dec).
+    /// pulses, unique UUIDs), so no other tracked morning can be touched (untracked orphans that
+    /// were in the ended window at I'M UP are in the tombstone too, as I'M UP cancelled them
+    /// already before this fix). ON (narrow fix for 7 Dec).
     public static let postDismissalGuard = true
     /// Also stop UNTRACKED alarms that start alerting inside a dismissed window after the
     /// dismissal (e.g. left by a crash mid-arm). Speculative: such an alarm cannot be attributed
@@ -65,6 +67,9 @@ public struct DismissalPlan: Equatable, Sendable {
     /// stop() these (alerting, or already due and maybe hidden), then cancel() `cancel`.
     public var stop: Set<UUID>
     public var cancel: Set<UUID>
+    /// `cancel` in the order the engine issues the calls: listed/alerting pulses first, then by
+    /// fire date, so if iOS suspends the app mid-pass the imminent pulses are already gone.
+    public var cancelOrder: [UUID] = []
 
     /// Pure version of what AlarmEngine.endActive did after `Reconciler.endPlan`, plus the
     /// tombstone: the target and its re-keyed copies leave the ledger, the key/window is
@@ -75,12 +80,15 @@ public struct DismissalPlan: Equatable, Sendable {
         let stop = end.stop.union(end.stopDue)
         let cancel = end.cancel.union(stop)
         guard !end.isNoOp else { return DismissalPlan(ledgerAfter: ledger, tombstone: nil, stop: [], cancel: []) }
-        var fire: [UUID: Date] = [:]
+        var fire: [UUID: Date] = end.target?.everyID ?? [:]
         for occ in ledger.occurrences.values { fire.merge(occ.everyID) { a, _ in a } }
         for a in system { if let f = a.fireDate, fire[a.id] == nil { fire[a.id] = f } }
-        if let t = end.target { after.occurrences[t.key] = nil }
+        if let t = end.target { after.occurrences[t.key] = nil; after.retired[t.key] = nil }
+        // Everything the session owned is tombstoned, also pulses that get no AlarmKit call now
+        // (review M2: `tombstoneOnly`), so the guard and reconcile still stop them if they surface.
+        let owned = cancel.union(end.tombstoneOnly)
         // Re-keyed copies of the same commitment were cancelled with it: forget them too.
-        for (key, armed) in after.occurrences where !armed.alarms.isEmpty && Set(armed.alarms.keys).isSubset(of: cancel) {
+        for (key, armed) in after.occurrences where !armed.alarms.isEmpty && Set(armed.alarms.keys).isSubset(of: owned) {
             after.occurrences[key] = nil
         }
         if let w = end.dismissWindow {
@@ -91,12 +99,12 @@ public struct DismissalPlan: Equatable, Sendable {
             }
         }
         var tomb: SessionTombstone?
-        if !cancel.isEmpty {
+        if !owned.isEmpty {
             let start = end.target?.start ?? end.dismissWindow?.start ?? now
             let endDate = end.target?.end ?? end.dismissWindow?.end ?? now
             let key = end.target?.key ?? "untracked-\(Int(now.timeIntervalSince1970))"
             var ids: [UUID: Date] = [:]
-            for id in cancel { ids[id] = fire[id] ?? start }
+            for id in owned { ids[id] = fire[id] ?? start }
             // A key ended twice (e.g. a second press for leftovers) keeps every ID.
             if var old = after.tombstones[key] { old.ids.merge(ids) { a, _ in a }; ids = old.ids }
             tomb = SessionTombstone(key: key, start: start, end: max(endDate, ids.values.max() ?? endDate),
@@ -104,7 +112,25 @@ public struct DismissalPlan: Equatable, Sendable {
                                     ids: ids, dismissedAt: now, reason: reason)
             after.tombstones[key] = tomb
         }
-        return DismissalPlan(ledgerAfter: after, tombstone: tomb, stop: stop, cancel: cancel)
+        let listed = Set(system.map(\.id))
+        let order = cancel.sorted { a, b in
+            let la = listed.contains(a), lb = listed.contains(b)
+            if la != lb { return la }
+            return (fire[a] ?? .distantFuture, a.uuidString) < (fire[b] ?? .distantFuture, b.uuidString)
+        }
+        return DismissalPlan(ledgerAfter: after, tombstone: tomb, stop: stop, cancel: cancel, cancelOrder: order)
+    }
+
+    /// Departed (unlisted, maybe hidden) pulses of sessions an Emergency ends, bounded as I'M UP
+    /// (review m3): `cancel` the recent ones, `stop` those already due. Listed pulses are left to
+    /// the emergency's own plan/sweeps.
+    public static func departedCalls(_ occs: [ArmedOccurrence], listed: Set<UUID>, now: Date,
+                                     recentlyStopped: Set<UUID> = []) -> (stop: Set<UUID>, cancel: Set<UUID>) {
+        var departed: [UUID: Date] = [:]
+        for occ in occs { departed.merge(occ.departed.filter { !listed.contains($0.key) }) { a, _ in a } }
+        let cancel = DismissalScope.eager(departed, listed: listed, now: now, recentlyStopped: recentlyStopped)
+        let dueBy = now.addingTimeInterval(5)
+        return (Set(cancel.filter { (departed[$0] ?? .distantFuture) <= dueBy }), cancel)
     }
 
     /// Tombstones for sessions an emergency stops (all of their IDs, live and departed). Added
@@ -118,6 +144,46 @@ public struct DismissalPlan: Equatable, Sendable {
                                                      ids: ids, dismissedAt: now, reason: reason)
         }
         return l
+    }
+}
+
+/// Which of a dismissed session's pulses get an AlarmKit call at once (review M2).
+public enum DismissalScope {
+    /// Unlisted pulses due longer ago than this get no stop/cancel call at the dismissal: a late
+    /// I'M UP otherwise issued one stop + one cancel per pulse of the whole morning (hundreds of
+    /// synchronous calls) before the hold got feedback. They stay in the tombstone.
+    public static let recentWindow: TimeInterval = 600
+
+    /// Of `ids` (pulse → fire date): every listed one; unlisted ones due within `recentWindow`
+    /// (or not yet due) unless WakeLock saw them ring and stop (`recentlyStopped`).
+    public static func eager(_ ids: [UUID: Date], listed: Set<UUID>, now: Date, recentlyStopped: Set<UUID>) -> Set<UUID> {
+        let from = now.addingTimeInterval(-recentWindow)
+        return Set(ids.filter { id, fire in
+            listed.contains(id) || (fire >= from && !recentlyStopped.contains(id))
+        }.keys)
+    }
+}
+
+/// Post-dismissal sweep loops, one per session key (review m4): starting sweeps again for the
+/// same key supersedes the earlier loop, which then stops without ending the new loop's
+/// background task.
+public struct SweepTokens: Sendable {
+    private var current: [String: Int] = [:]
+    private var next = 0
+    public init() {}
+    public mutating func begin(_ key: String) -> Int { next += 1; current[key] = next; return next }
+    public func isCurrent(_ key: String, _ token: Int) -> Bool { current[key] == token }
+    public mutating func finish(_ key: String, _ token: Int) { if current[key] == token { current[key] = nil } }
+}
+
+/// Repeated diagnostic lines (guard leftovers, untracked alerts) are written once per key (m6).
+public struct LogOnce: Sendable {
+    private var seen: Set<String> = []
+    public init() {}
+    /// True the first time `key` is seen. Bounded: forgets everything past 5000 keys.
+    public mutating func first(_ key: String) -> Bool {
+        if seen.count > 5000 { seen.removeAll() }
+        return seen.insert(key).inserted
     }
 }
 
@@ -183,9 +249,18 @@ public enum PostDismissalGuard {
         }.map(\.id)
     }
 
-    /// True while timed re-sweeps should continue for this tombstone.
-    public static func sweepActive(_ t: SessionTombstone, now: Date) -> Bool {
-        now.timeIntervalSince(t.dismissedAt) <= (DismissalVerify.sweepOffsets.last ?? 0) + 1
+    /// True while timed re-sweeps should continue for this tombstone. `since`: when this sweep
+    /// loop began (a Stop on a surviving pulse restarts the sweeps later than the dismissal, M1).
+    public static func sweepActive(_ t: SessionTombstone, now: Date, since: Date? = nil) -> Bool {
+        let from = max(t.dismissedAt, since ?? t.dismissedAt)
+        return now.timeIntervalSince(from) <= (DismissalVerify.sweepOffsets.last ?? 0) + 1
+    }
+
+    /// True if something is ringing that is NOT a pulse of a dismissed session (those are the
+    /// guard's job). Used for the repeat-press rule (review m2).
+    public static func anyLiveRinging(ledger: Ledger, system: [SystemAlarm]) -> Bool {
+        let dead = ledger.tombstonedIDs.subtracting(ledger.allIDs)
+        return system.contains { $0.isAlerting && !dead.contains($0.id) }
     }
 }
 
