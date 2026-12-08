@@ -2,25 +2,33 @@
 // tiles, outcome counts and average time to complete. Rules: Shared/Core/Adherence.swift.
 import SwiftUI
 
-/// Design tokens. v1.3 "Obsidian": always dark, warm ivory ink, muted gold accent, serif headings.
-/// (Light values kept equal to dark: the app forces dark appearance.)
+/// Design tokens. v1.4 "Lock In" monochrome (Figma UbA3K4rpzwdduaT1AcSQWE, Direction 2):
+/// near-black, warm off-white ink, ivory accent, SF Pro everywhere except editorial quotes.
+/// (Light values equal dark: the app forces dark appearance.)
 enum WL {
-    static let bg = Color(light: 0x000000, dark: 0x000000)
-    static let surface = Color(light: 0x0E0E0D, dark: 0x0E0E0D)
-    static let surface2 = Color(light: 0x1A1917, dark: 0x1A1917)
-    static let hairline = Color(light: 0xFFFFFF, dark: 0xFFFFFF).opacity(0.07)
-    static let ink = Color(light: 0xECE6DA, dark: 0xECE6DA)
-    static let ink2 = Color(light: 0x8E877B, dark: 0x8E877B)
-    static let ink3 = Color(light: 0x5A554D, dark: 0x5A554D)
-    static let accent = Color(light: 0xC9A25E, dark: 0xC9A25E)      // muted gold
-    static let accentHi = Color(light: 0xE2C287, dark: 0xE2C287)
-    static let success = Color(light: 0x86AE8A, dark: 0x86AE8A)     // sage
-    static let missed = Color(light: 0xC0584A, dark: 0xC0584A)      // oxblood
-    static let overridden = Color(light: 0x9C8FC4, dark: 0x9C8FC4)  // muted violet
+    static let bg = Color(light: 0x0A0A0B, dark: 0x0A0A0B)
+    static let surface = Color(light: 0x141416, dark: 0x141416)       // surface/1
+    static let surface2 = Color(light: 0x1C1C1F, dark: 0x1C1C1F)      // surface/2
+    static let surface3 = Color(light: 0x28282C, dark: 0x28282C)      // surface/3 (active tab)
+    static let hairline = Color(light: 0x2A2A2E, dark: 0x2A2A2E)      // border/subtle
+    static let borderStrong = Color(light: 0x626269, dark: 0x626269)
+    static let ink = Color(light: 0xF2EFE9, dark: 0xF2EFE9)
+    static let ink2 = Color(light: 0xA19D96, dark: 0xA19D96)
+    static let ink3 = Color(light: 0x7C7872, dark: 0x7C7872)
+    static let accent = Color(light: 0xE9E1D0, dark: 0xE9E1D0)        // ivory
+    static let accentHi = Color(light: 0xF2EFE9, dark: 0xF2EFE9)
+    static let sleep = Color(light: 0x6C6C78, dark: 0x6C6C78)         // dial sleep arc
+    static let windDown = Color(light: 0x3A3A41, dark: 0x3A3A41)
+    static let kept = Color(light: 0xCFC7B6, dark: 0xCFC7B6)          // dial commitment arcs
+    static let success = Color(light: 0x86AE8A, dark: 0x86AE8A)
+    static let missed = Color(light: 0xC0584A, dark: 0xC0584A)
+    static let overridden = Color(light: 0x9C8FC4, dark: 0x9C8FC4)
     static let cardRadius: CGFloat = 22
 
-    /// Serif display face (New York) for headings and quotes.
-    static func serif(_ size: CGFloat, _ weight: Font.Weight = .regular) -> Font { .system(size: size, weight: weight, design: .serif) }
+    /// Headings use SF Pro (the design's type); name kept so existing call sites compile.
+    static func serif(_ size: CGFloat, _ weight: Font.Weight = .regular) -> Font { .system(size: size, weight: weight) }
+    /// Editorial serif (Newsreader in Figma; New York here) for Stoic quotes only.
+    static func editorial(_ size: CGFloat, _ weight: Font.Weight = .regular) -> Font { .system(size: size, weight: weight, design: .serif) }
 }
 
 extension Color {

@@ -8,35 +8,24 @@ struct HomeView: View {
     @State private var confirmEarly = false
     @State private var showPermissions = false
 
+    enum Tab: Hashable { case today, plan, progress }
+    @State private var tab: Tab = .today
+
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(spacing: 14) {
-                    header
-                    TimelineView(.periodic(from: .now, by: 1)) { context in
-                        VStack(spacing: 14) {
-                            HeroCard(now: context.date, onAdd: { creating = true }, onSettings: { showSettings = true })
-                            ForEach(engine.warnings(now: context.date)) { WarningCard(warning: $0) }
-                            // Commitments are independent: a Mac session and an iPhone wake-up
-                            // can both be active, each with its own way to end it.
-                            let desk = engine.activeDesk
-                            let phone = engine.activeOccurrence(now: context.date, matching: { !$0.deskLock })
-                            if desk != nil { DeskEndPanel(now: context.date) }
-                            if (desk == nil || phone != nil) && imUpVisible(now: context.date) { imUpButton(now: context.date) }
-                            consistencyCard
-                            linksCard(now: context.date)
-                        }
-                    }
-                    alarmsSection
+            ZStack(alignment: .bottom) {
+                switch tab {
+                case .today: todayTab
+                case .plan: planTab
+                case .progress: AdherenceView().safeAreaPadding(.bottom, 80)
                 }
-                .padding(.horizontal, 16)
-                .padding(.bottom, 40)
-                .frame(maxWidth: 560)
-                .frame(maxWidth: .infinity)
+                LockInTabBar(tab: $tab)
+                    .padding(.bottom, 8)
             }
             .background(WL.bg.ignoresSafeArea())
             .task { await engine.deskPollLoop() }
-            .toolbar(.hidden, for: .navigationBar)
+            .toolbar(tab == .progress ? .visible : .hidden, for: .navigationBar)
+            .onChange(of: engine.isRinging) { _, ringing in if ringing { tab = .today } }
             .sheet(item: $editing) { ScheduleEditorView(schedule: $0, isNew: false) }
             .sheet(isPresented: $creating) { ScheduleEditorView(schedule: .newDefault(), isNew: true) }
             .sheet(isPresented: $showSettings) { SettingsView() }
@@ -45,7 +34,7 @@ struct HomeView: View {
                 try? await Task.sleep(for: .seconds(1))
                 if !engine.isRinging, await PermissionsView.shouldAutoShow(engine: engine) { showPermissions = true }
             }
-            .overlay(alignment: .bottom) { BannerView() }
+            .overlay(alignment: .bottom) { BannerView().padding(.bottom, 80) }
             .overlay(alignment: .top) { UpdatingPill() }
             .alert("Pair with \(engine.pendingPairing?.macName ?? "this Mac")?",
                    isPresented: Binding(get: { engine.pendingPairing != nil }, set: { if !$0 { engine.pendingPairing = nil } })) {
@@ -57,25 +46,107 @@ struct HomeView: View {
         }
     }
 
-    // MARK: Header (v1.3 Obsidian)
+    // MARK: Today (Lock In D2: day dial)
 
-    private var header: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            HStack(alignment: .center) {
-                Text("WAKELOCK").font(.system(size: 12, weight: .semibold)).tracking(3).foregroundStyle(WL.ink3)
-                Spacer()
-                circleButton("plus", label: "Add alarm") { creating = true }
-                circleButton("gearshape", label: "Settings") { showSettings = true }
+    private var todayTab: some View {
+        ScrollView {
+            TimelineView(.periodic(from: .now, by: 1)) { context in
+                let now = context.date
+                let model = DayDialModel(engine: engine, now: now)
+                VStack(spacing: 16) {
+                    HStack(alignment: .firstTextBaseline) {
+                        Text(now.formatted(.dateTime.weekday(.wide).day().month(.wide)).uppercased())
+                            .font(.system(size: 12, weight: .semibold)).tracking(1.2).foregroundStyle(WL.ink2)
+                        Spacer()
+                        Text(keptText(now: now)).font(.system(size: 13)).foregroundStyle(WL.ink2)
+                    }
+                    .padding(.top, 12)
+
+                    DayDial(model: model)
+                        .frame(width: 296, height: 296)
+                        .padding(.top, 4)
+                        .onTapGesture { tab = .plan }
+
+                    Text(model.guidance)
+                        .font(.system(size: 20)).tracking(-0.3).foregroundStyle(WL.ink)
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.top, 8)
+
+                    ForEach(engine.warnings(now: now)) { WarningCard(warning: $0) }
+                    if engine.paused {
+                        primaryButton("Resume arming", icon: "alarm") { Task { await engine.resumeArming() } }
+                    }
+                    let desk = engine.activeDesk
+                    let phone = engine.activeOccurrence(now: now, matching: { !$0.deskLock })
+                    if desk != nil { DeskEndPanel(now: now) }
+                    if (desk == nil || phone != nil) && imUpVisible(now: now) { imUpButton(now: now) }
+                    bedtimeCard(now: now)
+
+                    if let item = model.nextItem {
+                        ShortItemRow(item: item, now: now) { editing = engine.schedules.first { $0.id == item.scheduleID } }
+                    }
+
+                    RotatingQuote(mood: engine.isRinging ? .morning : .any)
+                        .padding(.vertical, 4)
+
+                    ReadinessRow(now: now) { showSettings = true }
+
+                    if engine.schedules.isEmpty {
+                        primaryButton("Add your first alarm", icon: "plus") { creating = true }
+                    }
+                }
+                .padding(.horizontal, 24)
+                .padding(.bottom, 110)
+                .frame(maxWidth: 560)
+                .frame(maxWidth: .infinity)
             }
-            VStack(alignment: .leading, spacing: 4) {
-                Text(Date().formatted(.dateTime.weekday(.wide).day().month(.wide)).uppercased())
-                    .font(.system(size: 12, weight: .medium)).tracking(1.6).foregroundStyle(WL.ink2)
-                Text(Self.greeting(Date())).font(WL.serif(34, .regular)).foregroundStyle(WL.ink)
-            }
-            RotatingQuote(mood: engine.isRinging ? .morning : .any)
-                .padding(.vertical, 18)
         }
-        .padding(.top, 8).padding(.bottom, 6)
+        .scrollIndicators(.hidden)
+    }
+
+    private func keptText(now: Date) -> String {
+        let cal = Calendar.autoupdatingCurrent
+        let c = cal.dateComponents([.year, .month], from: now)
+        let st = Adherence.stats(engine.attendance, category: nil, year: c.year!, month: c.month!,
+                                 today: DayStamp(now, calendar: cal), calendar: cal)
+        let counted = st.successDays + st.missedDays + st.overriddenDays
+        return counted == 0 ? "\(st.currentStreak)-day streak" : "\(st.successDays) of \(counted) kept"
+    }
+
+    private func primaryButton(_ title: String, icon: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Label(title, systemImage: icon)
+                .font(.system(size: 17, weight: .semibold))
+                .frame(maxWidth: .infinity, minHeight: 56)
+                .foregroundStyle(WL.bg)
+                .background(Capsule().fill(WL.ink))
+        }
+        .buttonStyle(PressableStyle())
+    }
+
+    // MARK: Plan
+
+    private var planTab: some View {
+        ScrollView {
+            TimelineView(.periodic(from: .now, by: 30)) { context in
+                VStack(alignment: .leading, spacing: 14) {
+                    HStack(alignment: .center) {
+                        Text("Plan").font(.system(size: 34, weight: .bold)).foregroundStyle(WL.ink)
+                        Spacer()
+                        circleButton("plus", label: "Add alarm") { creating = true }
+                        circleButton("gearshape", label: "Settings") { showSettings = true }
+                    }
+                    .padding(.top, 12)
+                    linksCard(now: context.date)
+                    alarmsSection
+                }
+                .padding(.horizontal, 20)
+                .padding(.bottom, 110)
+                .frame(maxWidth: 560)
+                .frame(maxWidth: .infinity)
+            }
+        }
     }
 
     static func greeting(_ d: Date) -> String {
@@ -525,7 +596,7 @@ private struct ScheduleRow: View {
             Toggle("Enabled", isOn: Binding(get: { schedule.isEnabled },
                                             set: { engine.setEnabled(schedule.id, $0) }))
                 .labelsHidden()
-                .tint(WL.success)
+                .tint(WL.kept)
         }
         .padding(.horizontal, 18).padding(.vertical, 12)
         .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(WL.surface))
@@ -772,18 +843,289 @@ struct RotatingQuote: View {
 struct QuoteBlock: View {
     let quote: Stoic
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Rectangle().fill(WL.accent).frame(width: 28, height: 1.5)
-            Text(quote.text)
-                .font(WL.serif(24).italic())
+        VStack(spacing: 6) {
+            Text("\u{201C}\(quote.text)\u{201D}")
+                .font(WL.editorial(17))
                 .foregroundStyle(WL.ink)
-                .lineSpacing(5)
+                .lineSpacing(3)
+                .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
-            Text("\(quote.author.uppercased())  ·  \(quote.source.uppercased())")
-                .font(.system(size: 11, weight: .semibold)).tracking(1.6).foregroundStyle(WL.ink3)
+            Text("\(quote.author) · \(quote.source)")
+                .font(.system(size: 13)).foregroundStyle(WL.ink3)
+                .multilineTextAlignment(.center)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(maxWidth: .infinity)
         .fixedSize(horizontal: false, vertical: true)
         .accessibilityElement(children: .combine)
+    }
+}
+
+// MARK: - Lock In D2: day dial (Figma UbA3K4rpzwdduaT1AcSQWE 127:133)
+
+struct DialItem: Identifiable, Hashable {
+    enum Kind { case wake, work, bedtime }
+    var id: String
+    var start: Date
+    var end: Date
+    var title: String
+    var kind: Kind
+    var scheduleID: UUID?
+
+    var detail: String {
+        switch kind {
+        case .wake: return "Wake-up · ends with I'M UP on iPhone"
+        case .work: return "Work Lock · ends at your Mac"
+        case .bedtime: return "Lights out · wind-down starts 30 min before"
+        }
+    }
+}
+
+@MainActor
+struct DayDialModel {
+    let now: Date
+    var sleep: (start: Date, end: Date)?
+    var items: [DialItem] = []
+    var nextItem: DialItem?
+    var ringing = false
+
+    init(engine: AlarmEngine, now: Date) {
+        self.now = now
+        ringing = engine.isRinging
+        let horizon = now.addingTimeInterval(24 * 3600)
+        for occ in engine.planned {
+            guard let last = occ.fireDates.last, last > now, occ.start < horizon, !engine.ledger.isDismissed(occ) else { continue }
+            let sched = occ.scheduleIDs.lazy.compactMap { id in engine.schedules.first { $0.id == id } }.first
+            let kind: DialItem.Kind = (sched?.kind == .work || occ.deskLock) ? .work : .wake
+            let label = sched?.label.trimmingCharacters(in: .whitespaces) ?? ""
+            items.append(DialItem(id: occ.key, start: occ.start, end: last, title: label.isEmpty ? (kind == .work ? "Work Lock" : "Wake") : label,
+                                  kind: kind, scheduleID: sched?.id))
+        }
+        if let b = engine.nextBedtime(now: now), b.wake > now {
+            sleep = (b.bedtime, b.wake)
+            if b.bedtime > now {
+                items.append(DialItem(id: "bed-\(b.bedtime.timeIntervalSince1970)", start: b.bedtime, end: b.bedtime,
+                                      title: "Bedtime", kind: .bedtime, scheduleID: b.scheduleID))
+            }
+        }
+        items.sort { $0.start < $1.start }
+        nextItem = items.first { $0.start > now }
+    }
+
+    static func countdown(_ s: TimeInterval) -> String {
+        let m = max(0, Int(s / 60))
+        if m < 60 { return "\(m)m" }
+        return m % 60 == 0 ? "\(m / 60)h" : "\(m / 60)h \(String(format: "%02d", m % 60))m"
+    }
+
+    private func time(_ d: Date) -> String { d.formatted(date: .omitted, time: .shortened) }
+
+    var eyebrow: String {
+        if ringing { return "Now" }
+        if let n = nextItem { return "Next · \(n.title)" }
+        return "Today"
+    }
+    var big: String {
+        if ringing { return "Rise." }
+        if let n = nextItem { return Self.countdown(n.start.timeIntervalSince(now)) }
+        return "Clear"
+    }
+    var sub: String {
+        if ringing { return "Press I'M UP to end it" }
+        guard let n = nextItem else { return "No alarms in the next 24 h" }
+        if let s = sleep, n.kind != .bedtime, s.start > now, s.start != n.start { return "\(time(n.start)) · Bed \(time(s.start))" }
+        return time(n.start)
+    }
+    var guidance: String {
+        if ringing { return "It's time. Feet on the floor." }
+        guard let n = nextItem else { return "Nothing scheduled. Add an alarm in Plan." }
+        let wait = n.start.timeIntervalSince(now)
+        if wait <= 3600 { return "\(n.title) in \(Self.countdown(wait))." }
+        return "Nothing scheduled until \(time(n.start)).\nUnrestricted."
+    }
+}
+
+struct DayDial: View {
+    let model: DayDialModel
+    private let ringR: CGFloat = 129
+    private let ringW: CGFloat = 20
+
+    var body: some View {
+        ZStack {
+            Canvas { ctx, size in
+                let c = CGPoint(x: size.width / 2, y: size.height / 2)
+                // Bezel + 24 h track
+                ctx.stroke(Path(ellipseIn: CGRect(x: 0.5, y: 0.5, width: size.width - 1, height: size.height - 1)), with: .color(WL.hairline), lineWidth: 1)
+                ctx.stroke(Path(ellipseIn: CGRect(x: c.x - ringR, y: c.y - ringR, width: ringR * 2, height: ringR * 2)), with: .color(WL.surface2), lineWidth: ringW)
+                // Hour ticks: majors every 6 h
+                for h in 0..<24 {
+                    let major = h % 6 == 0
+                    let a = Angle.degrees(Double(h) * 15 - 90)
+                    var p = Path()
+                    p.move(to: point(c, r: major ? 107 : 110, a))
+                    p.addLine(to: point(c, r: major ? 117 : 115, a))
+                    ctx.stroke(p, with: .color(major ? WL.ink2 : WL.borderStrong), lineWidth: major ? 2 : 1)
+                }
+                // Wind-down (30 min before bed) and sleep
+                if let s = model.sleep {
+                    arc(ctx, c, s.start.addingTimeInterval(-1800), s.start, WL.windDown)
+                    arc(ctx, c, s.start, s.end, WL.sleep)
+                }
+                // Commitments (each alarm sequence lasts ~30 min) + ticks at their start
+                for item in model.items where item.kind != .bedtime {
+                    arc(ctx, c, item.start, item.end, item.end < model.now ? WL.kept.opacity(0.45) : WL.kept)
+                }
+                for item in model.items {
+                    let isNext = item.id == model.nextItem?.id
+                    let a = angle(item.start)
+                    var p = Path()
+                    p.move(to: point(c, r: ringR - 11, a))
+                    p.addLine(to: point(c, r: ringR + 11, a))
+                    ctx.stroke(p, with: .color(isNext ? WL.ink : WL.accent), style: StrokeStyle(lineWidth: 3, lineCap: .round))
+                }
+                // Now hand
+                let na = angle(model.now)
+                var hand = Path()
+                hand.move(to: point(c, r: 94, na))
+                hand.addLine(to: point(c, r: ringR + 12, na))
+                ctx.stroke(hand, with: .color(WL.ink), style: StrokeStyle(lineWidth: 2, lineCap: .round))
+                let pv = point(c, r: 94, na)
+                ctx.fill(Path(ellipseIn: CGRect(x: pv.x - 4, y: pv.y - 4, width: 8, height: 8)), with: .color(WL.ink))
+            }
+            Text("12AM").font(.system(size: 11)).foregroundStyle(WL.ink3).offset(y: -82)
+            Text("12PM").font(.system(size: 11)).foregroundStyle(WL.ink3).offset(y: 82)
+            VStack(spacing: 4) {
+                Text(model.eyebrow.uppercased())
+                    .font(.system(size: 12, weight: .semibold)).tracking(1.2).foregroundStyle(WL.ink2)
+                    .lineLimit(1).minimumScaleFactor(0.7)
+                Text(model.big)
+                    .font(.system(size: 64, weight: .light)).tracking(-1.5).monospacedDigit().foregroundStyle(WL.ink)
+                    .lineLimit(1).minimumScaleFactor(0.5)
+                Text(model.sub)
+                    .font(.system(size: 13)).foregroundStyle(WL.ink2)
+                    .lineLimit(1).minimumScaleFactor(0.8)
+            }
+            .frame(width: 196)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(model.eyebrow), \(model.big). \(model.sub)")
+    }
+
+    private func angle(_ d: Date) -> Angle {
+        let c = Calendar.autoupdatingCurrent.dateComponents([.hour, .minute, .second], from: d)
+        let m = Double((c.hour ?? 0) * 60 + (c.minute ?? 0)) + Double(c.second ?? 0) / 60
+        return .degrees(m / 1440 * 360 - 90)
+    }
+
+    private func point(_ c: CGPoint, r: CGFloat, _ a: Angle) -> CGPoint {
+        CGPoint(x: c.x + r * CGFloat(cos(a.radians)), y: c.y + r * CGFloat(sin(a.radians)))
+    }
+
+    private func arc(_ ctx: GraphicsContext, _ c: CGPoint, _ from: Date, _ to: Date, _ color: Color) {
+        guard to > from else { return }
+        let a1 = angle(from)
+        var a2 = angle(to)
+        if a2.degrees <= a1.degrees { a2 = .degrees(a2.degrees + 360) }
+        if to.timeIntervalSince(from) >= 86_400 { a2 = .degrees(a1.degrees + 359.9) }
+        var p = Path()
+        p.addArc(center: c, radius: ringR, startAngle: a1, endAngle: a2, clockwise: false)
+        ctx.stroke(p, with: .color(color), lineWidth: ringW)
+    }
+}
+
+/// Next item beneath the dial (Figma "LI/Local/D2 Short Item Row").
+struct ShortItemRow: View {
+    let item: DialItem
+    let now: Date
+    let onTap: () -> Void
+
+    var body: some View {
+        Button(action: onTap) {
+            HStack(spacing: 12) {
+                Text(item.start.formatted(date: .omitted, time: .shortened))
+                    .font(.system(size: 16)).foregroundStyle(WL.ink2)
+                    .frame(width: 76, alignment: .trailing)
+                RoundedRectangle(cornerRadius: 1.5).fill(WL.ink).frame(width: 3, height: 18)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(item.title).font(.system(size: 17, weight: .semibold)).foregroundStyle(WL.ink).lineLimit(1)
+                    Text(item.detail).font(.system(size: 13)).foregroundStyle(WL.ink2).lineLimit(2)
+                }
+                Spacer(minLength: 4)
+                Text("in \(DayDialModel.countdown(item.start.timeIntervalSince(now)))")
+                    .font(.system(size: 13)).foregroundStyle(WL.ink2).monospacedDigit()
+            }
+            .frame(minHeight: 74)
+            .overlay(alignment: .bottom) { Rectangle().fill(WL.hairline).frame(height: 1) }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+/// Three knowable facts: alarm armed, blocking, Mac (Figma "LI/Local/D2 Readiness Row"). Tap = Settings.
+struct ReadinessRow: View {
+    @EnvironmentObject private var engine: AlarmEngine
+    @ObservedObject private var blocking = BlockingManager.shared
+    let now: Date
+    let onTap: () -> Void
+
+    var body: some View {
+        Button(action: onTap) {
+            HStack {
+                Text(alarmText)
+                Spacer(minLength: 6)
+                Text(blocking.needsSetup || !blocking.isProvisioned ? "Blocking off" : "Blocking on")
+                Spacer(minLength: 6)
+                Text(engine.pairings.isEmpty ? "No Mac" : "Mac paired")
+                Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundStyle(WL.ink3)
+            }
+            .font(.system(size: 16)).tracking(-0.3).foregroundStyle(WL.ink)
+            .lineLimit(1).minimumScaleFactor(0.8)
+            .padding(.leading, 16).padding(.trailing, 12)
+            .frame(height: 48)
+            .background(Capsule().fill(WL.surface))
+            .overlay(Capsule().strokeBorder(WL.hairline, lineWidth: 1))
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var alarmText: String {
+        guard let occ = engine.nextOccurrence(now: now) else { return "No alarm" }
+        let t = occ.start.formatted(.dateTime.hour().minute())
+        let h = engine.health(occ, now: now)
+        return h.present >= h.expected && h.expected > 0 ? "Alarm \(t) ✓" : "Alarm \(t) !"
+    }
+}
+
+/// Floating three-tab bar (Figma "LI/Tab Bar"): active = surface/3 capsule + primary label.
+struct LockInTabBar: View {
+    @Binding var tab: HomeView.Tab
+
+    var body: some View {
+        HStack(spacing: 0) {
+            item(.today, "Today", "sun.max")
+            item(.plan, "Plan", "list.bullet")
+            item(.progress, "Progress", "chart.bar")
+        }
+        .padding(4)
+        .frame(width: 264, height: 64)
+        .background(Capsule().fill(.ultraThinMaterial))
+        .background(Capsule().fill(WL.surface.opacity(0.85)))
+        .overlay(Capsule().strokeBorder(WL.hairline, lineWidth: 1))
+    }
+
+    private func item(_ t: HomeView.Tab, _ title: String, _ icon: String) -> some View {
+        let on = tab == t
+        return Button { tab = t } label: {
+            VStack(spacing: 2) {
+                Image(systemName: icon).font(.system(size: 18, weight: .regular))
+                Text(title).font(.system(size: 11, weight: .medium)).tracking(0.1)
+            }
+            .foregroundStyle(on ? WL.ink : WL.ink2)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(Capsule().fill(on ? WL.surface3 : .clear))
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(on ? .isSelected : [])
     }
 }

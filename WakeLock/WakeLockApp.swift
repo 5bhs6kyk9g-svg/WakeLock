@@ -23,9 +23,9 @@ struct WakeLockApp: App {
         let ink = UIColor(WL.ink)
         let nav = UINavigationBarAppearance()
         nav.configureWithTransparentBackground()
-        nav.backgroundColor = .black
-        nav.titleTextAttributes = [.font: serif(18, .semibold), .foregroundColor: ink]
-        nav.largeTitleTextAttributes = [.font: serif(32, .regular), .foregroundColor: ink]
+        nav.backgroundColor = UIColor(WL.bg)
+        nav.titleTextAttributes = [.font: UIFont.systemFont(ofSize: 17, weight: .semibold), .foregroundColor: ink]
+        nav.largeTitleTextAttributes = [.font: UIFont.systemFont(ofSize: 32, weight: .bold), .foregroundColor: ink]
         UINavigationBar.appearance().standardAppearance = nav
         UINavigationBar.appearance().scrollEdgeAppearance = nav
         UINavigationBar.appearance().compactAppearance = nav

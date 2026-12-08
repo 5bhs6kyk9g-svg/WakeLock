@@ -2,15 +2,15 @@ import SwiftUI
 
 /// v1.3 "Obsidian" tokens for the Mac app (mirrors WL on iPhone): black, warm ivory ink, muted gold, serif headings.
 enum DK {
-    static let bg = Color(hex: 0x000000)
-    static let surface = Color(hex: 0x0E0E0D)
-    static let surface2 = Color(hex: 0x1A1917)
+    static let bg = Color(hex: 0x0A0A0B)
+    static let surface = Color(hex: 0x141416)
+    static let surface2 = Color(hex: 0x1C1C1F)
     static let hairline = Color.white.opacity(0.08)
-    static let ink = Color(hex: 0xECE6DA)
-    static let ink2 = Color(hex: 0x8E877B)
-    static let ink3 = Color(hex: 0x5A554D)
-    static let accent = Color(hex: 0xC9A25E)
-    static let accentHi = Color(hex: 0xE2C287)
+    static let ink = Color(hex: 0xF2EFE9)
+    static let ink2 = Color(hex: 0xA19D96)
+    static let ink3 = Color(hex: 0x7C7872)
+    static let accent = Color(hex: 0xE9E1D0)
+    static let accentHi = Color(hex: 0xF2EFE9)
     static let success = Color(hex: 0x86AE8A)
     static let missed = Color(hex: 0xC0584A)
     static func serif(_ size: CGFloat, _ weight: Font.Weight = .regular) -> Font { .system(size: size, weight: weight, design: .serif) }
