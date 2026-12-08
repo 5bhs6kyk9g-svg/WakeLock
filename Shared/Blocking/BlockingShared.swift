@@ -28,6 +28,7 @@ enum BlockingShared {
         static let unlockedUntil = "blocking.unlockedUntil.v1"
         static let log = "blocking.log.v1"
         static let windows = "blocking.windows.v1"
+        static let focus = "blocking.focus.v1"
     }
 
     /// Upcoming bedtime windows (start, end), written by the app so the extension can tell whether
@@ -38,7 +39,18 @@ enum BlockingShared {
     }
 
     static func inWindow(_ now: Date = Date()) -> Bool {
-        windows.contains { $0.count == 2 && $0[0] <= now && now < $0[1] }
+        windows.contains { $0.count == 2 && $0[0] <= now && now < $0[1] } || focusActive(now)
+    }
+
+    /// On-demand "Lock in now" session (start, end), shielded like a bedtime window.
+    static var focusWindow: [Date]? {
+        get { defaults?.array(forKey: Key.focus) as? [Date] }
+        set { defaults?.set(newValue, forKey: Key.focus) }
+    }
+
+    static func focusActive(_ now: Date = Date()) -> Bool {
+        guard let w = focusWindow, w.count == 2 else { return false }
+        return w[0] <= now && now < w[1]
     }
 
     static var selection: FamilyActivitySelection {

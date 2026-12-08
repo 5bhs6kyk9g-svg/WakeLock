@@ -1,4 +1,5 @@
 import SwiftUI
+import UserNotifications
 
 struct HomeView: View {
     @EnvironmentObject private var engine: AlarmEngine
@@ -7,6 +8,8 @@ struct HomeView: View {
     @State private var showSettings = false
     @State private var confirmEarly = false
     @State private var showPermissions = false
+    @State private var showLockIn = false
+    @ObservedObject private var focus = FocusManager.shared
 
     enum Tab: Hashable { case today, plan, progress }
     @State private var tab: Tab = .today
@@ -15,21 +18,30 @@ struct HomeView: View {
         NavigationStack {
             ZStack(alignment: .bottom) {
                 switch tab {
-                case .today: todayTab
-                case .plan: planTab
-                case .progress: AdherenceView().safeAreaPadding(.bottom, 80)
+                case .today:
+                    if let s = focus.current, !engine.isRinging {
+                        TimelineView(.periodic(from: .now, by: 1)) { ctx in
+                            LockedInView(session: s, now: ctx.date) { tab = .plan }
+                                .onChange(of: ctx.date) { _, d in focus.tick(now: d) }
+                        }
+                    } else { todayTab }
+                case .plan: PlanView(onAdd: { creating = true }, onSettings: { showSettings = true }, onEdit: { editing = $0 })
+                case .progress: ProgressView2()
                 }
-                LockInTabBar(tab: $tab)
-                    .padding(.bottom, 8)
+                if !(tab == .today && focus.current != nil && !engine.isRinging) {
+                    LockInTabBar(tab: $tab)
+                        .padding(.bottom, 8)
+                }
             }
             .background(WL.bg.ignoresSafeArea())
             .task { await engine.deskPollLoop() }
-            .toolbar(tab == .progress ? .visible : .hidden, for: .navigationBar)
+            .toolbar(.hidden, for: .navigationBar)
             .onChange(of: engine.isRinging) { _, ringing in if ringing { tab = .today } }
             .sheet(item: $editing) { ScheduleEditorView(schedule: $0, isNew: false) }
             .sheet(isPresented: $creating) { ScheduleEditorView(schedule: .newDefault(), isNew: true) }
             .sheet(isPresented: $showSettings) { SettingsView() }
             .sheet(isPresented: $showPermissions) { PermissionsView().presentationDetents([.large]) }
+            .sheet(isPresented: $showLockIn) { LockInSheet() }
             .task {
                 try? await Task.sleep(for: .seconds(1))
                 if !engine.isRinging, await PermissionsView.shouldAutoShow(engine: engine) { showPermissions = true }
@@ -87,6 +99,10 @@ struct HomeView: View {
                         ShortItemRow(item: item, now: now) { editing = engine.schedules.first { $0.id == item.scheduleID } }
                     }
 
+                    if !engine.isRinging && engine.activeDesk == nil {
+                        lockInButton
+                    }
+
                     RotatingQuote(mood: engine.isRinging ? .morning : .any)
                         .padding(.vertical, 4)
 
@@ -121,6 +137,18 @@ struct HomeView: View {
                 .frame(maxWidth: .infinity, minHeight: 56)
                 .foregroundStyle(WL.bg)
                 .background(Capsule().fill(WL.ink))
+        }
+        .buttonStyle(PressableStyle())
+    }
+
+    private var lockInButton: some View {
+        Button { showLockIn = true } label: {
+            Label("Lock in now", systemImage: "lock")
+                .font(.system(size: 17, weight: .semibold))
+                .frame(maxWidth: .infinity, minHeight: 56)
+                .foregroundStyle(WL.ink)
+                .background(Capsule().fill(WL.surface))
+                .overlay(Capsule().strokeBorder(WL.borderStrong))
         }
         .buttonStyle(PressableStyle())
     }
@@ -883,32 +911,68 @@ struct DialItem: Identifiable, Hashable {
 @MainActor
 struct DayDialModel {
     let now: Date
-    var sleep: (start: Date, end: Date)?
+    /// Visible span: next 24 h (Today) or one calendar day (Plan).
+    let window: DateInterval
+    var sleeps: [(start: Date, end: Date)] = []
     var items: [DialItem] = []
     var nextItem: DialItem?
     var ringing = false
+    var focus: FocusSession?
 
-    init(engine: AlarmEngine, now: Date) {
+    init(engine: AlarmEngine, now: Date, day: Date? = nil) {
         self.now = now
-        ringing = engine.isRinging
-        let horizon = now.addingTimeInterval(24 * 3600)
-        for occ in engine.planned {
-            guard let last = occ.fireDates.last, last > now, occ.start < horizon, !engine.ledger.isDismissed(occ) else { continue }
-            let sched = occ.scheduleIDs.lazy.compactMap { id in engine.schedules.first { $0.id == id } }.first
-            let kind: DialItem.Kind = (sched?.kind == .work || occ.deskLock) ? .work : .wake
-            let label = sched?.label.trimmingCharacters(in: .whitespaces) ?? ""
-            items.append(DialItem(id: occ.key, start: occ.start, end: last, title: label.isEmpty ? (kind == .work ? "Work Lock" : "Wake") : label,
-                                  kind: kind, scheduleID: sched?.id))
+        let cal = Calendar.autoupdatingCurrent
+        if let day {
+            let s = cal.startOfDay(for: day)
+            window = DateInterval(start: s, duration: 86_400)
+        } else {
+            window = DateInterval(start: now, duration: 86_400)
         }
-        if let b = engine.nextBedtime(now: now), b.wake > now {
-            sleep = (b.bedtime, b.wake)
-            if b.bedtime > now {
+        ringing = engine.isRinging
+        focus = FocusManager.shared.current
+        if day == nil {
+            for occ in engine.planned {
+                guard let last = occ.fireDates.last, last > now, occ.start < window.end, !engine.ledger.isDismissed(occ) else { continue }
+                items.append(Self.item(occ.key, occ.start, last, occ.scheduleIDs, occ.deskLock, engine))
+            }
+        } else {
+            // Plan: build the day straight from the schedules (shows past items too).
+            for sched in engine.schedules where sched.isEnabled {
+                guard let t = Self.fire(sched, on: window.start, cal: cal) else { continue }
+                items.append(Self.item("\(sched.id)-\(Int(t.timeIntervalSince1970))", t, t.addingTimeInterval(30 * 60),
+                                       [sched.id], sched.kind == .work, engine))
+            }
+        }
+        for b in SleepPlan.bedtimes(for: engine.schedules, from: window.start.addingTimeInterval(-86_400), to: window.end, calendar: cal)
+        where b.wake > window.start && b.bedtime < window.end {
+            sleeps.append((b.bedtime, b.wake))
+            if b.bedtime >= window.start && (day != nil || b.bedtime > now) {
                 items.append(DialItem(id: "bed-\(b.bedtime.timeIntervalSince1970)", start: b.bedtime, end: b.bedtime,
                                       title: "Bedtime", kind: .bedtime, scheduleID: b.scheduleID))
             }
         }
         items.sort { $0.start < $1.start }
         nextItem = items.first { $0.start > now }
+    }
+
+    private static func item(_ key: String, _ start: Date, _ end: Date, _ ids: [UUID], _ desk: Bool, _ engine: AlarmEngine) -> DialItem {
+        let sched = ids.lazy.compactMap { id in engine.schedules.first { $0.id == id } }.first
+        let kind: DialItem.Kind = (sched?.kind == .work || desk) ? .work : .wake
+        let label = sched?.label.trimmingCharacters(in: .whitespaces) ?? ""
+        return DialItem(id: key, start: start, end: end, title: label.isEmpty ? (kind == .work ? "Work Lock" : "Wake") : label,
+                        kind: kind, scheduleID: sched?.id)
+    }
+
+    /// When `s` fires on the calendar day starting at `dayStart`, if it does.
+    static func fire(_ s: WakeSchedule, on dayStart: Date, cal: Calendar) -> Date? {
+        let d = DayStamp(dayStart, calendar: cal)
+        if s.days.isEmpty {
+            guard s.oneOffDay == d else { return nil }
+        } else {
+            let wd = cal.component(.weekday, from: dayStart)
+            guard s.days.contains(where: { $0.rawValue == wd }) else { return nil }
+        }
+        return cal.date(bySettingHour: s.hour, minute: s.minute, second: 0, of: dayStart)
     }
 
     static func countdown(_ s: TimeInterval) -> String {
@@ -932,7 +996,7 @@ struct DayDialModel {
     var sub: String {
         if ringing { return "Press I'M UP to end it" }
         guard let n = nextItem else { return "No alarms in the next 24 h" }
-        if let s = sleep, n.kind != .bedtime, s.start > now, s.start != n.start { return "\(time(n.start)) · Bed \(time(s.start))" }
+        if let s = sleeps.first(where: { $0.start > now }), n.kind != .bedtime, s.start != n.start { return "\(time(n.start)) · Bed \(time(s.start))" }
         return time(n.start)
     }
     var guidance: String {
@@ -944,8 +1008,34 @@ struct DayDialModel {
     }
 }
 
+/// Angle helpers shared by the dials: 24 h clock, midnight at the top, clockwise.
+enum DialGeo {
+    static func angle(_ d: Date) -> Angle {
+        let c = Calendar.autoupdatingCurrent.dateComponents([.hour, .minute, .second], from: d)
+        let m = Double((c.hour ?? 0) * 60 + (c.minute ?? 0)) + Double(c.second ?? 0) / 60
+        return .degrees(m / 1440 * 360 - 90)
+    }
+    static func point(_ c: CGPoint, r: CGFloat, _ a: Angle) -> CGPoint {
+        CGPoint(x: c.x + r * CGFloat(cos(a.radians)), y: c.y + r * CGFloat(sin(a.radians)))
+    }
+    static func arcPath(_ c: CGPoint, r: CGFloat, _ from: Date, _ to: Date) -> Path? {
+        guard to > from else { return nil }
+        let a1 = angle(from)
+        var a2 = angle(to)
+        if a2.degrees <= a1.degrees { a2 = .degrees(a2.degrees + 360) }
+        if to.timeIntervalSince(from) >= 86_400 { a2 = .degrees(a1.degrees + 359.9) }
+        var p = Path()
+        p.addArc(center: c, radius: r, startAngle: a1, endAngle: a2, clockwise: false)
+        return p
+    }
+}
+
 struct DayDial: View {
     let model: DayDialModel
+    /// Plan mode: the selected item drives the centre and is drawn brighter.
+    var selectedID: String? = nil
+    var center: (eyebrow: String, big: String, sub: String)? = nil
+    var bigSize: CGFloat = 64
     private let ringR: CGFloat = 129
     private let ringW: CGFloat = 20
 
@@ -953,82 +1043,73 @@ struct DayDial: View {
         ZStack {
             Canvas { ctx, size in
                 let c = CGPoint(x: size.width / 2, y: size.height / 2)
-                // Bezel + 24 h track
+                let clipFrom = model.window.start, clipTo = model.window.end
                 ctx.stroke(Path(ellipseIn: CGRect(x: 0.5, y: 0.5, width: size.width - 1, height: size.height - 1)), with: .color(WL.hairline), lineWidth: 1)
                 ctx.stroke(Path(ellipseIn: CGRect(x: c.x - ringR, y: c.y - ringR, width: ringR * 2, height: ringR * 2)), with: .color(WL.surface2), lineWidth: ringW)
-                // Hour ticks: majors every 6 h
                 for h in 0..<24 {
                     let major = h % 6 == 0
                     let a = Angle.degrees(Double(h) * 15 - 90)
                     var p = Path()
-                    p.move(to: point(c, r: major ? 107 : 110, a))
-                    p.addLine(to: point(c, r: major ? 117 : 115, a))
+                    p.move(to: DialGeo.point(c, r: major ? 107 : 110, a))
+                    p.addLine(to: DialGeo.point(c, r: major ? 117 : 115, a))
                     ctx.stroke(p, with: .color(major ? WL.ink2 : WL.borderStrong), lineWidth: major ? 2 : 1)
                 }
-                // Wind-down (30 min before bed) and sleep
-                if let s = model.sleep {
-                    arc(ctx, c, s.start.addingTimeInterval(-1800), s.start, WL.windDown)
-                    arc(ctx, c, s.start, s.end, WL.sleep)
+                for s in model.sleeps {
+                    let wd = max(s.start.addingTimeInterval(-1800), clipFrom), ws = min(s.start, clipTo)
+                    if let p = DialGeo.arcPath(c, r: ringR, wd, ws) { ctx.stroke(p, with: .color(WL.windDown), lineWidth: ringW) }
+                    if let p = DialGeo.arcPath(c, r: ringR, max(s.start, clipFrom), min(s.end, clipTo)) {
+                        ctx.stroke(p, with: .color(WL.sleep), lineWidth: ringW)
+                    }
                 }
-                // Commitments (each alarm sequence lasts ~30 min) + ticks at their start
+                if let f = model.focus, f.end > clipFrom, f.start < clipTo,
+                   let p = DialGeo.arcPath(c, r: ringR, max(f.start, clipFrom), min(f.end, clipTo)) {
+                    ctx.stroke(p, with: .color(WL.accent), lineWidth: ringW)
+                }
                 for item in model.items where item.kind != .bedtime {
-                    arc(ctx, c, item.start, item.end, item.end < model.now ? WL.kept.opacity(0.45) : WL.kept)
+                    let dim = item.end < model.now || (selectedID != nil && selectedID != item.id)
+                    if let p = DialGeo.arcPath(c, r: ringR, item.start, item.end) {
+                        ctx.stroke(p, with: .color(dim ? WL.kept.opacity(0.45) : WL.kept), lineWidth: ringW)
+                    }
                 }
                 for item in model.items {
-                    let isNext = item.id == model.nextItem?.id
-                    let a = angle(item.start)
+                    let hi = selectedID.map { $0 == item.id } ?? (item.id == model.nextItem?.id)
+                    let a = DialGeo.angle(item.start)
                     var p = Path()
-                    p.move(to: point(c, r: ringR - 11, a))
-                    p.addLine(to: point(c, r: ringR + 11, a))
-                    ctx.stroke(p, with: .color(isNext ? WL.ink : WL.accent), style: StrokeStyle(lineWidth: 3, lineCap: .round))
+                    p.move(to: DialGeo.point(c, r: ringR - 11, a))
+                    p.addLine(to: DialGeo.point(c, r: ringR + 11, a))
+                    ctx.stroke(p, with: .color(hi ? WL.ink : WL.accent.opacity(selectedID == nil ? 1 : 0.5)),
+                               style: StrokeStyle(lineWidth: 3, lineCap: .round))
                 }
-                // Now hand
-                let na = angle(model.now)
-                var hand = Path()
-                hand.move(to: point(c, r: 94, na))
-                hand.addLine(to: point(c, r: ringR + 12, na))
-                ctx.stroke(hand, with: .color(WL.ink), style: StrokeStyle(lineWidth: 2, lineCap: .round))
-                let pv = point(c, r: 94, na)
-                ctx.fill(Path(ellipseIn: CGRect(x: pv.x - 4, y: pv.y - 4, width: 8, height: 8)), with: .color(WL.ink))
+                if model.window.contains(model.now) {
+                    let na = DialGeo.angle(model.now)
+                    var hand = Path()
+                    hand.move(to: DialGeo.point(c, r: 94, na))
+                    hand.addLine(to: DialGeo.point(c, r: ringR + 12, na))
+                    ctx.stroke(hand, with: .color(WL.ink), style: StrokeStyle(lineWidth: 2, lineCap: .round))
+                    let pv = DialGeo.point(c, r: 94, na)
+                    ctx.fill(Path(ellipseIn: CGRect(x: pv.x - 4, y: pv.y - 4, width: 8, height: 8)), with: .color(WL.ink))
+                }
             }
             Text("12AM").font(.system(size: 11)).foregroundStyle(WL.ink3).offset(y: -82)
             Text("12PM").font(.system(size: 11)).foregroundStyle(WL.ink3).offset(y: 82)
+            let t = center ?? (model.eyebrow, model.big, model.sub)
             VStack(spacing: 4) {
-                Text(model.eyebrow.uppercased())
-                    .font(.system(size: 12, weight: .semibold)).tracking(1.2).foregroundStyle(WL.ink2)
+                Text(t.eyebrow.uppercased())
+                    .font(.system(size: 12, weight: .semibold)).tracking(1.2)
+                    .foregroundStyle(center == nil ? WL.ink2 : WL.accent)
                     .lineLimit(1).minimumScaleFactor(0.7)
-                Text(model.big)
-                    .font(.system(size: 64, weight: .light)).tracking(-1.5).monospacedDigit().foregroundStyle(WL.ink)
+                Text(t.big)
+                    .font(.system(size: bigSize, weight: center == nil ? .light : .regular)).tracking(-1.5).monospacedDigit().foregroundStyle(WL.ink)
                     .lineLimit(1).minimumScaleFactor(0.5)
-                Text(model.sub)
+                Text(t.sub)
                     .font(.system(size: 13)).foregroundStyle(WL.ink2)
                     .lineLimit(1).minimumScaleFactor(0.8)
             }
             .frame(width: 196)
         }
+        .frame(width: 296, height: 296)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(model.eyebrow), \(model.big). \(model.sub)")
-    }
-
-    private func angle(_ d: Date) -> Angle {
-        let c = Calendar.autoupdatingCurrent.dateComponents([.hour, .minute, .second], from: d)
-        let m = Double((c.hour ?? 0) * 60 + (c.minute ?? 0)) + Double(c.second ?? 0) / 60
-        return .degrees(m / 1440 * 360 - 90)
-    }
-
-    private func point(_ c: CGPoint, r: CGFloat, _ a: Angle) -> CGPoint {
-        CGPoint(x: c.x + r * CGFloat(cos(a.radians)), y: c.y + r * CGFloat(sin(a.radians)))
-    }
-
-    private func arc(_ ctx: GraphicsContext, _ c: CGPoint, _ from: Date, _ to: Date, _ color: Color) {
-        guard to > from else { return }
-        let a1 = angle(from)
-        var a2 = angle(to)
-        if a2.degrees <= a1.degrees { a2 = .degrees(a2.degrees + 360) }
-        if to.timeIntervalSince(from) >= 86_400 { a2 = .degrees(a1.degrees + 359.9) }
-        var p = Path()
-        p.addArc(center: c, radius: ringR, startAngle: a1, endAngle: a2, clockwise: false)
-        ctx.stroke(p, with: .color(color), lineWidth: ringW)
     }
 }
 
@@ -1127,5 +1208,568 @@ struct LockInTabBar: View {
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(on ? .isSelected : [])
+    }
+}
+
+// MARK: - Lock in now (on-demand focus session; Figma 128:645 "Deep Work · Locked In")
+
+struct FocusSession: Codable, Hashable, Identifiable {
+    var id = UUID()
+    var label: String
+    var start: Date
+    var end: Date
+    /// Set when the session was ended with Emergency before `end`.
+    var endedEarlyAt: Date?
+    var kept: Bool { endedEarlyAt == nil }
+    var protectedSeconds: TimeInterval { (endedEarlyAt ?? end).timeIntervalSince(start) }
+}
+
+/// Runs and remembers "Lock in now" sessions. Blocking (if set up) shields the picked apps for
+/// the whole session; there is no early end except Emergency, which is recorded as an early exit.
+@MainActor
+final class FocusManager: ObservableObject {
+    static let shared = FocusManager()
+    @Published private(set) var current: FocusSession?
+    @Published private(set) var history: [FocusSession] = []
+    private let d = UserDefaults.standard
+    private let curKey = "focus.current.v1", histKey = "focus.history.v1"
+
+    private init() {
+        current = (d.data(forKey: curKey)).flatMap { try? JSONDecoder().decode(FocusSession.self, from: $0) }
+        history = (d.data(forKey: histKey)).flatMap { try? JSONDecoder().decode([FocusSession].self, from: $0) } ?? []
+        tick()
+    }
+
+    func start(label: String, minutes: Int) {
+        let now = Date()
+        let s = FocusSession(label: label.isEmpty ? "Deep work" : label, start: now, end: now.addingTimeInterval(Double(minutes) * 60))
+        current = s
+        save()
+        BlockingManager.shared.startFocus(until: s.end)
+        AlarmEngine.shared.log.log("Focus: locked in \(minutes) min (\(s.label))")
+        let content = UNMutableNotificationContent()
+        content.title = "Session complete"
+        content.body = "\(s.label): \(minutes) min kept."
+        let trig = UNTimeIntervalNotificationTrigger(timeInterval: Double(minutes) * 60, repeats: false)
+        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "focus-\(s.id)", content: content, trigger: trig))
+    }
+
+    /// Ends the session early. Counts as an early exit in Progress.
+    func emergencyEnd() {
+        guard var s = current else { return }
+        s.endedEarlyAt = Date()
+        finish(s, reason: "focus emergency end")
+        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: ["focus-\(s.id)"])
+    }
+
+    /// Completes the session once its time is up (called every second by the Today screen and on launch).
+    func tick(now: Date = Date()) {
+        guard let s = current, now >= s.end else { return }
+        finish(s, reason: "focus complete")
+    }
+
+    private func finish(_ s: FocusSession, reason: String) {
+        history.insert(s, at: 0)
+        history = Array(history.prefix(400))
+        current = nil
+        save()
+        BlockingManager.shared.endFocus(reason: reason)
+        AlarmEngine.shared.log.log("Focus: \(reason) (\(s.label), \(Int(s.protectedSeconds / 60)) min)")
+    }
+
+    private func save() {
+        d.set(current.flatMap { try? JSONEncoder().encode($0) }, forKey: curKey)
+        d.set(try? JSONEncoder().encode(history), forKey: histKey)
+    }
+}
+
+struct LockInSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    @ObservedObject private var blocking = BlockingManager.shared
+    @State private var label = "Deep work"
+    @State private var minutes = 50
+    private let options = [25, 50, 90, 120]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 20) {
+            Text("Lock in").font(.system(size: 34, weight: .bold)).foregroundStyle(WL.ink).padding(.top, 28)
+            TextField("What are you working on?", text: $label)
+                .font(.system(size: 17)).foregroundStyle(WL.ink)
+                .padding(.horizontal, 16).frame(height: 52)
+                .background(RoundedRectangle(cornerRadius: 14).fill(WL.surface))
+                .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(WL.hairline))
+            Text("DURATION").font(.system(size: 12, weight: .semibold)).tracking(1.2).foregroundStyle(WL.ink2)
+            HStack(spacing: 8) {
+                ForEach(options, id: \.self) { m in
+                    Button { minutes = m } label: {
+                        Text(m < 60 ? "\(m) min" : (m % 60 == 0 ? "\(m / 60) h" : "\(m / 60)h \(m % 60)"))
+                            .font(.system(size: 15, weight: .medium))
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                            .foregroundStyle(minutes == m ? WL.bg : WL.ink)
+                            .background(Capsule().fill(minutes == m ? WL.ink : WL.surface))
+                            .overlay(Capsule().strokeBorder(WL.hairline))
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            VStack(alignment: .leading, spacing: 6) {
+                Label(blocking.canShield ? "Your blocked apps are shielded until it ends." : "Blocking isn't set up, so nothing is shielded. Set it up in Settings → Blocking.",
+                      systemImage: blocking.canShield ? "lock.shield" : "exclamationmark.triangle")
+                Label("No early end. Emergency only, and it counts as an early exit.", systemImage: "lock")
+            }
+            .font(.system(size: 13)).foregroundStyle(WL.ink2)
+            Spacer()
+            Button {
+                FocusManager.shared.start(label: label.trimmingCharacters(in: .whitespaces), minutes: minutes)
+                dismiss()
+            } label: {
+                Label("Lock in for \(minutes) min", systemImage: "lock.fill")
+                    .font(.system(size: 17, weight: .semibold))
+                    .frame(maxWidth: .infinity, minHeight: 56)
+                    .foregroundStyle(WL.bg)
+                    .background(Capsule().fill(WL.ink))
+            }
+            .buttonStyle(PressableStyle())
+            Button("Cancel") { dismiss() }
+                .font(.system(size: 16)).foregroundStyle(WL.ink2).frame(maxWidth: .infinity, minHeight: 44)
+        }
+        .padding(.horizontal, 24).padding(.bottom, 8)
+        .background(WL.bg.ignoresSafeArea())
+        .presentationDetents([.large])
+    }
+}
+
+struct LockedInView: View {
+    @EnvironmentObject private var engine: AlarmEngine
+    let session: FocusSession
+    let now: Date
+    let onLeave: () -> Void
+    @State private var confirmEmergency = false
+
+    var body: some View {
+        let total = max(1, session.end.timeIntervalSince(session.start))
+        let elapsed = min(total, max(0, now.timeIntervalSince(session.start)))
+        let remaining = max(0, session.end.timeIntervalSince(now))
+        let model = DayDialModel(engine: engine, now: now)
+        VStack(spacing: 0) {
+            HStack {
+                Text("LOCKED IN · \(session.label.uppercased())")
+                    .font(.system(size: 12, weight: .semibold)).tracking(1.2).foregroundStyle(WL.accent).lineLimit(1)
+                Spacer()
+            }
+            .padding(.top, 20)
+            ZStack {
+                Canvas { ctx, size in
+                    let c = CGPoint(x: size.width / 2, y: size.height / 2)
+                    let r: CGFloat = 129
+                    ctx.stroke(Path(ellipseIn: CGRect(x: 0.5, y: 0.5, width: size.width - 1, height: size.height - 1)), with: .color(WL.hairline), lineWidth: 1)
+                    ctx.stroke(Path(ellipseIn: CGRect(x: c.x - r, y: c.y - r, width: r * 2, height: r * 2)), with: .color(WL.surface2), lineWidth: 20)
+                    for i in 0..<12 {
+                        let a = Angle.degrees(Double(i) * 30 - 90)
+                        var p = Path()
+                        p.move(to: DialGeo.point(c, r: 108, a)); p.addLine(to: DialGeo.point(c, r: 116, a))
+                        ctx.stroke(p, with: .color(i == 0 ? WL.ink2 : WL.borderStrong), lineWidth: i == 0 ? 2 : 1)
+                    }
+                    let end = Angle.degrees(-90 + 360 * elapsed / total)
+                    var arc = Path()
+                    arc.addArc(center: c, radius: r, startAngle: .degrees(-90), endAngle: end, clockwise: false)
+                    ctx.stroke(arc, with: .color(WL.accent), lineWidth: 20)
+                    var hand = Path()
+                    hand.move(to: DialGeo.point(c, r: r - 14, end)); hand.addLine(to: DialGeo.point(c, r: r + 14, end))
+                    ctx.stroke(hand, with: .color(WL.ink), style: StrokeStyle(lineWidth: 2, lineCap: .round))
+                }
+                VStack(spacing: 4) {
+                    Text("REMAINING").font(.system(size: 12, weight: .semibold)).tracking(1.2).foregroundStyle(WL.ink2)
+                    Text(Self.hms(remaining)).font(.system(size: 64, weight: .light)).tracking(-1.5).monospacedDigit()
+                        .foregroundStyle(WL.ink).lineLimit(1).minimumScaleFactor(0.5)
+                    Text("\(session.start.formatted(date: .omitted, time: .shortened)) → \(session.end.formatted(date: .omitted, time: .shortened))")
+                        .font(.system(size: 13)).foregroundStyle(WL.ink2)
+                }
+                .frame(width: 220)
+            }
+            .frame(width: 296, height: 296)
+            .padding(.top, 26)
+
+            Text("One task. Undivided attention.")
+                .font(.system(size: 20)).tracking(-0.3).foregroundStyle(WL.ink).padding(.top, 22)
+            if let n = model.nextItem {
+                Text("Next: \(n.title) · \(n.start.formatted(date: .omitted, time: .shortened))")
+                    .font(.system(size: 16)).foregroundStyle(WL.ink2).padding(.top, 10)
+            }
+            ReadinessLine(now: now).padding(.top, 22)
+            Text("Locked In: no early end. Emergency only.")
+                .font(.system(size: 13)).foregroundStyle(WL.ink2).padding(.top, 12)
+            Spacer(minLength: 24)
+            HStack {
+                Button("Emergency") { confirmEmergency = true }
+                    .font(.system(size: 16)).foregroundStyle(WL.ink2).frame(minHeight: 44)
+                Spacer()
+                VStack(spacing: 0) {
+                    Text("Plan · Progress").font(.system(size: 16)).foregroundStyle(WL.ink)
+                    Text("press 1 s").font(.system(size: 11)).foregroundStyle(WL.ink3)
+                }
+                .frame(width: 160, height: 52)
+                .background(Capsule().fill(WL.surface))
+                .overlay(Capsule().strokeBorder(WL.hairline))
+                .onLongPressGesture(minimumDuration: 1) { onLeave() }
+                .accessibilityAddTraits(.isButton)
+                .accessibilityAction { onLeave() }
+            }
+            .padding(.bottom, 12)
+        }
+        .padding(.horizontal, 24)
+        .frame(maxWidth: 560)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .confirmationDialog("End this session early?", isPresented: $confirmEmergency, titleVisibility: .visible) {
+            Button("End session (early exit)", role: .destructive) { FocusManager.shared.emergencyEnd() }
+        } message: {
+            Text("Blocking lifts now. Progress records it as an early exit.")
+        }
+    }
+
+    static func hms(_ s: TimeInterval) -> String {
+        let t = Int(s.rounded(.up))
+        return String(format: "%d:%02d:%02d", t / 3600, (t % 3600) / 60, t % 60)
+    }
+}
+
+/// One-line readiness facts (Locked In screen).
+struct ReadinessLine: View {
+    @EnvironmentObject private var engine: AlarmEngine
+    @ObservedObject private var blocking = BlockingManager.shared
+    let now: Date
+    var body: some View {
+        let alarm: String = {
+            guard let occ = engine.nextOccurrence(now: now) else { return "No alarm" }
+            let h = engine.health(occ, now: now)
+            return "Alarm \(occ.start.formatted(.dateTime.hour().minute())) \(h.present >= h.expected && h.expected > 0 ? "✓" : "!")"
+        }()
+        Text("\(alarm) · \(blocking.isShieldingNow ? "Blocking on" : "Blocking off") · \(engine.pairings.isEmpty ? "No Mac" : "Mac paired")")
+            .font(.system(size: 13)).foregroundStyle(WL.ink2)
+    }
+}
+
+// MARK: - Plan (Figma 127:766)
+
+struct PlanView: View {
+    @EnvironmentObject private var engine: AlarmEngine
+    let onAdd: () -> Void
+    let onSettings: () -> Void
+    let onEdit: (WakeSchedule) -> Void
+    enum Span: String, CaseIterable { case today = "Today", tomorrow = "Tomorrow", week = "Week" }
+    @State private var span: Span = .today
+    @State private var selected: String?
+
+    var body: some View {
+        ScrollView {
+            TimelineView(.periodic(from: .now, by: 30)) { ctx in
+                let now = ctx.date
+                VStack(alignment: .leading, spacing: 16) {
+                    HStack {
+                        Text("Plan").font(.system(size: 34, weight: .bold)).foregroundStyle(WL.ink)
+                        Spacer()
+                        roundButton("plus", "Add alarm", onAdd)
+                        roundButton("gearshape", "Settings", onSettings)
+                    }
+                    .padding(.top, 12)
+                    LISegmented(options: Span.allCases.map(\.rawValue), selection: Binding(get: { span.rawValue }, set: { span = Span(rawValue: $0) ?? .today; selected = nil }))
+                    if span == .week { week(now: now) } else { day(now: now) }
+                }
+                .padding(.horizontal, 24)
+                .padding(.bottom, 110)
+                .frame(maxWidth: 560)
+                .frame(maxWidth: .infinity)
+            }
+        }
+        .scrollIndicators(.hidden)
+    }
+
+    @ViewBuilder private func day(now: Date) -> some View {
+        let cal = Calendar.autoupdatingCurrent
+        let date = span == .today ? now : cal.date(byAdding: .day, value: 1, to: now)!
+        let model = DayDialModel(engine: engine, now: now, day: date)
+        let sel = model.items.first { $0.id == selected } ?? model.items.first { $0.start > now } ?? model.items.first
+        DayDial(model: model, selectedID: sel?.id,
+                center: sel.map { ("\(kindName($0)) · selected", $0.start.formatted(date: .omitted, time: .shortened), centerSub($0)) }
+                    ?? ("\(span.rawValue)", "Clear", "Nothing scheduled"),
+                bigSize: 34)
+            .frame(maxWidth: .infinity)
+        Text("Tap a commitment to select it. Tap again to edit it.")
+            .font(.system(size: 13)).foregroundStyle(WL.ink2).frame(maxWidth: .infinity).multilineTextAlignment(.center)
+        Text("COMMITMENTS · \(date.formatted(.dateTime.weekday(.wide).day().month(.abbreviated)).uppercased())")
+            .font(.system(size: 12, weight: .semibold)).tracking(1.2).foregroundStyle(WL.ink2).padding(.top, 4)
+        VStack(spacing: 0) {
+            ForEach(model.items) { item in
+                PlanRow(item: item, meta: meta(item), selected: item.id == sel?.id) {
+                    if selected == item.id || (selected == nil && item.id == sel?.id) {
+                        if let id = item.scheduleID, let s = engine.schedules.first(where: { $0.id == id }) { onEdit(s) }
+                    } else { selected = item.id }
+                }
+            }
+            if model.items.isEmpty {
+                Text("Nothing on this day.").font(.system(size: 16)).foregroundStyle(WL.ink2).frame(maxWidth: .infinity, minHeight: 56, alignment: .leading)
+            }
+        }
+        Button(action: onAdd) { Text("+ Add an alarm").font(.system(size: 16)).foregroundStyle(WL.ink).frame(minHeight: 44) }
+            .buttonStyle(.plain)
+        Text("Every alarm is 360 silent alarms over 30 min. Only I'M UP, or your Mac for Work Lock, ends it.")
+            .font(.system(size: 13)).foregroundStyle(WL.ink3).frame(maxWidth: .infinity).multilineTextAlignment(.center)
+    }
+
+    @ViewBuilder private func week(now: Date) -> some View {
+        let cal = Calendar.autoupdatingCurrent
+        let start = cal.startOfDay(for: now)
+        VStack(spacing: 0) {
+            ForEach(0..<7, id: \.self) { i in
+                let day = cal.date(byAdding: .day, value: i, to: start)!
+                let model = DayDialModel(engine: engine, now: now, day: day)
+                HStack(alignment: .top, spacing: 14) {
+                    MiniDial(sleeps: model.sleeps, arcs: model.items.filter { $0.kind != .bedtime }.map { ($0.start, $0.end, MiniDial.Mark.planned) },
+                             window: model.window, size: 56)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(i == 0 ? "Today" : day.formatted(.dateTime.weekday(.wide)))
+                            .font(.system(size: 17, weight: .semibold)).foregroundStyle(WL.ink)
+                        if model.items.isEmpty {
+                            Text("Rest day").font(.system(size: 13)).foregroundStyle(WL.ink2)
+                        }
+                        ForEach(model.items) { item in
+                            Text("\(item.start.formatted(date: .omitted, time: .shortened))  \(item.title)")
+                                .font(.system(size: 13)).foregroundStyle(WL.ink2).monospacedDigit()
+                        }
+                    }
+                    Spacer()
+                }
+                .padding(.vertical, 12)
+                .overlay(alignment: .bottom) { Rectangle().fill(WL.hairline).frame(height: 1) }
+            }
+        }
+    }
+
+    private func kindName(_ i: DialItem) -> String {
+        switch i.kind { case .wake: return "Wake"; case .work: return "Work Lock"; case .bedtime: return "Bedtime" }
+    }
+
+    private func centerSub(_ i: DialItem) -> String {
+        guard let id = i.scheduleID, let s = engine.schedules.first(where: { $0.id == id }) else { return "" }
+        if i.kind == .bedtime, let w = engine.schedules.first(where: { $0.id == id }) {
+            return "Wake \(WakeSchedule.referenceDate(hour: w.hour, minute: w.minute).formatted(date: .omitted, time: .shortened))"
+        }
+        return "Committed · \(Weekday.describe(s.days).isEmpty ? "once" : Weekday.describe(s.days).lowercased())"
+    }
+
+    private func meta(_ i: DialItem) -> String {
+        switch i.kind { case .bedtime: return "lights out"; default: return "30 min" }
+    }
+
+    private func roundButton(_ icon: String, _ label: String, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: icon).font(.system(size: 17)).foregroundStyle(WL.ink)
+                .frame(width: 44, height: 44)
+                .background(Circle().fill(WL.surface))
+                .overlay(Circle().strokeBorder(WL.hairline))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
+    }
+}
+
+private struct PlanRow: View {
+    let item: DialItem
+    let meta: String
+    let selected: Bool
+    let onTap: () -> Void
+    var body: some View {
+        Button(action: onTap) {
+            HStack(spacing: 12) {
+                Text(item.start.formatted(date: .omitted, time: .shortened))
+                    .font(.system(size: 16)).foregroundStyle(WL.ink2).frame(width: 76, alignment: .trailing)
+                RoundedRectangle(cornerRadius: 1.5).fill(selected ? WL.ink : WL.accent.opacity(0.5)).frame(width: 3, height: 18)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(item.title).font(.system(size: 17, weight: .semibold)).foregroundStyle(WL.ink).lineLimit(1)
+                    Text(item.detail).font(.system(size: 13)).foregroundStyle(WL.ink2).lineLimit(1)
+                }
+                Spacer(minLength: 4)
+                Text(meta).font(.system(size: 13)).foregroundStyle(WL.ink2)
+            }
+            .frame(minHeight: 56)
+            .overlay(alignment: .bottom) { Rectangle().fill(WL.hairline).frame(height: 1) }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+/// Segmented control (Figma "Segmented · Today/Tomorrow/Week").
+struct LISegmented: View {
+    let options: [String]
+    @Binding var selection: String
+    var body: some View {
+        HStack(spacing: 0) {
+            ForEach(options, id: \.self) { o in
+                Button { selection = o } label: {
+                    Text(o).font(.system(size: 15)).tracking(-0.3)
+                        .foregroundStyle(selection == o ? WL.ink : WL.ink2)
+                        .frame(maxWidth: .infinity, minHeight: 32)
+                        .background(RoundedRectangle(cornerRadius: 8).fill(selection == o ? WL.surface3 : .clear))
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(selection == o ? .isSelected : [])
+            }
+        }
+        .padding(2)
+        .background(RoundedRectangle(cornerRadius: 10).fill(WL.surface))
+        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(WL.hairline))
+    }
+}
+
+/// Small 24 h dial for Progress / Week (Figma "Day dial · Wed 2").
+struct MiniDial: View {
+    enum Mark { case kept, missed, override, planned }
+    let sleeps: [(start: Date, end: Date)]
+    let arcs: [(Date, Date, Mark)]
+    let window: DateInterval
+    var size: CGFloat = 80
+
+    var body: some View {
+        Canvas { ctx, sz in
+            let c = CGPoint(x: sz.width / 2, y: sz.height / 2)
+            let w = sz.width * 0.12
+            let r = sz.width / 2 - w / 2 - 1
+            ctx.stroke(Path(ellipseIn: CGRect(x: c.x - r, y: c.y - r, width: r * 2, height: r * 2)), with: .color(WL.surface2), lineWidth: w)
+            for s in sleeps {
+                if let p = DialGeo.arcPath(c, r: r, max(s.start, window.start), min(s.end, window.end)) {
+                    ctx.stroke(p, with: .color(WL.sleep), lineWidth: w)
+                }
+            }
+            for (a, b, m) in arcs {
+                guard let p = DialGeo.arcPath(c, r: r, a, max(b, a.addingTimeInterval(20 * 60))) else { continue }
+                switch m {
+                case .kept: ctx.stroke(p, with: .color(WL.kept), lineWidth: w)
+                case .planned: ctx.stroke(p, with: .color(WL.kept.opacity(0.6)), lineWidth: w)
+                case .missed: ctx.stroke(p, with: .color(WL.missed), style: StrokeStyle(lineWidth: w * 0.5, dash: [2, 2]))
+                case .override: ctx.stroke(p, with: .color(WL.ink2), style: StrokeStyle(lineWidth: w * 0.45))
+                }
+            }
+        }
+        .frame(width: size, height: size)
+        .accessibilityHidden(true)
+    }
+}
+
+// MARK: - Progress (Figma 128:758)
+
+struct ProgressView2: View {
+    @EnvironmentObject private var engine: AlarmEngine
+    @ObservedObject private var focus = FocusManager.shared
+    @State private var span = "Week"
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: 16) {
+                Text("Progress").font(.system(size: 34, weight: .bold)).foregroundStyle(WL.ink).padding(.top, 12)
+                LISegmented(options: ["Week", "Month"], selection: $span)
+            }
+            .padding(.horizontal, 24)
+            if span == "Week" {
+                ScrollView { week.padding(.horizontal, 24).padding(.bottom, 110) }.scrollIndicators(.hidden)
+            } else {
+                AdherenceView().safeAreaPadding(.bottom, 80)
+            }
+        }
+        .frame(maxWidth: 560)
+        .frame(maxWidth: .infinity)
+    }
+
+    private var week: some View {
+        let cal = Calendar.autoupdatingCurrent
+        let now = Date()
+        let today = cal.startOfDay(for: now)
+        let days = (0..<7).reversed().map { cal.date(byAdding: .day, value: -$0, to: today)! }
+        let since = days.first!
+        let recs = engine.attendance.filter { $0.scheduledStart >= since.addingTimeInterval(-6 * 3600) && $0.outcome != .unverified }
+        func count(_ c: AdherenceCategory) -> (Int, Int) {
+            let r = recs.filter { $0.category == c && $0.scheduledStart >= since }
+            return (r.filter { $0.outcome == .atDesk }.count, r.count)
+        }
+        let wake = count(.wake), desk = count(.work), bed = count(.bedtime)
+        let sessions = focus.history.filter { $0.start >= since }
+        let kept = sessions.filter(\.kept).count
+        let early = sessions.first { !$0.kept }
+        let protected = sessions.reduce(0) { $0 + $1.protectedSeconds } + (focus.current.map { now.timeIntervalSince($0.start) } ?? 0)
+        let allKept = wake.0 + desk.0 + bed.0 + kept, allN = wake.1 + desk.1 + bed.1 + sessions.count
+        let range = "\(since.formatted(.dateTime.day()))–\(today.formatted(.dateTime.day().month(.abbreviated)))".uppercased()
+
+        return VStack(alignment: .leading, spacing: 0) {
+            Text("LAST 7 DAYS · \(range)").font(.system(size: 12, weight: .semibold)).tracking(1.2).foregroundStyle(WL.ink2)
+                .padding(.bottom, 12)
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 4), spacing: 14) {
+                ForEach(days, id: \.self) { day in dayCell(day, today: today, cal: cal) }
+            }
+            legend.padding(.vertical, 14)
+            statRow("Wake", "observed · I'M UP", "\(wake.0) / \(wake.1)")
+            statRow("Desk", "confirmed on Mac", "\(desk.0) / \(desk.1)")
+            statRow("Bedtime", "check-in or Apple Health", "\(bed.0) / \(bed.1)")
+            statRow("Focus kept", early.map { "1+ early exit · \($0.start.formatted(.dateTime.weekday(.abbreviated).hour().minute()))" } ?? "Lock in now sessions",
+                    "\(kept) / \(sessions.count)")
+            statRow("Protected focus", "scheduled time, not work", DayDialModel.countdown(protected))
+            statRow("Commitment adherence", "\(allKept) of \(allN) kept", allN == 0 ? "–" : "\(Int((Double(allKept) / Double(allN) * 100).rounded()))%")
+            Group {
+                if let n = engine.nextOccurrence(now: now) {
+                    Text("\(allKept) of \(allN) kept this week. Next: \(n.start.formatted(date: .omitted, time: .shortened)).")
+                } else {
+                    Text("\(allKept) of \(allN) kept this week.")
+                }
+            }
+            .font(.system(size: 16)).foregroundStyle(WL.ink2).frame(maxWidth: .infinity).multilineTextAlignment(.center).padding(.top, 10)
+        }
+    }
+
+    private func dayCell(_ day: Date, today: Date, cal: Calendar) -> some View {
+        let win = DateInterval(start: day, duration: 86_400)
+        let recs = engine.attendance.filter { win.contains($0.scheduledStart) && $0.category != .bedtime && $0.outcome != .unverified }
+        let sessions = FocusManager.shared.history.filter { win.contains($0.start) }
+        let sleeps = SleepPlan.bedtimes(for: engine.schedules, from: day.addingTimeInterval(-86_400), to: win.end, calendar: cal)
+            .filter { $0.wake > day && $0.bedtime < win.end && $0.bedtime < Date() }.map { (start: $0.bedtime, end: $0.wake) }
+        var arcs: [(Date, Date, MiniDial.Mark)] = recs.map { r in
+            (r.scheduledStart, r.scheduledStart.addingTimeInterval(30 * 60), r.outcome == .atDesk ? .kept : r.outcome == .missed ? .missed : .override)
+        }
+        arcs += sessions.map { ($0.start, $0.endedEarlyAt ?? $0.end, $0.kept ? .kept : .override) }
+        let n = recs.count + sessions.count
+        let k = recs.filter { $0.outcome == .atDesk }.count + sessions.filter(\.kept).count
+        let isToday = day == today
+        return VStack(spacing: 4) {
+            MiniDial(sleeps: sleeps, arcs: arcs, window: win)
+            Text(day.formatted(.dateTime.weekday(.abbreviated).day()))
+                .font(.system(size: 13)).foregroundStyle(isToday ? WL.ink : WL.ink2)
+            Text(n == 0 ? "Rest day" : isToday ? "\(k) of \(n) so far" : "\(k) of \(n) kept")
+                .font(.system(size: 11)).foregroundStyle(WL.ink2)
+        }
+    }
+
+    private var legend: some View {
+        HStack(spacing: 12) {
+            legendItem(Capsule().fill(WL.sleep).frame(width: 14, height: 5), "Sleep")
+            legendItem(Circle().fill(WL.kept).frame(width: 9, height: 9), "Kept")
+            legendItem(Circle().stroke(WL.missed, style: StrokeStyle(lineWidth: 1.5, dash: [2, 2])).frame(width: 9, height: 9), "Missed")
+            legendItem(Circle().stroke(WL.ink2, lineWidth: 1.5).frame(width: 9, height: 9), "Override / early exit")
+        }
+    }
+
+    private func legendItem(_ glyph: some View, _ t: String) -> some View {
+        HStack(spacing: 5) { glyph; Text(t).font(.system(size: 11)).foregroundStyle(WL.ink2) }
+    }
+
+    private func statRow(_ title: String, _ detail: String, _ value: String) -> some View {
+        HStack(alignment: .firstTextBaseline) {
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title).font(.system(size: 17)).foregroundStyle(WL.ink)
+                Text(detail).font(.system(size: 13)).foregroundStyle(WL.ink2)
+            }
+            Spacer()
+            Text(value).font(.system(size: 17, weight: .semibold)).foregroundStyle(WL.ink).monospacedDigit()
+        }
+        .padding(.vertical, 6)
+        .overlay(alignment: .bottom) { Rectangle().fill(WL.hairline).frame(height: 1) }
     }
 }

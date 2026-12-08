@@ -119,13 +119,51 @@ final class BlockingManager: ObservableObject {
         guard isProvisioned else { return }
         guard isAuthorized, enabled, hasSelection,
               SleepPlan.activeWindow(for: AlarmEngine.shared.schedules, now: Date(), calendar: .autoupdatingCurrent) != nil
+                || BlockingShared.focusActive()
         else { BlockingShared.clearShield(reason: reason); return }
         BlockingShared.applyShield(reason: reason)
     }
 
     var isShieldingNow: Bool {
         isProvisioned && isAuthorized && enabled && hasSelection && !BlockingShared.isUnlocked()
-            && SleepPlan.activeWindow(for: AlarmEngine.shared.schedules, now: Date(), calendar: .autoupdatingCurrent) != nil
+            && (SleepPlan.activeWindow(for: AlarmEngine.shared.schedules, now: Date(), calendar: .autoupdatingCurrent) != nil
+                || BlockingShared.focusActive())
+    }
+
+    /// Ready to shield (access granted, apps picked, blocking on).
+    var canShield: Bool { isProvisioned && isAuthorized && enabled && hasSelection }
+
+    // MARK: Lock in now (focus session)
+
+    /// Not under `prefix`, so `sync` never treats it as a stale bedtime window.
+    private static let focusActivity = DeviceActivityName("wakelock.focus")
+
+    /// Shields the picked apps now and registers a one-off DeviceActivity window so the monitor
+    /// extension lifts the shield at `end` even if WakeLock isn't running.
+    func startFocus(until end: Date) {
+        guard isProvisioned else { return }
+        BlockingShared.focusWindow = [Date(), end]
+        center.stopMonitoring([Self.focusActivity])
+        guard canShield else { return }
+        let cal = Calendar.autoupdatingCurrent
+        let f: Set<Calendar.Component> = [.year, .month, .day, .hour, .minute, .second]
+        do {
+            try center.startMonitoring(Self.focusActivity,
+                                       during: DeviceActivitySchedule(intervalStart: cal.dateComponents(f, from: Date()),
+                                                                      intervalEnd: cal.dateComponents(f, from: end), repeats: false))
+        } catch {
+            AlarmEngine.shared.log.log("Blocking: focus startMonitoring failed: \(error)")
+        }
+        BlockingShared.applyShield(reason: "focus start")
+        objectWillChange.send()
+    }
+
+    func endFocus(reason: String) {
+        guard isProvisioned else { return }
+        BlockingShared.focusWindow = nil
+        center.stopMonitoring([Self.focusActivity])
+        enforce(reason: reason)
+        objectWillChange.send()
     }
 
     /// Emergency unlock: lifts the shield until this bedtime window ends, and records the
