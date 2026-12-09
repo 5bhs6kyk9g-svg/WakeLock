@@ -194,7 +194,7 @@ final class PlannerTests: XCTestCase {
         let now = date("2026-12-01 20:00:00", c)
         let s = WakeSchedule(hour: 6, minute: 30, days: Weekday.everyDay)
         let a = Planner.occurrences(for: [s], settings: defaults, now: now, calendar: c, days: 2)
-        let b = Planner.occurrences(for: [s], settings: SequenceSettings(intervalSeconds: 10), now: now, calendar: c, days: 2)
+        let b = Planner.occurrences(for: [s], settings: SequenceSettings(intervalSeconds: 10, durationMinutes: 30), now: now, calendar: c, days: 2)
         XCTAssertNotEqual(a[0].key, b[0].key)
         XCTAssertEqual(b[0].count, 180)
     }
