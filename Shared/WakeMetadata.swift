@@ -5,6 +5,14 @@ import AlarmKit
 struct WakeMetadata: AlarmMetadata {
     var index: Int      // 1-based position in the sequence
     var count: Int      // total alarms in the sequence
+    // 9 Dec (COMMITMENTS_FIELD_FIXES.md issue 1): so the Live Activity can say "Work Lock" for a
+    // work session instead of morning wording. Optional, so alarms armed by older builds (which
+    // carry only index/count) still decode; they keep the old "WakeLock" wording.
+    var work: Bool? = nil
+    var desk: Bool? = nil
+    var label: String? = nil
+
+    var wording: CommitmentWording { CommitmentWording(isWork: work, endsAtMac: desk ?? false, label: label ?? "") }
 }
 
 import ActivityKit

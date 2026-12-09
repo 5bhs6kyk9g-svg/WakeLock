@@ -62,6 +62,8 @@ final class DeskState: ObservableObject {
     @Published private(set) var idle = 0
     @Published private(set) var locked = false
     @Published private(set) var confirmedAt: Date?
+    /// Last time this Mac sent the paired iPhone a signed "present" answer.
+    @Published private(set) var presentAnsweredAt: Date?
     @Published private(set) var lastContact: Date?
     /// An iPhone has talked to this Mac since the last pairing reset (survives relaunch).
     /// A sessions file from an earlier contact counts too, for Macs paired before this flag existed.
@@ -143,10 +145,30 @@ final class DeskState: ObservableObject {
                                  confirmedSecondsAgo: confirmedSecondsAgo)
     }
 
-    func confirmPresence() {
-        confirmedAt = Date()
-        log.log("user confirmed presence (I'm at my desk)")
+    /// What the "I'm at my desk" button can do right now (PresencePolicy.ConfirmState).
+    var confirmState: PresencePolicy.ConfirmState {
+        PresencePolicy.confirmState(everPaired: everPaired, sessionRunning: activeSession != nil,
+                                    nextSessionStart: nextSession?.start,
+                                    confirmedSecondsAgo: confirmedAt.map { Int(now.timeIntervalSince($0)) },
+                                    presentAnsweredSecondsAgo: presentAnsweredAt.map { Int(now.timeIntervalSince($0)) })
     }
+
+    /// "I'm at my desk". Counts (for `PresencePolicy.confirmWindow`) only for a running Desk Lock
+    /// session of a paired iPhone; the iPhone picks it up the next time it asks (WakeLock open,
+    /// or Stop / At desk on the ringing alarm). Refused, and logged, when it couldn't count.
+    func confirmPresence() {
+        now = Date()
+        let state = confirmState
+        guard state.canConfirm else {
+            log.log("I'm at my desk ignored: \(state)")
+            return
+        }
+        confirmedAt = Date()
+        log.log("user confirmed presence (I'm at my desk) for \(activeSession?.label ?? "?")")
+    }
+
+    /// Called by the server after sending the iPhone a signed "present" answer.
+    func answeredPresent() { presentAnsweredAt = Date() }
 
     /// Called by the server for every valid request from the paired iPhone.
     func received(sessions new: [DeskSession]) {

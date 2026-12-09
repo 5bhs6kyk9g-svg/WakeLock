@@ -40,7 +40,7 @@ struct WakeLockAlarmLiveActivity: Widget {
 
     private func title(_ m: WakeMetadata?) -> String {
         guard let m else { return "WakeLock · open it on iPhone to stop" }
-        return "WakeLock \(m.index)/\(m.count) · open it on iPhone to stop"
+        return m.wording.liveActivityTitle(index: m.index, count: m.count)
     }
 
     private func short(_ m: WakeMetadata?) -> String {

@@ -103,7 +103,7 @@ struct HomeView: View {
                         lockInButton
                     }
 
-                    RotatingQuote(mood: engine.isRinging ? .morning : .any)
+                    RotatingQuote(mood: engine.isRinging && engine.ringingWording(now: now).style == .wake ? .morning : .any)
                         .padding(.vertical, 4)
 
                     ReadinessRow(now: now) { showSettings = true }
@@ -235,7 +235,7 @@ struct HomeView: View {
         .buttonStyle(PressableStyle())
         .disabled(!enabled)
         .sensoryFeedback(.success, trigger: engine.banner)
-        .accessibilityHint("Ends this morning's alarm sequence")
+        .accessibilityHint(active?.kind == .work ? "Ends this work session's alarm sequence" : "Ends this morning's alarm sequence")
         .confirmationDialog("End the \(active.map { $0.start.formatted(date: .omitted, time: .shortened) } ?? "") alarm before it starts?",
                             isPresented: $confirmEarly, titleVisibility: .visible) {
             Button("End it, I'm already up") { Task { await engine.imUp() } }
@@ -250,8 +250,7 @@ struct HomeView: View {
 
     private func imUpCaption(active: ArmedOccurrence?, early: Bool) -> String {
         guard let active else { return "Available from an hour before your alarm" }
-        if active.isTest { return "End the quick test" }
-        return early ? "Already awake? End it before it starts" : "End this morning's alarm"
+        return engine.wording(for: active).endCaption(early: early)
     }
 
     // MARK: Bedtime and consistency
@@ -430,7 +429,7 @@ private struct HeroCard: View {
             Text(occ.map { $0.isTest ? "Test" : (work ? ($0.label.isEmpty ? "Work Lock" : $0.label) : ($0.deskLock ? "Mac" : "iPhone")) } ?? "")
                 .font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
         }
-        Text(desk || work ? "Get to your desk." : "Rise.").font(WL.serif(34, .medium)).foregroundStyle(WL.ink)
+        Text((occ.map(engine.wording(for:)) ?? .unknown).headline).font(WL.serif(34, .medium)).foregroundStyle(WL.ink)
         HStack(alignment: .lastTextBaseline, spacing: 10) {
             Text(occ.map { elapsed(since: $0.start) } ?? "–")
                 .font(.system(size: 84, weight: .ultraLight)).monospacedDigit()
@@ -917,6 +916,8 @@ struct DayDialModel {
     var items: [DialItem] = []
     var nextItem: DialItem?
     var ringing = false
+    /// What is ringing (wake-up vs work session), so a work commitment never says "Rise." (9 Dec).
+    var ringingWording: CommitmentWording = .unknown
     var focus: FocusSession?
 
     init(engine: AlarmEngine, now: Date, day: Date? = nil) {
@@ -929,6 +930,7 @@ struct DayDialModel {
             window = DateInterval(start: now, duration: 86_400)
         }
         ringing = engine.isRinging
+        if ringing { ringingWording = engine.ringingWording(now: now) }
         focus = FocusManager.shared.current
         if day == nil {
             for occ in engine.planned {
@@ -984,23 +986,23 @@ struct DayDialModel {
     private func time(_ d: Date) -> String { d.formatted(date: .omitted, time: .shortened) }
 
     var eyebrow: String {
-        if ringing { return "Now" }
+        if ringing { return ringingWording.dialEyebrow }
         if let n = nextItem { return "Next · \(n.title)" }
         return "Today"
     }
     var big: String {
-        if ringing { return "Rise." }
+        if ringing { return ringingWording.dialBig }
         if let n = nextItem { return Self.countdown(n.start.timeIntervalSince(now)) }
         return "Clear"
     }
     var sub: String {
-        if ringing { return "Press I'M UP to end it" }
+        if ringing { return ringingWording.howToEnd }
         guard let n = nextItem else { return "No alarms in the next 24 h" }
         if let s = sleeps.first(where: { $0.start > now }), n.kind != .bedtime, s.start != n.start { return "\(time(n.start)) · Bed \(time(s.start))" }
         return time(n.start)
     }
     var guidance: String {
-        if ringing { return "It's time. Feet on the floor." }
+        if ringing { return ringingWording.guidance }
         guard let n = nextItem else { return "Nothing scheduled. Add an alarm in Plan." }
         let wait = n.start.timeIntervalSince(now)
         if wait <= 3600 { return "\(n.title) in \(Self.countdown(wait))." }

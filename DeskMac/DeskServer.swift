@@ -97,6 +97,7 @@ final class DeskServer: @unchecked Sendable {
                 .signed(nonce: req.nonce, secret: state.identity.secret)
             // Sessions only decide when the code window opens, never whether anything is ended.
             state.received(sessions: req.sessions)
+            if present { state.answeredPresent() }
             state.log.log("presence asked → \(present ? "PRESENT" : "away") (locked \(locked), idle \(idle)s)")
             let enc = JSONEncoder(); enc.dateEncodingStrategy = .secondsSince1970
             guard var out = try? enc.encode(response) else { c.cancel(); return }

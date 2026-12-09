@@ -275,6 +275,46 @@ public enum PresencePolicy {
         if let c = confirmedSecondsAgo, c >= 0, c <= confirmWindow { return true }
         return idleSeconds <= maxIdle
     }
+
+    /// The Mac's "I'm at my desk" button (field report 9 Dec: "it does nothing").
+    ///
+    /// The Mac cannot push to the iPhone: presence is only ever PULLED by the iPhone (a signed
+    /// answer to its nonce). A click therefore only counts if the paired iPhone asks within
+    /// `confirmWindow`, and only for a Desk Lock session that has started (the iPhone never ends
+    /// an upcoming one automatically). Before this state existed the button was enabled before
+    /// pairing and with no session, and gave no feedback, so a click that could never count
+    /// looked exactly like one that would.
+    public enum ConfirmState: Equatable, Sendable {
+        /// No iPhone has ever talked to this Mac: nothing could use the click.
+        case needsPairing
+        /// No Desk Lock session is running (or starting within a minute) per the iPhone's list.
+        case noSession(next: Date?)
+        /// A session is running: a click counts for the iPhone's next check.
+        case ready
+        /// Clicked; counts for `secondsLeft` more seconds, waiting for the iPhone to ask.
+        case confirmed(secondsLeft: Int)
+        /// The iPhone asked after the click and was told (signed) that you are here.
+        case delivered
+
+        /// The button does something in this state.
+        public var canConfirm: Bool {
+            switch self {
+            case .needsPairing, .noSession: return false
+            case .ready, .confirmed, .delivered: return true
+            }
+        }
+    }
+
+    /// `confirmedSecondsAgo`: since the last click. `presentAnsweredSecondsAgo`: since the Mac last
+    /// sent the iPhone a signed "present" answer.
+    public static func confirmState(everPaired: Bool, sessionRunning: Bool, nextSessionStart: Date? = nil,
+                                    confirmedSecondsAgo: Int?, presentAnsweredSecondsAgo: Int?) -> ConfirmState {
+        guard everPaired else { return .needsPairing }
+        guard sessionRunning else { return .noSession(next: nextSessionStart) }
+        guard let c = confirmedSecondsAgo, c >= 0, c <= confirmWindow else { return .ready }
+        if let a = presentAnsweredSecondsAgo, a >= 0, a <= c { return .delivered }
+        return .confirmed(secondsLeft: confirmWindow - c)
+    }
 }
 
 // MARK: - Attendance

@@ -78,7 +78,7 @@ struct MenuPanel: View {
             }
 
             CodeBlock(size: 150)
-            DeskButton(title: "I'm at my desk", icon: "hand.raised.fill", filled: !needsPairing) { s.confirmPresence() }
+            ConfirmPresenceButton(height: 44)
             sessionLine
 
             Rectangle().fill(DK.hairline).frame(height: 1)
@@ -114,6 +114,66 @@ struct MenuPanel: View {
     private var statusLine: String {
         let contact = s.lastContact.map { "iPhone seen \($0.formatted(.relative(presentation: .named)))" } ?? "iPhone not seen on this network yet"
         return "\(contact) · \(s.serverStatus)"
+    }
+}
+
+/// "I'm at my desk" (9 Dec field report: "it does nothing"). Disabled with the reason when a click
+/// could not count (not paired yet, no Desk Lock session running); after a click it shows that
+/// the confirmation is waiting for the iPhone to ask, then that the iPhone was told.
+struct ConfirmPresenceButton: View {
+    @EnvironmentObject private var s: DeskState
+    var height: CGFloat = 44
+
+    var body: some View {
+        let state = s.confirmState
+        VStack(spacing: 6) {
+            DeskButton(title: title(state), icon: icon(state), filled: state.canConfirm, height: height) {
+                if state.canConfirm { s.confirmPresence() }
+            }
+            .disabled(!state.canConfirm)
+            .opacity(state.canConfirm ? 1 : 0.55)
+            .accessibilityHint(detail(state))
+            Text(detail(state))
+                .font(.caption).foregroundStyle(isGood(state) ? DK.success : DK.ink2)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private func isGood(_ st: PresencePolicy.ConfirmState) -> Bool {
+        switch st { case .confirmed, .delivered: return true; default: return false }
+    }
+
+    private func title(_ st: PresencePolicy.ConfirmState) -> String {
+        switch st {
+        case .confirmed: return "Confirmed · waiting for iPhone"
+        case .delivered: return "iPhone told you're here"
+        default: return "I'm at my desk"
+        }
+    }
+
+    private func icon(_ st: PresencePolicy.ConfirmState) -> String {
+        switch st {
+        case .confirmed: return "checkmark.circle"
+        case .delivered: return "checkmark.circle.fill"
+        default: return "hand.raised.fill"
+        }
+    }
+
+    private func detail(_ st: PresencePolicy.ConfirmState) -> String {
+        switch st {
+        case .needsPairing:
+            return "Pair your iPhone first. Until then nothing can use this button."
+        case .noSession(let next):
+            let n = next.map { " Next: \($0.formatted(.dateTime.weekday(.abbreviated).hour().minute()))." } ?? ""
+            return "No Desk Lock session is running, so there's nothing to confirm.\(n)"
+        case .ready:
+            return "Counts for 2 minutes. WakeLock picks it up when it next asks this Mac (open on the same Wi-Fi, or Stop / At desk on the alarm). Scanning the code always works."
+        case .confirmed(let left):
+            return "Counts for \(left) s more. Open WakeLock on your iPhone (same Wi-Fi), or press Stop / At desk on the alarm, to end it. Or scan the code."
+        case .delivered:
+            return "WakeLock on your iPhone was sent a signed \u{201C}present\u{201D}. It ends the session and verifies the alarms are gone."
+        }
     }
 }
 
@@ -173,7 +233,7 @@ struct CodeWindow: View {
             }
             CodeBlock(size: 240)
             Text("Scan with WakeLock to end your alarm").font(DK.serif(18).italic()).foregroundStyle(DK.ink)
-            DeskButton(title: "I'm at my desk", icon: "hand.raised.fill", filled: true, height: 50) { s.confirmPresence() }
+            ConfirmPresenceButton(height: 50)
                 .frame(maxWidth: 320)
             Text("If WakeLock is open on the same Wi-Fi, using this Mac or pressing the button ends it automatically.")
                 .font(.callout).foregroundStyle(DK.ink2).multilineTextAlignment(.center)

@@ -7,6 +7,13 @@
 import AppIntents
 import AlarmKit
 
+/// Set by the app at launch; nil inside the widget extension. Lets a Stop on a pulse of an ENDED
+/// session restart the post-dismissal sweeps, and a Stop on a Desk Lock pulse ask the paired Mac
+/// (COMMITMENTS_FIELD_FIXES.md issues 2 and 3). The stop of this one alarm below never depends on it.
+enum StopIntentBridge {
+    nonisolated(unsafe) static var handler: (@Sendable (String) async -> Void)?
+}
+
 struct StopWakeAlarmIntent: LiveActivityIntent {
     static let title: LocalizedStringResource = "Stop this WakeLock alarm"
     static let description = IntentDescription("Stops only the alarm that is currently ringing.")
@@ -31,6 +38,11 @@ struct StopWakeAlarmIntent: LiveActivityIntent {
             } catch {
                 DiagnosticLog.shared.log("stopIntent: stop(\(alarmID.prefix(8))) error: \(error)")
             }
+        }
+        if let handler = StopIntentBridge.handler {
+            await handler(alarmID)
+        } else {
+            DiagnosticLog.shared.log("stopIntent: no app handler in this process (widget extension?)")
         }
         return .result()
     }

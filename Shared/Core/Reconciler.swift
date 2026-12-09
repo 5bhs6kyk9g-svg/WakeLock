@@ -78,6 +78,10 @@ public struct Ledger: Codable, Equatable, Sendable {
     /// Occurrences ended with I'M UP (key → end date). Never re-armed.
     public var dismissed: [String: Date] = [:]
     public var dismissedWindows: [DismissedWindow] = []
+    /// Every pulse ID of sessions ended by I'M UP / Desk proof / override / emergency, persisted
+    /// BEFORE their alarms are cancelled (DismissalLifecycle.swift). Only ever used to stop and
+    /// cancel those exact IDs; never changes which sessions are (re-)armed.
+    public var tombstones: [String: SessionTombstone] = [:]
 
     public init() {}
 
@@ -86,6 +90,7 @@ public struct Ledger: Codable, Equatable, Sendable {
         occurrences = try c.decodeIfPresent([String: ArmedOccurrence].self, forKey: .occurrences) ?? [:]
         dismissed = try c.decodeIfPresent([String: Date].self, forKey: .dismissed) ?? [:]
         dismissedWindows = try c.decodeIfPresent([DismissedWindow].self, forKey: .dismissedWindows) ?? []
+        tombstones = try c.decodeIfPresent([String: SessionTombstone].self, forKey: .tombstones) ?? [:]
     }
 
     /// Records that the morning covering `start...end` was ended with I'M UP.
@@ -116,6 +121,14 @@ public struct Ledger: Codable, Equatable, Sendable {
     public mutating func pruneDismissed(now: Date) {
         dismissed = dismissed.filter { $0.value > now.addingTimeInterval(-86_400) }
         dismissedWindows = dismissedWindows.filter { $0.end > now.addingTimeInterval(-86_400) }
+        tombstones = tombstones.filter { $0.value.end > now.addingTimeInterval(-86_400) }
+    }
+
+    /// Every pulse ID in a tombstone.
+    public var tombstonedIDs: Set<UUID> { Set(tombstones.values.flatMap { $0.ids.keys }) }
+
+    public func tombstone(for id: UUID) -> SessionTombstone? {
+        tombstones.values.first { $0.ids[id] != nil }
     }
 }
 
@@ -142,6 +155,11 @@ public struct ReconcilePlan: Equatable, Sendable {
     public var dropKeys: Set<String> = []
     /// Ledger IDs that AlarmKit no longer has (fired, stopped or removed): forget them.
     public var forget: Set<UUID> = []
+    /// Pulses of ended sessions (tombstoned) that are still in AlarmKit. All are in `cancel`;
+    /// the alerting ones are also in `stop`. Ringing or imminent ones included.
+    public var tombstoned: Set<UUID> = []
+    /// stop(id:) these before cancelling.
+    public var stop: Set<UUID> = []
     /// Occurrences to arm (or top up), in chronological order.
     public var toSchedule: [ScheduleRequest] = []
     /// Occurrences that should be armed, in order (the rolling horizon).
@@ -182,12 +200,24 @@ public enum Reconciler {
         let known = ledger.allIDs
         let cutoff = now.addingTimeInterval(lead)
 
+        // 0. Pulses of sessions that were ended (tombstoned) but are still in AlarmKit, e.g. the
+        //    app was suspended or killed mid-cancel right after I'M UP. They are stopped and
+        //    cancelled even while ringing or imminent: the end was persisted, it must hold.
+        //    Only exact tombstoned IDs; live ledger IDs never (a tombstone can't touch a session
+        //    that is armed again).
+        let dead = ledger.tombstonedIDs.subtracting(known)
+        for alarm in system where dead.contains(alarm.id) {
+            plan.tombstoned.insert(alarm.id)
+            plan.cancel.insert(alarm.id)
+            if alarm.isAlerting { plan.stop.insert(alarm.id) }
+        }
+
         // 1. Orphans: AlarmKit alarms WakeLock has no record of (e.g. after a crash mid-arm).
         //    Future ones are cancelled and re-created under the ledger. Ringing or imminent ones
         //    are left alone, and while anything is ringing no orphan is touched at all: never
         //    silence a wake-up because of bookkeeping.
-        let anyRinging = system.contains { $0.isAlerting }
-        for alarm in system where !known.contains(alarm.id) && !anyRinging {
+        let anyRinging = system.contains { $0.isAlerting && !dead.contains($0.id) }
+        for alarm in system where !known.contains(alarm.id) && !dead.contains(alarm.id) && !anyRinging {
             if alarm.isAlerting { continue }
             if let fire = alarm.fireDate, fire <= cutoff { continue }
             plan.cancel.insert(alarm.id)

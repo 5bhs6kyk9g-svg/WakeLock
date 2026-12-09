@@ -11,6 +11,9 @@ struct WakeLockApp: App {
         DeskIntentBridge.handler = { alarmID in
             await AlarmEngine.shared.handleDeskIntent(alarmID: alarmID)
         }
+        StopIntentBridge.handler = { alarmID in
+            await AlarmEngine.shared.handleStopIntent(alarmID: alarmID)
+        }
         Self.applyObsidianAppearance()
     }
 

@@ -53,6 +53,9 @@
 		F89EC278721BB1E346C9AE02 /* alert_audible.caf in Resources */ = {isa = PBXBuildFile; fileRef = 6862D50140D5AA35B8A8A3C3 /* alert_audible.caf */; };
 		FEAB858EDBDDC600B4BCA2E9 /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = F4CE63E28C22A868C8D5C918 /* Foundation.framework */; };
 		FF40A88958E6F6A8C9DC389F /* silence.wav in Resources */ = {isa = PBXBuildFile; fileRef = 67BFD6314C10369028A7A4BF /* silence.wav */; };
+		6B91EA81320470275AE93EB7 /* CommitmentWording.swift in Sources */ = {isa = PBXBuildFile; fileRef = C86B0063ECC89B9DD2A80FCD /* CommitmentWording.swift */; };
+		44F4FEA4151A91C9DAD73C27 /* CommitmentWording.swift in Sources */ = {isa = PBXBuildFile; fileRef = C86B0063ECC89B9DD2A80FCD /* CommitmentWording.swift */; };
+		ABB654E7C3B38F9B15B2C891 /* DismissalLifecycle.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3540FE6106B7DC825A1C7A08 /* DismissalLifecycle.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -136,6 +139,8 @@
 		F2B0649612B827BE1DADFB50 /* DeviceActivity.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = DeviceActivity.framework; path = Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS18.0.sdk/System/Library/Frameworks/DeviceActivity.framework; sourceTree = DEVELOPER_DIR; };
 		F459F8FA02C69702D588514F /* AlarmEngine+Sleep.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = "AlarmEngine+Sleep.swift"; sourceTree = "<group>"; };
 		F4CE63E28C22A868C8D5C918 /* Foundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Foundation.framework; path = Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS18.0.sdk/System/Library/Frameworks/Foundation.framework; sourceTree = DEVELOPER_DIR; };
+		C86B0063ECC89B9DD2A80FCD /* CommitmentWording.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = CommitmentWording.swift; sourceTree = "<group>"; };
+		3540FE6106B7DC825A1C7A08 /* DismissalLifecycle.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = DismissalLifecycle.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -261,6 +266,8 @@
 				CFDB1DC4E4F96215FE167716 /* Reconciler.swift */,
 				CFC8273A746CDF1F1E09AEF4 /* DeskLock.swift */,
 				3CD80621464BA2A638543500 /* Adherence.swift */,
+				3540FE6106B7DC825A1C7A08 /* DismissalLifecycle.swift */,
+				C86B0063ECC89B9DD2A80FCD /* CommitmentWording.swift */,
 			);
 			name = Core;
 			path = Core;
@@ -485,6 +492,8 @@
 				C38CA473DE1C63904AD95B95 /* SleepWheel.swift in Sources */,
 				2104E4A6C60CB1D9C504994E /* AdherenceView.swift in Sources */,
 				0E7492B226F46FBD36E3A844 /* SleepSettingsViews.swift in Sources */,
+				6B91EA81320470275AE93EB7 /* CommitmentWording.swift in Sources */,
+				ABB654E7C3B38F9B15B2C891 /* DismissalLifecycle.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -497,6 +506,7 @@
 				01E2BBEAA56CE7AE23AE0F30 /* StopWakeAlarmIntent.swift in Sources */,
 				07B60F64F410DB2B6AA47707 /* WakeLockWidget.swift in Sources */,
 				AC21EA51C6774E6A3B841D86 /* DeskCheckIntent.swift in Sources */,
+				44F4FEA4151A91C9DAD73C27 /* CommitmentWording.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
