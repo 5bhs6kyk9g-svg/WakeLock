@@ -16,6 +16,7 @@ import UIKit
 import SwiftUI
 import AlarmKit
 import ActivityKit
+import AppIntents
 import UserNotifications
 import BackgroundTasks
 

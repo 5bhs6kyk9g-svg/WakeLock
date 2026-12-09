@@ -52,6 +52,11 @@ extension AlarmEngine {
         schedules.first { occ.scheduleIDs.contains($0.id) }
     }
 
+    /// Same lookup for an armed (ledger) occurrence.
+    func schedule(for occ: ArmedOccurrence) -> WakeSchedule? {
+        schedules.first { occ.scheduleIDs.contains($0.id) }
+    }
+
     /// Upcoming mornings iOS fully holds right now.
     func verifiedMornings(now: Date) -> [Occurrence] {
         horizon.filter { $0.end > now && health($0, now: now).isComplete }
